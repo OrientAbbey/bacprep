@@ -38,6 +38,7 @@ from ..db_models import (
     UserORM,
 )
 from ..models import AdminLoginIn, BannirIn
+from .auth import require_user
 from .deps import log_admin_event, require_admin
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -61,9 +62,12 @@ def admin_login(
     response: Response,
     request: Request,
     db: Session = Depends(get_db),
+    user=Depends(require_user),
 ) -> dict:
-    """Connexion admin : jeton partagé (ADMIN_TOKEN) + email dans la liste
-    blanche (ROOT ∪ promus, voir admin_session). Si un autre admin est déjà
+    """Connexion admin : session élève valide (Google en prod) dont l'email
+    est dans la liste blanche (ROOT ∪ promus, voir admin_session) + jeton
+    partagé (ADMIN_TOKEN). L'email vient de la SESSION, jamais du corps de
+    la requête : connaître le jeton et l'email d'un admin ne suffit plus. Si un autre admin est déjà
     connecté (verrou persisté en base, voir admin_session.py), répond 409
     avec qui est connecté depuis quand — sauf si `force=true`, qui prend le
     contrôle.
@@ -88,7 +92,7 @@ def admin_login(
         raise HTTPException(401, "Jeton invalide")
 
     allowed = admin_session.allowed_emails(db)
-    email = payload.email.strip().lower()
+    email = user.email.strip().lower()
     if not allowed:
         # Sans liste blanche, quiconque devine le jeton devient admin.
         # En dev on tolère (warning) ; en production c'est un refus franc.
@@ -180,6 +184,22 @@ def admin_heartbeat(
     return {
         "ok": True,
         "timeout_minutes": timeout_minutes,
+    }
+
+
+@router.get("/diagnostic/ip")
+def admin_diagnostic_ip(request: Request, lock=Depends(require_admin)) -> dict:
+    """Aide au réglage de TRUSTED_IP_HEADER : montre l'IP retenue pour le
+    rate-limit et les en-têtes d'IP reçus. Si `ip_retenue` n'est pas la
+    vôtre, changez TRUSTED_IP_HEADER."""
+    return {
+        "ip_retenue": client_ip(request),
+        "ip_socket": request.client.host if request.client else None,
+        "en_tetes": {
+            h: request.headers.get(h)
+            for h in ("cf-connecting-ip", "true-client-ip", "x-forwarded-for", "x-real-ip")
+        },
+        "trusted_ip_header": os.getenv("TRUSTED_IP_HEADER", "cf-connecting-ip"),
     }
 
 

@@ -206,7 +206,9 @@ class WebhookIn(BaseModel):
 # ---------- Admin ----------
 
 class AdminLoginIn(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
+    # `email` conservé pour compatibilité des anciens clients : ignoré, l'email
+    # admin est celui de la session élève.
+    email: str | None = Field(default=None, max_length=254)
     token: str = Field(min_length=1, max_length=256)
     force: bool = False
 

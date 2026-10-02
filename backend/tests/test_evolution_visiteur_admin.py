@@ -115,8 +115,9 @@ def test_stats_comptent_les_admins(admin):
     assert stats["utilisateurs"] >= nb_admins
 
 
-def test_table_utilisateurs_compteurs(admin, epreuve_gratuite):
-    admin.post(f"/api/epreuves/{epreuve_gratuite}/notes", json={"contenu": "n1"})
+def test_table_utilisateurs_compteurs(eleve, admin, epreuve_gratuite):
+    eleve.get(f"/api/epreuves/{epreuve_gratuite}")
+    eleve.post(f"/api/epreuves/{epreuve_gratuite}/notes", json={"contenu": "n1"})
     rows = admin.get("/api/admin/utilisateurs").json()
     u = next(r for r in rows if r["email"] == "eleve@test.cm")
     assert u["notes"] >= 1 and u["consultations"] >= 1
@@ -290,7 +291,7 @@ def test_duree_absolue_admin_independante_de_l_activite(admin):
     assert r.status_code == 401
 
     # Re-login, ouverte il y a 1 h et active → 200.
-    admin.post("/api/admin/login", json={"email": "admin@example.com", "token": "test-admin-token"})
+    admin.post("/api/admin/login", json={"token": "test-admin-token"})
     _depuis_inception(timedelta(hours=1))
     assert admin.get("/api/admin/stats").status_code == 200
 

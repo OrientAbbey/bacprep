@@ -11,6 +11,7 @@ from typing import AsyncIterator, Optional
 
 import httpx
 
+from .config import is_prod
 from .epreuve_files import file_id_from_url
 from .extraits import IMAGE_MD_RE
 from .logging_config import get_logger
@@ -32,9 +33,9 @@ class FournisseursIndisponiblesError(RuntimeError):
 
 
 def _est_prod() -> bool:
-    """Vrai en production (`ENV=prod`, posé par render.yaml) — le mode
-    démonstration n'est autorisé qu'hors prod."""
-    return os.getenv("ENV", "dev") == "prod"
+    """Vrai en production — même règle que le reste de l'application
+    (`config.is_prod`) : le mode démonstration n'est autorisé qu'hors prod."""
+    return is_prod()
 
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"

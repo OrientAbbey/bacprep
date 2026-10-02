@@ -80,5 +80,6 @@ def test_kickout_notice_exige_session(client, eleve):
 
 def test_admin_login_jeton_manquant_refuse(client, monkeypatch):
     monkeypatch.delenv("ADMIN_TOKEN", raising=False)
-    r = client.post("/api/admin/login", json={"email": "admin@example.com", "token": "x"})
+    client.post("/api/auth/mock-login", json={"email": "admin@example.com", "nom": "Admin"})
+    r = client.post("/api/admin/login", json={"token": "x"})
     assert r.status_code == 500  # fail-closed, message explicite

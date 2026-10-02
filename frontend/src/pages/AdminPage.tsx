@@ -3,6 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import { AdminStats } from "../api/types";
 import { useToast } from "../components/Toast";
+import { useAuth } from "../auth/AuthProvider";
 import { EpreuvesPanel } from "./admin/EpreuvesPanel";
 import { ImportPanel } from "./admin/ImportPanel";
 import { JournalPanel } from "./admin/JournalPanel";
@@ -29,8 +30,9 @@ type Onglet =
  * (pages/admin/*) — ce fichier ne fait que le routage interne. */
 export function AdminPage() {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const email = user?.email ?? "";
   const [token, setToken] = useState("");
-  const [email, setEmail] = useState("");
   const [loginToken, setLoginToken] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,7 +170,6 @@ export function AdminPage() {
     setBlocker(null);
     try {
       await api.post<{ email: string }>("/api/admin/login", {
-        email,
         token: loginToken,
         force,
       });
@@ -183,7 +184,7 @@ export function AdminPage() {
       if (err instanceof ApiError && err.status === 409) {
         setBlocker(err.detail as { message: string; active_email: string });
       } else {
-        setError("Connexion refusée — vérifie l'e-mail et le jeton.");
+        setError("Connexion refusée — vérifie le jeton d'accès.");
       }
     }
   }
@@ -210,7 +211,6 @@ export function AdminPage() {
     // session précédente restaient affichés au retour à l'écran de
     // connexion (risque sur poste partagé).
     setToken("");
-    setEmail("");
     setLoginToken("");
     setError(null);
     setBlocker(null);
@@ -236,23 +236,9 @@ export function AdminPage() {
         className="mx-auto max-w-sm space-y-4 rounded-lg border border-ink-soft/15 bg-paper-raised p-6"
       >
         <h1 className="font-serif-brand text-xl">Connexion administrateur</h1>
-        <div>
-          <label htmlFor="admin-login-email" className="mb-1 block font-mono-tag text-[10px] text-ink-soft">
-            E-mail admin
-          </label>
-          <input
-            id="admin-login-email"
-            type="email"
-            placeholder="admin@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            required
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "admin-login-error" : undefined}
-            className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 text-sm"
-          />
-        </div>
+        <p className="text-sm text-ink-soft">
+          Compte : <span className="font-medium text-ink">{email}</span>
+        </p>
         <div>
           <label htmlFor="admin-login-token" className="mb-1 block font-mono-tag text-[10px] text-ink-soft">
             Jeton d'accès

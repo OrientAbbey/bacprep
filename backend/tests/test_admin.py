@@ -6,12 +6,29 @@ import zipfile
 
 
 def test_admin_login_ok_et_mauvais_jeton(client):
-    r = client.post("/api/admin/login", json={"email": "admin@example.com", "token": "mauvais"})
+    client.post("/api/auth/mock-login", json={"email": "admin@example.com", "nom": "Admin"})
+    r = client.post("/api/admin/login", json={"token": "mauvais"})
     assert r.status_code == 401
-    r = client.post("/api/admin/login", json={"email": "admin@example.com", "token": "test-admin-token"})
+    r = client.post("/api/admin/login", json={"token": "test-admin-token"})
     assert r.status_code == 200
     assert "session_token" not in r.json()
     assert dict(client.cookies).get("admin_session")
+
+
+def test_admin_login_sans_session_eleve_refuse(visiteur):
+    """Le bon jeton ET l'email d'un admin ne suffisent plus : sans session
+    élève authentifiée, la connexion admin est refusée."""
+    r = visiteur.post("/api/admin/login", json={"email": "admin@example.com", "token": "test-admin-token"})
+    assert r.status_code == 401
+
+
+def test_admin_login_session_non_admin_refuse(visiteur):
+    """Une session élève dont l'email n'est pas dans la liste blanche ne
+    peut pas ouvrir la console, même avec le bon jeton et en CITANT l'email
+    d'un admin dans le corps (l'email du corps est ignoré)."""
+    visiteur.post("/api/auth/mock-login", json={"email": "pas-admin@test.cm", "nom": "X"})
+    r = visiteur.post("/api/admin/login", json={"email": "admin@example.com", "token": "test-admin-token"})
+    assert r.status_code == 401
 
 
 def test_routes_admin_sans_session_401(client):

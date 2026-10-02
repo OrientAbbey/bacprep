@@ -47,9 +47,9 @@ def test_seed_idempotent(client, admin):
     from fastapi.testclient import TestClient
 
     with TestClient(app_main.app) as c:
-        r = c.post("/api/auth/mock-login", json={"email": "x@test.cm"})
+        r = c.post("/api/auth/mock-login", json={"email": "admin@example.com"})
         assert r.status_code == 200
-        r = c.post("/api/admin/login", json={"email": "admin@example.com", "token": "test-admin-token"})
+        r = c.post("/api/admin/login", json={"token": "test-admin-token"})
         assert r.status_code == 200
         assert len(_options(c, "niveau")) == nb_avant
 

@@ -100,9 +100,9 @@ def test_session_admin_par_cookie_httpoly(client):
     dépendance lisait un cookie inexistant `admin_session_cookie` (nom du
     paramètre au lieu de l'alias), renvoyant 401 après login."""
     c = TestClient(app_main.app)
-    assert c.post("/api/auth/mock-login", json={"email": "root@example.com", "nom": "Admin Root"}).status_code == 200
+    assert c.post("/api/auth/mock-login", json={"email": "admin@example.com", "nom": "Admin Root"}).status_code == 200
 
-    r = c.post("/api/admin/login", json={"email": "admin@example.com", "token": "test-admin-token"})
+    r = c.post("/api/admin/login", json={"token": "test-admin-token"})
     assert r.status_code == 200, r.text
     assert "session_token" not in r.json()
     assert dict(c.cookies).get("admin_session")

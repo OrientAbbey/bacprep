@@ -119,33 +119,20 @@ def _valid_ip(value: str) -> str | None:
 def client_ip(request: Request) -> str:
     """Clé de comptage : l'IP cliente.
 
-    En production, compter l'IP socket (``request.client``) donnerait la MÊME
-    clé pour tous les clients (l'adresse du proxy) : un seuil global trivial
-    à saturer, qui bloquerait le login de tout le monde.
-
-    Le choix de l'en-tête est donc normatif. On privilégie ``True-Client-Ip``
-    puis ``CF-Connecting-IP``, en supposant que le proxy de bord les pose
-    lui-même et écrase toute valeur fournie par le client. Cette confiance
-    est une hypothèse de configuration, pas une garantie du code : si le
-    proxy ne réécrit pas ces en-têtes, un attaquant peut les forger et
-    obtenir un quota neuf aussi facilement qu'en variant ``X-Forwarded-For``.
-    À vérifier donc lors du déploiement (une requête de contrôle doit
-    renvoyer l'IP du client et non une valeur choisie par lui).
-
-    ``X-Forwarded-For`` n'est utilisé qu'en dernier recours : un proxy
-    inverse **ajoute** l'adresse réelle à la fin d'un en-tête fourni par le
-    client au lieu de la remplacer, donc l'entrée la plus à gauche est celle
-    que l'attaquant choisit. Prendre ``split(",")[0]`` rendait le quota
-    contournable en une ligne ; on prend donc la plus à DROITE. Si aucune
-    valeur n'est une IP valide, on retombe sur l'IP socket.
+    En production on ne peut pas compter l'IP socket (c'est celle du proxy,
+    la même pour tous). On lit donc l'en-tête que le proxy de bord pose
+    lui-même : ``TRUSTED_IP_HEADER`` (défaut ``cf-connecting-ip``, posé et
+    écrasé par Cloudflare). ``True-Client-IP`` n'est PLUS lu : sur la plupart
+    des offres, le client peut le forger. Repli : la dernière valeur de
+    ``X-Forwarded-For`` (celle ajoutée par le proxy), puis l'IP socket.
+    Vérifier le réglage après déploiement : ``GET /api/admin/diagnostic/ip``.
     """
     if is_prod():
-        for header in ("true-client-ip", "cf-connecting-ip"):
-            normalised = _valid_ip(request.headers.get(header, ""))
-            if normalised:
-                return normalised
-        forwarded = request.headers.get("x-forwarded-for", "")
-        hops = [_valid_ip(part) for part in forwarded.split(",")]
+        header = os.getenv("TRUSTED_IP_HEADER", "cf-connecting-ip").strip().lower()
+        normalised = _valid_ip(request.headers.get(header, ""))
+        if normalised:
+            return normalised
+        hops = [_valid_ip(part) for part in request.headers.get("x-forwarded-for", "").split(",")]
         for hop in reversed(hops):
             if hop:
                 return hop

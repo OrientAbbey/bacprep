@@ -165,14 +165,21 @@ def test_client_ip_privilegie_entree_xff_de_droite(monkeypatch):
     assert client_ip(r) == "5.6.7.8"
 
     # En-têtes de bord prioritaires, et validés comme IP.
+    # True-Client-IP est FORGEABLE par le client sur la plupart des offres :
+    # il n'est plus lu (on retombe sur X-Forwarded-For, dernière valeur).
     r = _requete({"true-client-ip": "203.0.113.7", "x-forwarded-for": "1.2.3.4"})
-    assert client_ip(r) == "203.0.113.7"
+    assert client_ip(r) == "1.2.3.4"
     r = _requete({"cf-connecting-ip": "203.0.113.8"})
     assert client_ip(r) == "203.0.113.8"
+    # L'en-tête de confiance est configurable.
+    monkeypatch.setenv("TRUSTED_IP_HEADER", "x-real-ip")
+    r = _requete({"x-real-ip": "203.0.113.20", "cf-connecting-ip": "203.0.113.8"})
+    assert client_ip(r) == "203.0.113.20"
+    monkeypatch.delenv("TRUSTED_IP_HEADER")
 
     # Valeur non-IP : on l'ignore et on passe à la suite, sinon un en-tête
     # fourré de texte ferait exploser la cardinalité des compteurs.
-    r = _requete({"true-client-ip": "pas-une-ip", "x-forwarded-for": "nawak, 203.0.113.9"})
+    r = _requete({"cf-connecting-ip": "pas-une-ip", "x-forwarded-for": "nawak, 203.0.113.9"})
     assert client_ip(r) == "203.0.113.9"
 
     # Rien d'exploitable → repli sur l'IP socket du proxy.

@@ -53,13 +53,16 @@ def eleve(client):
 
 
 @pytest.fixture()
-def admin(eleve):
-    """Client élève AYANT AUSSI une session admin (cookie admin_session)."""
-    r = eleve.post("/api/admin/login", json={"email": "admin@example.com", "token": "test-admin-token"})
+def admin(client):
+    """Client DÉDIÉ (jarre de cookies propre) : session élève de l'email root
+    admin@example.com + session admin. L'ouverture de la console exige
+    désormais une session dont l'email est dans la liste blanche."""
+    c = TestClient(app_main.app)
+    r = c.post("/api/auth/mock-login", json={"email": "admin@example.com", "nom": "Admin"})
     assert r.status_code == 200, r.text
-    # Le jeton ne quitte jamais le cookie httpOnly : les appels admin
-    # suivants s'authentifient par le jar de cookies du TestClient.
-    return eleve
+    r = c.post("/api/admin/login", json={"token": "test-admin-token"})
+    assert r.status_code == 200, r.text
+    return c
 
 
 @pytest.fixture()
