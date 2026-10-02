@@ -9,7 +9,7 @@ niveau/classe/évaluation/matière/série en base. Navigation publique
 Accueil → Niveau → Classe → Catalogue, recherche globale, import massif
 (CLI ou zip admin), assistant IA contextuel, abonnements payants
 simulés (Orange Money / MTN MoMo), back-office de publication. Voir
-`CAHIER_DES_CHARGES.md` pour la spécification produit et `DEPLOIEMENT.md`
+`docs/CAHIER_DES_CHARGES.md` pour la spécification produit et `docs/DEPLOIEMENT.md`
 pour les cibles de déploiement.
 
 ## Architecture (réf. `architecture technique.txt`)
@@ -169,11 +169,11 @@ cd ../backend && uvicorn app.main:app --port 8000
 ```
 
 Une fois `frontend/dist` présent, le backend le sert directement sur `/`
-(voir `DEPLOIEMENT.md`).
+(voir `docs/DEPLOIEMENT.md`).
 
 > 🔑 **Obtenir les identifiants des services externes** (connexion Google,
 > stockage objet S3-compatible, clés Gemini/Groq, génération des secrets) :
-> guide pas-à-pas dans [`DEPLOIEMENT.md`](DEPLOIEMENT.md).
+> guide pas-à-pas dans [`docs/DEPLOIEMENT.md`](docs/DEPLOIEMENT.md).
 
 ## Parcours de démonstration — visiteur
 
@@ -296,7 +296,7 @@ parties puis on pointe la restauration sur un dossier ou un préfixe de stockage
 
 Le détail du format et la procédure complète sont dans `LISEZMOI.txt` à la
 racine de chaque sauvegarde. L'implémentation et ses décisions sont tracées dans
-`PLAN_SAUVEGARDES.md`.
+`docs/PLAN_SAUVEGARDES.md`.
 
 ## Import massif — format attendu
 
@@ -536,7 +536,7 @@ identifiée quand elle a pu être déterminée avec certitude).
 L'assistant IA répond désormais **au fur et à mesure de sa génération**
 plutôt qu'en un seul bloc après une attente silencieuse — perçu comme
 nettement plus réactif, en particulier sur une connexion mobile lente
-(persona élève camerounais, voir `CAHIER_DES_CHARGES.md`).
+(persona élève camerounais, voir `docs/CAHIER_DES_CHARGES.md`).
 
 - **Backend** : nouvel endpoint `POST /api/assistant/ask/stream`
   (Server-Sent Events, `text/event-stream`), qui consomme les endpoints de
@@ -561,10 +561,10 @@ nettement plus réactif, en particulier sur une connexion mobile lente
 | Limitation | Détail |
 |---|---|
 | Chiffrement au repos | Contenu stocké en clair dans le stockage objet — à traiter avant un usage au-delà de la démonstration. |
-| Mode hors-ligne | Hors périmètre de ce prototype (voir `CAHIER_DES_CHARGES.md` §7 pour la solution envisagée en phase suivante). |
-| Paiement réel | Simulé par un bouton ; voir `PAIEMENT.md` pour l'intégration Notch Pay/Monetbil réelle. |
+| Mode hors-ligne | Hors périmètre de ce prototype (voir `docs/CAHIER_DES_CHARGES.md` §7 pour la solution envisagée en phase suivante). |
+| Paiement réel | Simulé par un bouton ; voir `docs/PAIEMENT.md` pour l'intégration Notch Pay/Monetbil réelle. |
 | Ingestion PDF automatique | Hors périmètre : les épreuves sont exclusivement Markdown + images (voir prompt d'amélioration). |
-| Application Android (Capacitor) | Hors périmètre de ce prototype ; note d'intégration dans `PROMPT_DESIGN_BULLETIN_OFFICIEL.md` §7. |
+| Application Android (Capacitor) | Hors périmètre de ce prototype ; note d'intégration dans `docs/PROMPT_DESIGN_BULLETIN_OFFICIEL.md` §7. |
 | Comptes admin multi-rôles | Un seul niveau "admin", restreint par liste d'emails. |
 | Isolation automatique des blocs `$$...$$` | `lib/latex.ts` normalise les délimiteurs en machine à états (tests vitest) — reste best-effort, pas un vrai parseur LaTeX : des constructions très inhabituelles peuvent encore échapper. |
 
@@ -575,12 +575,12 @@ que ce projet suit.
 
 ## Documents de spécification inclus
 
-- `CAHIER_DES_CHARGES.md` — spécification produit complète.
+- `docs/CAHIER_DES_CHARGES.md` — spécification produit complète.
 - `PROMPT_RECONSTRUCTION.md` — prompt de reconstruction (architecture,
   backend, modèle de données, tests).
-- `PROMPT_DESIGN_BULLETIN_OFFICIEL.md` — spécification visuelle faisant
+- `docs/PROMPT_DESIGN_BULLETIN_OFFICIEL.md` — spécification visuelle faisant
   autorité (remplace la section 6.1 du document précédent).
-- `DEPLOIEMENT.md` + `render.yaml` — déploiement, y compris **l'obtention
+- `docs/DEPLOIEMENT.md` + `render.yaml` — déploiement, y compris **l'obtention
   pas-à-pas des identifiants externes** (connexion Google, stockage objet
   S3-compatible, clés Gemini/Groq, génération des secrets).
-- `PAIEMENT.md` — intégration du paiement réel.
+- `docs/PAIEMENT.md` — intégration du paiement réel.
