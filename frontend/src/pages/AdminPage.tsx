@@ -306,6 +306,12 @@ export function AdminPage() {
         </button>
       </div>
 
+      {stats?.demo_en_production && (
+        <div role="alert" className="rounded-lg border border-correction/40 bg-correction-soft p-3 text-sm text-correction">
+          <strong>DEMO_MODE actif en production</strong> : n'importe quel compte peut s'accorder un abonnement
+          gratuit. Mets <code>DEMO_MODE=false</code> sur Render.
+        </div>
+      )}
       {stats && <StatsPanel stats={stats} />}
 
       <div

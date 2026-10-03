@@ -9,6 +9,7 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from ..core import referentiel, store
@@ -116,11 +117,17 @@ def _confirm_payment(db: Session, payment: PaymentORM) -> bool:
     """Active la souscription d'un paiement confirmé (idempotent : un
     rejeu du webhook ne réactive rien de bizarre). Retourne False si le
     paiement était déjà confirmé."""
-    if payment.statut == "confirmed":
+    # UPDATE conditionnel : deux webhooks simultanés ne peuvent pas tous deux
+    # « gagner » — le second voit 0 ligne modifiée et sort en idempotent.
+    changed = db.execute(
+        update(PaymentORM)
+        .where(PaymentORM.id == payment.id, PaymentORM.statut != "confirmed")
+        .values(statut="confirmed", confirmed_at=utc_now())
+    ).rowcount
+    if changed == 0:
+        db.rollback()
         log.info("Paiement déjà confirmé (%s) — ignoré (idempotence)", payment.reference_agregateur)
         return False
-    payment.statut = "confirmed"
-    payment.confirmed_at = utc_now()
     sub = db.query(SubscriptionORM).filter(SubscriptionORM.id == payment.subscription_id).one_or_none()
     if sub:
         sub.statut = "active"
@@ -166,6 +173,9 @@ def pricing() -> dict:
         "labels": SCOPE_LABELS,
         "descriptions": SCOPE_DESCRIPTIONS,
         "duree_jours": DUREE_VALIDITE.days,
+        # Le bouton « simuler le paiement » n'est affiché que si le serveur
+        # l'autorise (jamais en production réelle).
+        "demo": demo_allowed(),
     }
 
 
@@ -375,7 +385,7 @@ def payment_webhook(payload: WebhookIn, db: Session = Depends(get_db)) -> dict:
     )
     if not payment:
         raise HTTPException(404, "Paiement introuvable")
-    if payload.montant is not None and payload.montant != payment.montant:
+    if payload.montant is None or payload.montant != payment.montant:
         raise HTTPException(400, "Montant incohérent avec le paiement enregistré")
 
     deja_confirme = not _confirm_payment(db, payment)

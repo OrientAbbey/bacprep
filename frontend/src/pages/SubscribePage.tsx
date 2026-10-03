@@ -23,6 +23,8 @@ type Scope = "epreuve" | "matiere_annee" | "matiere" | "annee" | "filiere";
 
 interface Pricing {
   pricing: Record<Scope, number>;
+  /** Vrai seulement si le serveur autorise la simulation de paiement. */
+  demo?: boolean;
   labels: Record<Scope, string>;
   descriptions: Record<Scope, string>;
   duree_jours: number;
@@ -361,15 +363,18 @@ export function SubscribePage() {
         <div className="space-y-4 rounded-lg border border-highlight/30 bg-highlight-soft p-6">
           <p ref={pendingTitleRef} tabIndex={-1} className="text-ink">
             Paiement en attente — référence <span className="font-mono-tag">{reference}</span>.
-            Dans une vraie intégration, tu confirmerais via Orange Money / MTN MoMo. Ici, simule la
-            confirmation :
+            {pricing.demo
+              ? " Dans une vraie intégration, tu confirmerais via Orange Money / MTN MoMo. Ici, simule la confirmation :"
+              : " Le paiement en ligne n'est pas encore disponible : ta demande est enregistrée, nous te contacterons."}
           </p>
-          <button
-            onClick={simulatePayment}
-            className="min-h-[44px] rounded-full bg-ink px-5 text-sm font-medium text-paper"
-          >
-            Simuler la confirmation du paiement
-          </button>
+          {pricing.demo && (
+            <button
+              onClick={simulatePayment}
+              className="min-h-[44px] rounded-full bg-ink px-5 text-sm font-medium text-paper"
+            >
+              Simuler la confirmation du paiement
+            </button>
+          )}
         </div>
       ) : (
         // Deux colonnes sur lg : sélecteur de plans à gauche, récap de

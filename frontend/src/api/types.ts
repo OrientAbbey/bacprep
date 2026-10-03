@@ -259,6 +259,8 @@ export interface AdminUtilisateur {
 }
 
 export interface AdminStats {
+  /** Mode démo actif en production : abonnements gratuits (à corriger). */
+  demo_en_production?: boolean;
   utilisateurs: number;
   abonnements_actifs: number;
   revenu_total_fcfa: number;

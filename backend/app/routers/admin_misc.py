@@ -18,7 +18,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..core import admin_session, store
-from ..core.config import EXAMPLE_ADMIN_TOKEN, is_prod
+from ..core.config import EXAMPLE_ADMIN_TOKEN, demo_mode, is_prod
 from ..core.logging_config import get_logger
 from ..core.rate_limit import SlidingWindowLimiter, client_ip
 from ..db import get_db, utc_now
@@ -215,6 +215,8 @@ def admin_stats(db: Session = Depends(get_db), lock=Depends(require_admin)) -> d
     revenus_par_mois, six_derniers = _admin_revenus_par_mois(paiements)
     stockage_par_format, nb_fichiers = _admin_stockage(db)
     return {
+        # Alerte console : démo activée EN PRODUCTION = abonnements gratuits.
+        "demo_en_production": is_prod() and demo_mode(),
         "utilisateurs": _admin_nb_utilisateurs(db),
         "abonnements_actifs": db.query(SubscriptionORM).filter(SubscriptionORM.statut == "active").count(),
         "revenu_total_fcfa": sum(p.montant for p in paiements),

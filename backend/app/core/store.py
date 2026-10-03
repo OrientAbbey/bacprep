@@ -99,9 +99,19 @@ async def create_session(db: Session, user_id: str, platform: str) -> str:
         db.delete(existing)
         db.flush()
 
+    from sqlalchemy.exc import IntegrityError
+
     token = uuid.uuid4().hex
     db.add(SessionORM(user_id=user_id, token=_hash_token(token), platform=platform, issued_at=utc_now()))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Deux connexions simultanées du même compte : l'autre session vient
+        # d'être créée (PK = user_id). La dernière arrivée gagne.
+        db.rollback()
+        db.query(SessionORM).filter(SessionORM.user_id == user_id).delete()
+        db.add(SessionORM(user_id=user_id, token=_hash_token(token), platform=platform, issued_at=utc_now()))
+        db.commit()
     log.info("Session créée pour user_id=%s (platform=%s)", user_id, platform)
     return token
 

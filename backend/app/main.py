@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .core import store
@@ -271,6 +271,44 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 # Identity Services injecte un iframe + scripts inline et KaTeX pose des
 # styles inline — une politique trop stricte casserait la connexion
 # Google et le rendu des formules ; à introduire en report-only d'abord.
+def _build_csp() -> str:
+    """Politique de contenu : tout depuis l'origine, plus Google Identity
+    (connexion) et l'hôte du stockage objet (les images sont servies par
+    redirection vers une URL signée du bucket). `style-src 'unsafe-inline'` :
+    KaTeX et React posent des styles inline."""
+    from urllib.parse import urlparse
+
+    storage = urlparse(os.getenv("STORAGE_ENDPOINT_URL", "")).netloc
+    img = "'self' data: blob:" + (f" https://{storage} https://*.{storage}" if storage else "")
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self' https://accounts.google.com",
+            "style-src 'self' 'unsafe-inline' https://accounts.google.com",
+            f"img-src {img}",
+            "font-src 'self' data:",
+            "connect-src 'self' https://accounts.google.com",
+            "frame-src https://accounts.google.com",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+            "report-uri /api/csp-report",
+        ]
+    )
+
+
+_CSP = _build_csp()
+
+
+@app.post("/api/csp-report", include_in_schema=False)
+async def csp_report(request: Request):
+    """Reçoit les violations CSP (journalisées, tronquées, sans réponse)."""
+    body = (await request.body())[:1000].decode("utf-8", errors="replace")
+    log.warning("Violation CSP : %s", body)
+    return Response(status_code=204)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -279,6 +317,10 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     if is_prod():
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    # CSP : en mode « report-only » tant que CSP_ENFORCE n'est pas "true"
+    # (violations journalisées par /api/csp-report, rien n'est bloqué).
+    nom = "Content-Security-Policy" if os.getenv("CSP_ENFORCE", "").strip().lower() == "true" else "Content-Security-Policy-Report-Only"
+    response.headers.setdefault(nom, _CSP)
     return response
 
 # Origines autorisées : configurable via CORS_ORIGINS (liste séparée par des

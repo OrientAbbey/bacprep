@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from logging.handlers import RotatingFileHandler
 
 from ..db import LOGS_DIR
@@ -10,6 +11,26 @@ _CONFIGURED = False
 
 MAX_BYTES = 5 * 1024 * 1024  # 5 Mo
 BACKUP_COUNT = 5
+
+
+_TOKEN_RE = re.compile(r"(token=)[^&\s\"']+")
+_EMAIL_RE = re.compile(r"([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+
+class _RedactFilter(logging.Filter):
+    """Masque les URLs signées (``?token=…``) et les adresses e-mail dans les
+    journaux (hébergés chez un tiers) : ``jean.dupont@gmail.com`` devient
+    ``j***@gmail.com``. Le journal d'audit admin en base, lui, reste complet."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True
+        redacted = _EMAIL_RE.sub(r"\1***@\2", _TOKEN_RE.sub(r"\1***", message))
+        if redacted != message:
+            record.msg, record.args = redacted, None
+        return True
 
 
 class _AccessQuietFilter(logging.Filter):
@@ -70,9 +91,13 @@ def setup_logging() -> None:
     # (dictConfig), mais les niveaux et filtres posés sur le logger sont
     # conservés — le filtre s'applique donc aussi à la sortie console par
     # défaut (`python -m uvicorn app.main:app`).
+    for handler in (app_handler, error_handler, console_handler):
+        handler.addFilter(_RedactFilter())
     _quiet = _AccessQuietFilter()
+    _redact = _RedactFilter()
     for _name in ("uvicorn", "uvicorn.access"):
         logging.getLogger(_name).addFilter(_quiet)
+        logging.getLogger(_name).addFilter(_redact)
 
     _CONFIGURED = True
 

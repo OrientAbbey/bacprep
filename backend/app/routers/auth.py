@@ -195,7 +195,9 @@ def logout(
     cookie côté client."""
     if bacprep_session:
         store.end_session(db, bacprep_session)
-    response.delete_cookie(COOKIE_NAME)
+    from ..core.config import is_prod
+
+    response.delete_cookie(COOKIE_NAME, httponly=True, samesite="lax", secure=is_prod())
     return {"ok": True}
 
 

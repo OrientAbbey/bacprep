@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 
-from ..core import store
+from ..core import quota, store
 from ..core.assistant import FournisseursIndisponiblesError, ask_assistant, ask_assistant_stream
 from ..core.logging_config import get_logger
 from ..core.rate_limit import SlidingWindowLimiter
@@ -89,6 +89,7 @@ async def ask(payload: AskIn, db: Session = Depends(get_db), user=Depends(requir
         raise HTTPException(403, "Tu as refusé le stockage de tes conversations IA — modifie ton choix dans ton profil.")
     conv, epreuve = _load_conversation_and_epreuve(db, user, payload.conversation_id)
     _ask_limiter.check(user.id)
+    quota.consume(db, user.id)
 
     messages = json.loads(conv.messages_json or "[]")
     messages.append({"role": "user", "content": payload.message, "ts": utc_now().isoformat()})
@@ -140,6 +141,7 @@ async def ask_stream(payload: AskIn, db: Session = Depends(get_db), user=Depends
             raise HTTPException(400, "epreuve_id requis pour une question éphémère")
         epreuve = get_public_epreuve_or_404(db, payload.epreuve_id, user)
         _ask_limiter.check(user.id)
+        quota.consume(db, user.id)
         contexte = payload.contexte
         # Historique borné côté client, réordonné par sécurité + question.
         messages = list(payload.historique)[-20:] + [{"role": "user", "content": payload.message}]
@@ -151,6 +153,7 @@ async def ask_stream(payload: AskIn, db: Session = Depends(get_db), user=Depends
             )
         conv, epreuve = _load_conversation_and_epreuve(db, user, payload.conversation_id)
         _ask_limiter.check(user.id)
+        quota.consume(db, user.id)
 
         messages = json.loads(conv.messages_json or "[]")
         messages.append({"role": "user", "content": payload.message, "ts": utc_now().isoformat()})

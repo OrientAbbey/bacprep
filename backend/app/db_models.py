@@ -488,3 +488,15 @@ class NotificationReadORM(Base):
     notification_id = Column(String, ForeignKey("notifications.id", ondelete="CASCADE"), primary_key=True)
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     read_at = Column(UTCDateTime, default=utc_now)
+
+
+class LlmUsageORM(Base):
+    """Compteur quotidien d'appels à l'assistant IA, par utilisateur (et une
+    ligne ``user_id='*'`` pour le total global). Stocké en base : contrairement
+    à un compteur mémoire, il survit aux redémarrages de Render."""
+
+    __tablename__ = "llm_usage"
+
+    day = Column(String, primary_key=True)  # AAAA-MM-JJ (UTC)
+    user_id = Column(String, primary_key=True)
+    n = Column(Integer, nullable=False, default=0)
