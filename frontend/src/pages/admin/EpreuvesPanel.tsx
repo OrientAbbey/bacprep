@@ -49,6 +49,18 @@ function removeImageTag(markdown: string, url: string): string {
 /** Liste + éditeur des épreuves. L'état vit ICI (liste, recherche, formulaire,
  * confirmations) et non dans le shell `/admin` : les autres panneaux n'en ont
  * pas besoin. */
+/** Regroupe les épreuves par matière en conservant l'ordre d'arrivée
+ *  (plus récentes d'abord) : [["Mathématiques", [...]], ...]. */
+function groupesParMatiere<T extends { matiere: string }>(items: T[]): [string, T[]][] {
+  const map = new Map<string, T[]>();
+  for (const e of items) {
+    const g = map.get(e.matiere);
+    if (g) g.push(e);
+    else map.set(e.matiere, [e]);
+  }
+  return [...map.entries()];
+}
+
 export function EpreuvesPanel({
   token,
   onSessionExpiree,
@@ -681,8 +693,12 @@ export function EpreuvesPanel({
 
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-        <div className="space-y-2">
+      <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+        {/* Colonne gauche : sur grand écran elle reste visible (sticky) et sa
+            hauteur est plafonnée à celle de la fenêtre ; seule la liste défile.
+            Sans cela, la colonne s'allongeait avec le nombre d'épreuves et
+            devenait démesurée face au formulaire. */}
+        <div className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
           <button
             onClick={() => { setForm(EMPTY_FORM); setStatutForm("brouillon"); }}
             disabled={enCours !== null}
@@ -736,6 +752,7 @@ export function EpreuvesPanel({
             />
           </div>
 
+          <div className="max-h-[45vh] min-h-0 space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:flex-1">
           {listeChargement && epreuves.length === 0 ? (
             <div role="status" aria-label="Chargement de la liste des épreuves" className="space-y-2">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -755,29 +772,42 @@ export function EpreuvesPanel({
           ) : epreuves.length === 0 ? (
             <p className="px-1 text-sm text-slate">Aucune épreuve publiée.</p>
           ) : (
-            epreuves.map((e) => {
-              const selected = form.id === e.id;
-              return (
-                <button
-                  key={e.id}
-                  onClick={() => fetchDetail(e.id)}
-                  disabled={enCours !== null}
-                  aria-current={selected}
-                  className={`block w-full rounded-lg border p-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
-                    selected
-                      ? "border-highlight bg-highlight-soft"
-                      : "border-ink-soft/15 bg-paper-raised hover:border-highlight/50 hover:bg-highlight-soft/40"
-                  }`}
-                >
-                  <p className="font-medium">
-                    {e.matiere} — {e.annee}
-                  </p>
-                  <p className="font-mono-tag text-[10px] text-slate">
-                    {classeLabel(e.classe)} · {e.evaluation} · {e.statut} · {e.filieres.join(",")}
-                  </p>
-                </button>
-              );
-            })
+            groupesParMatiere(epreuves).map(([matiere, items]) => (
+              // Une rubrique repliable par matière : 180 épreuves deviennent
+              // ~15 lignes ; la rubrique de l'épreuve ouverte (ou toutes,
+              // pendant une recherche) est dépliée.
+              <details key={matiere} open={search.trim() !== "" || items.some((e) => e.id === form.id)} className="rounded-lg border border-ink-soft/15 bg-paper-raised">
+                <summary className="flex cursor-pointer select-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium">
+                  <span className="truncate">{matiere}</span>
+                  <span className="font-mono-tag text-[10px] text-slate">{items.length}</span>
+                </summary>
+                <ul className="space-y-1 border-t border-ink-soft/10 p-1.5">
+                  {items.map((e) => {
+                    const selected = form.id === e.id;
+                    return (
+                      <li key={e.id}>
+                        <button
+                          onClick={() => fetchDetail(e.id)}
+                          disabled={enCours !== null}
+                          aria-current={selected}
+                          className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
+                            selected
+                              ? "border-highlight bg-highlight-soft"
+                              : "border-transparent hover:border-highlight/50 hover:bg-highlight-soft/40"
+                          }`}
+                        >
+                          <span className="font-medium">{e.annee}</span>{" "}
+                          <span className="font-mono-tag text-[10px] text-slate">
+                            {e.evaluation} · {classeLabel(e.classe)} · {e.statut}
+                            {e.filieres.length > 0 && ` · ${e.filieres.join(",")}`}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            ))
           )}
           {epreuves.length === SIDEBAR_LIMIT && (
             <p className="px-1 text-xs text-slate">
@@ -785,6 +815,7 @@ export function EpreuvesPanel({
               trouver d'autres.
             </p>
           )}
+          </div>
         </div>
 
         {enCours === "detail" ? (
