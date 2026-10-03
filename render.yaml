@@ -96,3 +96,14 @@ services:
         value: "openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b"
       - key: LLM_CONCURRENCY_LIMIT
         value: "5"
+      # --- Ajouts de la révision 2026-10 (tous optionnels, défauts sûrs) ---
+      - key: TRUSTED_IP_HEADER
+        value: cf-connecting-ip # en-tête portant l'IP réelle ; vérifier via GET /api/admin/diagnostic/ip
+      - key: LLM_DAILY_PER_USER
+        value: "60" # questions IA / utilisateur / jour (0 = illimité)
+      - key: LLM_DAILY_GLOBAL
+        value: "1500" # questions IA / jour pour toute la plateforme (0 = illimité)
+      - key: CSP_ENFORCE
+        value: "false" # passer à "true" après quelques jours sans « Violation CSP » dans les logs
+      - key: PUBLIC_BASE_URL
+        sync: false # URL publique (ex. https://bacprep-web-562v.onrender.com) : sitemap et aperçus de partage
