@@ -34,6 +34,9 @@
   --color-highlight: #c89b3c;
   --color-highlight-soft: #f3e7c8;
   --color-highlight-ink: #241a02;
+  /* Or utilisable comme COULEUR DE TEXTE/ICÔNE : #c89b3c sur papier ne fait que
+     2,3:1 ; celui-ci fait 5,9:1 (AA). Réserver --color-highlight aux aplats. */
+  --color-highlight-text: #7a560c;
   --color-correction: #a73428;
   --color-correction-soft: #f1dbd7;
   --color-valide: #2f6e4f;
@@ -50,6 +53,7 @@
   --color-ink-soft: #9ca7bf;
   --color-slate: #8791a3;
   --color-highlight: #d6ae55;
+  --color-highlight-text: #d6ae55;
   --color-highlight-soft: #3a2e12;
   --color-correction: #e0665a;
   --color-correction-soft: #332019;
@@ -142,11 +146,9 @@ button:disabled {
 }
 
 
-@font-face {
-  font-family: "Source Serif 4";
-  src: local("Source Serif 4");
-  font-weight: 700;
-}
+/* Polices auto-hébergées (@fontsource, importées dans main.tsx) : IBM Plex
+   Sans 400/500/600, Source Serif 4 700, IBM Plex Mono 400 — sous-ensemble
+   latin, font-display: swap. */
 
 html,
 body,

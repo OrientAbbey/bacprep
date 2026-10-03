@@ -180,7 +180,7 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
               <Link to="/" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.home")}</Link>
               <Link to="/abonnement" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.subscription")}</Link>
               {user?.is_admin && (
-                <Link to="/admin" className="rounded-lg px-3 py-2.5 font-medium text-highlight hover:bg-highlight-soft">{t("nav.admin")}</Link>
+                <Link to="/admin" className="rounded-lg px-3 py-2.5 font-medium text-highlight-text hover:bg-highlight-soft">{t("nav.admin")}</Link>
               )}
             </nav>
 

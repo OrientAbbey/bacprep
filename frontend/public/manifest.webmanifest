@@ -1,0 +1,14 @@
+{
+  "name": "Copies & Corrigés",
+  "short_name": "Corrigés",
+  "description": "Épreuves et corrigés du secondaire camerounais",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f2e7",
+  "theme_color": "#0f1626",
+  "lang": "fr",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

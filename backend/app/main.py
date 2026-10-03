@@ -17,18 +17,19 @@ from dotenv import load_dotenv
 _ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=_ENV_FILE)
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .core import store
+from .core import seo, store
 from .core.catalogue import seed_database_if_empty
 from .core.config import EXAMPLE_ADMIN_TOKEN, MIN_FILE_URL_SECRET_BYTES, is_prod
 from .core.logging_config import get_logger, setup_logging
-from .db import Base, SessionLocal, engine
+from sqlalchemy.orm import Session
+from .db import Base, SessionLocal, engine, get_db
 from .routers import (
     admin_assistant,
     admin_epreuves,
@@ -490,8 +491,18 @@ if FRONTEND_DIST.exists():
 
     _FRONTEND_DIST_RESOLVED = FRONTEND_DIST.resolve()
 
+    _INDEX_TEMPLATE = (FRONTEND_DIST / "index.html").read_text(encoding="utf-8")
+
+    @app.get("/robots.txt", include_in_schema=False)
+    def robots(request: Request):
+        return Response(seo.robots_txt(request), media_type="text/plain")
+
+    @app.get("/sitemap.xml", include_in_schema=False)
+    def sitemap(request: Request, db: Session = Depends(get_db)):
+        return Response(seo.sitemap_xml(db, request), media_type="application/xml")
+
     @app.get("/{full_path:path}")
-    async def spa_catch_all(full_path: str):
+    async def spa_catch_all(full_path: str, request: Request):
         """Sert `frontend/dist` (service unifié, voir DEPLOIEMENT.md) :
         toute route qui n'est ni une API ni un fichier statique existant
         renvoie `index.html`, laissant React Router gérer la navigation
@@ -510,8 +521,16 @@ if FRONTEND_DIST.exists():
             if candidate.is_file() and candidate.is_relative_to(_FRONTEND_DIST_RESOLVED):
                 return FileResponse(candidate)
         # index.html référence les assets hachés du déploiement courant : il
-        # doit toujours être revalidé.
-        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})
+        # doit toujours être revalidé. Titre/description injectés pour les
+        # pages d'épreuve (aperçus de partage), image de partage absolue.
+        epreuve = None
+        if full_path.startswith("epreuve/") and full_path.count("/") == 1:
+            with SessionLocal() as db:
+                epreuve = seo.published_epreuve(db, full_path.split("/", 1)[1])
+                page = seo.render_index(_INDEX_TEMPLATE, request, epreuve)
+        else:
+            page = seo.render_index(_INDEX_TEMPLATE, request)
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
     log.info("Service unifié activé: frontend/dist servi par le backend")
 else:
