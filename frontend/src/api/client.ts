@@ -87,6 +87,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       signal: comb.signal,
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        "Accept-Language": (typeof document !== "undefined" && document.documentElement.lang) || "fr",
         ...(headers || {}),
       },
     });

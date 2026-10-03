@@ -11,6 +11,7 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 import { CataloguePage } from "./pages/CataloguePage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SubscribePage } from "./pages/SubscribePage";
 import { ViewerPage } from "./pages/ViewerPage";
@@ -85,7 +86,7 @@ export default function App() {
                 }
               />
 
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Layout><NotFoundPage /></Layout>} />
             </Routes>
           </AuthProvider>
         </ErrorBoundary>

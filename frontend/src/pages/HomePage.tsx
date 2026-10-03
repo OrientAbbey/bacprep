@@ -1,3 +1,4 @@
+import { useT } from "../i18n/I18nProvider";
 import { ArrowLeft, BookOpen, ChevronRight, GraduationCap, Lock, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -24,6 +25,7 @@ const NIVEAU_DESCRIPTIONS: Record<string, string> = {
 };
 
 export function HomePage() {
+  const t = useT();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [nav, setNav] = useState<NavigationOut | null>(null);
@@ -68,10 +70,9 @@ export function HomePage() {
         <div className="mb-4 flex justify-center">
           <Logo size={56} />
         </div>
-        <h1 className="font-serif-brand text-3xl">Copies &amp; Corrigés</h1>
+        <h1 className="font-serif-brand text-3xl">{t("nav.brand")}</h1>
         <p className="mx-auto mt-2 max-w-xl text-sm text-ink-soft">
-          Épreuves et corrigés du secondaire camerounais — de la 6e à la Terminale :
-          séquences, compositions, BEPC, Probatoire, BAC et examens blancs.
+          {t("home.tagline")}
         </p>
 
         <form onSubmit={submitSearch} className="mx-auto mt-6 flex max-w-xl gap-2">
@@ -85,8 +86,8 @@ export function HomePage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher dans tout le catalogue (matière, série, examen…)"
-              aria-label="Recherche globale"
+              placeholder={t("home.search_placeholder")}
+              aria-label={t("nav.search_label")}
               className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised pl-10 pr-4 text-sm"
             />
           </div>
@@ -94,27 +95,27 @@ export function HomePage() {
             type="submit"
             className="min-h-[44px] rounded-full bg-ink px-5 text-sm font-medium text-paper"
           >
-            Rechercher
+            {t("home.search_button")}
           </button>
         </form>
 
         {!user && (
           <p className="mt-3 text-xs text-slate">
-            Consultation libre du catalogue —{" "}
+            {t("home.guest_hint_before")}{" "}
             <Link to="/connexion" className="underline hover:text-ink">
-              se connecter
+              {t("home.guest_hint_link")}
             </Link>{" "}
-            pour ouvrir les épreuves.
+            {t("home.guest_hint_after")}
           </p>
         )}
       </section>
 
       {user && historique.length > 0 && (
-        <section aria-label="Consultées récemment">
+        <section aria-label={t("home.recent")}>
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-mono-tag text-xs text-ink-soft">CONSULTÉES RÉCEMMENT</h2>
+            <h2 className="font-mono-tag text-xs text-ink-soft uppercase">{t("home.recent")}</h2>
             <Link to="/profil" className="text-xs text-ink-soft underline-offset-2 hover:text-ink hover:underline">
-              Tout voir dans ton profil
+              {t("home.recent_all")}
             </Link>
           </div>
           <div className="scrollbar-hide flex gap-3 overflow-x-auto pb-2">
@@ -145,25 +146,25 @@ export function HomePage() {
                 onClick={() => setNiveauActif(null)}
                 className="shrink-0 text-ink-soft underline-offset-2 hover:text-ink hover:underline focus-visible:text-ink"
               >
-                Niveaux
+                {t("home.levels")}
               </button>
               <ChevronRight size={12} strokeWidth={2} aria-hidden="true" className="shrink-0 text-slate" />
               <span aria-current="page" className="truncate text-ink-soft">
-                NIVEAU {niveauActif.label.toUpperCase()} — CHOISIS TA CLASSE
+                {t("home.level_pick_class", { niveau: niveauActif.label }).toUpperCase()}
               </span>
             </nav>
           ) : (
-            <h2 className="font-mono-tag text-xs text-ink-soft">QUE SOUHAITEZ-VOUS CONSULTER ?</h2>
+            <h2 className="font-mono-tag text-xs text-ink-soft uppercase">{t("home.what_to_browse")}</h2>
           )}
           {niveauActif && (
             <button
               type="button"
               onClick={() => setNiveauActif(null)}
-              aria-label="Revenir à la sélection des niveaux"
+              aria-label={t("home.back_to_levels")}
               className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-ink-soft/25 px-3 text-xs text-ink-soft hover:border-highlight/50 hover:bg-highlight-soft/40"
             >
               <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-              Niveaux
+              {t("home.levels")}
             </button>
           )}
         </div>
@@ -171,14 +172,14 @@ export function HomePage() {
         {navErreur && (
           <div role="alert" className="mx-auto max-w-md rounded-lg border border-correction/30 bg-correction-soft p-5 text-center">
             <p className="text-sm text-correction">
-              Impossible de charger les niveaux. Vérifiez votre connexion puis réessayez.
+              {t("home.levels_error")}
             </p>
             <button
               type="button"
               onClick={chargerNav}
               className="mt-3 min-h-[44px] rounded-full border border-correction/40 px-4 text-xs font-medium text-correction hover:bg-correction hover:text-paper"
             >
-              Réessayer
+              {t("common.retry")}
             </button>
           </div>
         )}
@@ -199,19 +200,19 @@ export function HomePage() {
                 >
                   <span className="font-serif-brand text-xl">{c.label}</span>
                   <span className="font-mono-tag text-[10px] text-slate">
-                    {total} épreuve{total > 1 ? "s" : ""}
+                    {t("home.exam_count", { n: total })}
                   </span>
                 </Link>
               ) : (
                 <div
                   key={c.code}
-                  title="Aucune épreuve publiée pour cette classe pour l'instant"
+                  title={t("home.no_exam_class")}
                   className="flex min-h-[104px] cursor-not-allowed flex-col justify-between rounded-lg border border-ink-soft/10 bg-paper-raised/50 p-4 opacity-45"
                 >
                   <span className="font-serif-brand text-xl">{c.label}</span>
                   <span className="flex items-center gap-1 font-mono-tag text-[10px] text-slate">
                     <Lock size={11} strokeWidth={2} aria-hidden="true" />
-                    Bientôt
+                    {t("home.soon")}
                   </span>
                 </div>
               );
@@ -229,6 +230,7 @@ export function HomePage() {
  * inactif (Primaire) reste visible mais verrouillé.
  */
 function NiveauGrid({ niveaux, onChoose }: { niveaux: NiveauNav[]; onChoose: (n: NiveauNav) => void }) {
+  const t = useT();
   return (
     <div className="fade-in mx-auto grid max-w-2xl gap-4 sm:grid-cols-2">
       {niveaux.map((n) => {
@@ -237,19 +239,19 @@ function NiveauGrid({ niveaux, onChoose }: { niveaux: NiveauNav[]; onChoose: (n:
           return (
             <div
               key={n.code}
-              title="Ce niveau n'est pas encore disponible"
+              title={t("home.level_unavailable")}
               className="flex min-h-[140px] cursor-not-allowed flex-col justify-between rounded-lg border border-ink-soft/10 bg-paper-raised/60 p-5 opacity-55"
             >
               <div className="flex items-center gap-3">
                 <BookOpen size={24} strokeWidth={1.5} aria-hidden="true" className="text-ink-soft" />
                 <div>
                   <h3 className="font-serif-brand text-lg">{n.label}</h3>
-                  <p className="text-xs text-slate">Bientôt disponible</p>
+                  <p className="text-xs text-slate">{t("home.soon_available")}</p>
                 </div>
                 <Lock size={14} strokeWidth={2} aria-hidden="true" className="ml-auto text-slate" />
               </div>
               <span className="font-mono-tag text-[10px] text-slate">
-                {n.classes.reduce((acc, c) => acc + c.epreuves, 0)} épreuve(s) publiée(s)
+                {t("home.published_count", { n: n.classes.reduce((acc, c) => acc + c.epreuves, 0) })}
               </span>
             </div>
           );
@@ -259,7 +261,7 @@ function NiveauGrid({ niveaux, onChoose }: { niveaux: NiveauNav[]; onChoose: (n:
             key={n.code}
             type="button"
             onClick={() => onChoose(n)}
-            aria-label={`Consulter le niveau ${n.label}`}
+            aria-label={t("home.open_level", { niveau: n.label })}
             className="flex min-h-[140px] w-full flex-col justify-between rounded-lg border border-ink-soft/20 bg-paper-raised p-5 text-left transition-colors hover:border-highlight/60 hover:bg-highlight-soft/40 focus-visible:border-highlight/60"
           >
             <span className="flex items-center gap-3">
@@ -270,7 +272,7 @@ function NiveauGrid({ niveaux, onChoose }: { niveaux: NiveauNav[]; onChoose: (n:
               </span>
             </span>
             <span className="font-mono-tag text-[10px] text-slate">
-              {n.classes.reduce((acc, c) => acc + c.epreuves, 0)} épreuve(s) publiée(s)
+              {t("home.published_count", { n: n.classes.reduce((acc, c) => acc + c.epreuves, 0) })}
             </span>
           </button>
         );

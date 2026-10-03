@@ -4,6 +4,8 @@ import { api } from "../api/client";
 import { GoogleSignInButton } from "../components/GoogleSignInButton";
 import { Logo } from "../components/Logo";
 import { useAuth } from "../auth/AuthProvider";
+import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
+import { useT } from "../i18n/I18nProvider";
 
 interface AuthConfig {
   mode: "mock" | "google";
@@ -17,6 +19,7 @@ export function LoginPage() {
   const [nom, setNom] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { loginMock, loginGoogle, user } = useAuth();
+  const t = useT();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -46,12 +49,13 @@ export function LoginPage() {
       await loginMock(email, nom);
       navigate(from);
     } catch {
-      setError("Connexion impossible. Vérifie les champs et réessaie.");
+      setError(t("login.failed"));
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper text-ink">
+    <div className="relative flex min-h-screen flex-col bg-paper text-ink">
+      <div className="absolute right-4 top-4"><LanguageSwitcher /></div>
       <div className="flex h-[3px] w-full" aria-hidden="true">
         <div className="flex-1 bg-valide" />
         <div className="flex-1 bg-highlight" />
@@ -63,26 +67,26 @@ export function LoginPage() {
           <div className="mb-4 flex justify-center">
             <Logo size={56} />
           </div>
-          <h1 className="font-serif-brand text-2xl">Copies &amp; Corrigés</h1>
+          <h1 className="font-serif-brand text-2xl">{t("login.title")}</h1>
           <p className="mt-1 mb-6 text-sm text-ink-soft">
-            Connecte-toi pour ouvrir les épreuves et tes abonnements.
+            {t("login.subtitle")}
           </p>
 
           {!config && !configError && (
-            <div className="skeleton h-10 w-full rounded-[2px]" role="status" aria-label="Chargement de la configuration" />
+            <div className="skeleton h-10 w-full rounded-[2px]" role="status" aria-label={t("login.loading_config")} />
           )}
 
           {configError && (
             <div className="text-center">
               <p role="alert" className="text-sm text-correction">
-                Impossible de contacter le serveur. Vérifie ta connexion.
+                {t("login.server_unreachable")}
               </p>
               <button
                 type="button"
                 onClick={fetchConfig}
                 className="mt-3 min-h-[44px] rounded-full border border-ink-soft/25 bg-paper-raised px-6 text-sm font-medium hover:opacity-80"
               >
-                Réessayer
+                {t("common.retry")}
               </button>
             </div>
           )}
@@ -99,25 +103,25 @@ export function LoginPage() {
           {config?.mode === "mock" && (
             <form onSubmit={submitMock} className="space-y-3 text-left">
               <div>
-                <label className="mb-1 block font-mono-tag text-[10px] text-ink-soft">Nom</label>
+                <label className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("login.name")}</label>
                 <input
                   required
                   value={nom}
                   onChange={(e) => setNom(e.target.value)}
-                  placeholder="ex. Franck Albert"
+                  placeholder={t("login.name_placeholder")}
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? "login-error" : undefined}
                   className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 text-sm"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono-tag text-[10px] text-ink-soft">E-mail</label>
+                <label className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("login.email")}</label>
                 <input
                   required
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ex. franck.albert@exemple.com"
+                  placeholder={t("login.email_placeholder")}
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? "login-error" : undefined}
                   className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 text-sm"
@@ -128,17 +132,17 @@ export function LoginPage() {
                 type="submit"
                 className="min-h-[44px] w-full rounded-full bg-ink text-sm font-medium text-paper"
               >
-                Se connecter
+                {t("login.submit")}
               </button>
               <p className="text-center text-xs text-slate">
-                Mode démonstration — aucun mot de passe requis.
+                {t("login.demo_notice")}
               </p>
             </form>
           )}
 
           <p className="mt-6 text-xs text-slate">
             <Link to="/" className="underline hover:text-ink">
-              ← Retour à l'accueil
+              {t("common.back_home")}
             </Link>
           </p>
         </div>
