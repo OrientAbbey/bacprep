@@ -2,7 +2,7 @@ import React, { Suspense } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { RequireAdmin } from "./auth/RequireAdmin";
-import { RequireAuth } from "./auth/RequireAuth";
+import { LoadingScreen, RequireAuth } from "./auth/RequireAuth";
 import { ConsentModal } from "./components/ConsentModal";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
@@ -12,12 +12,12 @@ import { CataloguePage } from "./pages/CataloguePage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
-import { ProfilePage } from "./pages/ProfilePage";
-import { SubscribePage } from "./pages/SubscribePage";
-import { ViewerPage } from "./pages/ViewerPage";
 
 // Découpage de code : le back-office (utilisé par une poignée de personnes)
 // est chargé dynamiquement plutôt que d'alourdir le paquet initial.
+const ViewerPage = React.lazy(() => import("./pages/ViewerPage").then((m) => ({ default: m.ViewerPage })));
+const ProfilePage = React.lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const SubscribePage = React.lazy(() => import("./pages/SubscribePage").then((m) => ({ default: m.SubscribePage })));
 const AdminPage = React.lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 
 function KickoutBanner() {
@@ -54,6 +54,7 @@ export default function App() {
           <AuthProvider>
             <KickoutBanner />
             <ConsentModal />
+            <Suspense fallback={<LoadingScreen />}>
             <Routes>
               {/* Routes avec Layout commun (Outlet) */}
               <Route element={<Layout />}>
@@ -88,6 +89,7 @@ export default function App() {
 
               <Route path="*" element={<Layout><NotFoundPage /></Layout>} />
             </Routes>
+          </Suspense>
           </AuthProvider>
         </ErrorBoundary>
       </ToastProvider>

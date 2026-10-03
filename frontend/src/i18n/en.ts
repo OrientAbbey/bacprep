@@ -8,6 +8,7 @@ export const en: Dictionary = {
   "lang.en": "English",
 
   "common.retry": "Retry",
+  "common.waking": "The server is waking up after a period of inactivity — this can take up to a minute.",
   "common.loading": "Loading…",
   "common.cancel": "Cancel",
   "common.save": "Save",

@@ -1,9 +1,25 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+/** KaTeX déclare chaque police en woff2 + woff + ttf. Tous les navigateurs
+ *  actuels lisent le woff2 : on retire les deux autres formats du CSS pour que
+ *  le build n'embarque pas ~800 ko de polices jamais téléchargées. */
+function katexWoff2Only(): Plugin {
+  return {
+    name: "katex-woff2-only",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.endsWith("katex.min.css")) return null;
+      return code
+        .replace(/,url\([^)]*\.woff\) format\("woff"\)/g, "")
+        .replace(/,url\([^)]*\.ttf\) format\("truetype"\)/g, "");
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [katexWoff2Only(), react(), tailwindcss()],
   server: {
     port: 5173,
   },

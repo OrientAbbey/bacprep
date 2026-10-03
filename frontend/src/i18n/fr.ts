@@ -6,6 +6,7 @@ export const fr = {
   "lang.en": "English",
 
   "common.retry": "Réessayer",
+  "common.waking": "Le serveur se réveille après une période d'inactivité — cela peut prendre une minute.",
   "common.loading": "Chargement…",
   "common.cancel": "Annuler",
   "common.save": "Enregistrer",
