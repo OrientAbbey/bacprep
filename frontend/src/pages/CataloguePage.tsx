@@ -1,3 +1,5 @@
+import { CatalogueGroupes } from "../components/CatalogueGroupes";
+import { useT } from "../i18n/I18nProvider";
 import { ArrowLeft, Check, Lock, LockOpen, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -27,6 +29,7 @@ const PAGE_SIZE = 24;
  *   classe de chaque épreuve).
  */
 export function CataloguePage() {
+  const t = useT();
   const navigate = useNavigate();
   const { classe } = useParams<{ classe: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -52,6 +55,23 @@ export function CataloguePage() {
   const [corrige, setCorrige] = useState<CorrigeFiltre>("tous");
   const [acces, setAcces] = useState<AccesFiltre>("tous");
   const [initialized, setInitialized] = useState(false);
+  // Vue du catalogue : « groupes » (une carte par matière, années en
+  // pastilles — défaut) ou « liste » (une carte par épreuve). Mémorisée.
+  const [vue, setVue] = useState<"groupes" | "liste">(() => {
+    try {
+      return localStorage.getItem("catalogueVue") === "liste" ? "liste" : "groupes";
+    } catch {
+      return "groupes";
+    }
+  });
+  function choisirVue(v: "groupes" | "liste") {
+    setVue(v);
+    try {
+      localStorage.setItem("catalogueVue", v);
+    } catch {
+      /* sans conséquence */
+    }
+  }
 
   // Filtres dynamiques : recalculés dans le cadre de la classe courante.
   useEffect(() => {
@@ -142,12 +162,12 @@ export function CataloguePage() {
   }
 
   useEffect(() => {
-    if (!initialized) return;
+    if (!initialized || vue !== "liste") return;
     const ac = new AbortController();
     loadFirstPage(ac.signal);
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filiere, matiere, annee, evaluation, corrige, acces, initialized, query]);
+  }, [filiere, matiere, annee, evaluation, corrige, acces, initialized, query, vue]);
 
   async function loadMore() {
     // Deux clics rapprochés partiraient sur le même `epreuves.length` et
@@ -184,6 +204,10 @@ export function CataloguePage() {
   }
 
   const historiqueMap = useMemo(() => new Map(historique.map((h) => [h.epreuve_id, h])), [historique]);
+
+  function ouvrirAnnee(a: { id: string; acces: string }) {
+    navigate(a.acces === "payant" ? `/abonnement?epreuve_id=${a.id}` : `/epreuve/${a.id}`);
+  }
 
   function openEpreuve(e: EpreuveListItem) {
     // "Ouvert" (déjà couvert par un abonnement actif) se comporte comme
@@ -329,10 +353,29 @@ export function CataloguePage() {
         </section>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-mono-tag text-xs text-ink-soft">{modeRecherche ? "RÉSULTATS" : "TOUTES LES ÉPREUVES"}</h2>
+        <div role="group" aria-label={t("catalogue.view")} className="flex items-center gap-1 rounded-full border border-ink-soft/20 p-0.5 text-xs">
+          {(["groupes", "liste"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => choisirVue(v)}
+              aria-pressed={vue === v}
+              className={`min-h-[32px] rounded-full px-3 ${vue === v ? "bg-ink text-paper" : "text-ink-soft"}`}
+            >
+              {v === "groupes" ? t("catalogue.by_subject") : t("catalogue.list_view")}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {vue === "groupes" && initialized && (
+        <CatalogueGroupes params={signatureFiltres()} afficherClasse={modeRecherche} onOpen={ouvrirAnnee} />
+      )}
+
+      {vue === "liste" && (
       <section aria-label={modeRecherche ? "Résultats de recherche" : "Épreuves"} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <h2 className="col-span-full font-mono-tag text-xs text-ink-soft">
-          {modeRecherche ? "RÉSULTATS" : "TOUTES LES ÉPREUVES"}
-        </h2>
         {erreur && !chargement && (
           <div role="alert" className="col-span-full rounded-lg border border-correction/30 bg-correction-soft p-4 text-correction">
             Le catalogue n'a pas pu être chargé.{" "}
@@ -419,8 +462,9 @@ export function CataloguePage() {
           </p>
         )}
       </section>
+      )}
 
-      {erreurSuite && (
+      {vue === "liste" && erreurSuite && (
         <div role="alert" className="flex items-center justify-center gap-3 text-sm text-correction">
           <span>Le chargement des épreuves supplémentaires a échoué.</span>
           <button
@@ -433,7 +477,7 @@ export function CataloguePage() {
         </div>
       )}
 
-      {hasMore && (
+      {vue === "liste" && hasMore && (
         <div className="flex justify-center">
           <button
             onClick={loadMore}
