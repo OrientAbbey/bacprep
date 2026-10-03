@@ -251,6 +251,16 @@ def _fetch_image_row(file_id: str, user_id: str | None = None):
         db.close()
 
 
+def _niveau_eleve(meta: dict) -> str:
+    """Décrit la classe et l'évaluation de l'épreuve (et non plus toujours
+    « Terminale / Baccalauréat »)."""
+    classe = str(meta.get("classe") or "").replace("_", " ").strip()
+    evaluation = str(meta.get("evaluation") or "").strip()
+    if classe and evaluation:
+        return f"classe : {classe} — évaluation : {evaluation}"
+    return "secondaire"
+
+
 def _build_prompt(epreuve_meta: dict, contexte: str, question: str, historique: list[dict]) -> str:
     """Construit le prompt texte envoyé au LLM : instructions de rôle et de
     format (Markdown strict), contexte Markdown brut (tronqué à
@@ -263,11 +273,12 @@ def _build_prompt(epreuve_meta: dict, contexte: str, question: str, historique: 
     """
     contexte = (contexte or "")[:MAX_CONTEXT_CHARS]
     lignes = [
-        "Tu es un assistant pédagogique pour un élève camerounais de Terminale "
-        "qui prépare le Baccalauréat.",
+        "Tu es un assistant pédagogique pour un élève camerounais "
+        f"({_niveau_eleve(epreuve_meta)}).",
         f"Matière : {epreuve_meta.get('matiere', '?')} — Filières : "
         f"{', '.join(epreuve_meta.get('filieres', []) or [])} — Année : {epreuve_meta.get('annee', '?')}.",
-        "Réponds de façon claire, pédagogique et concise, adaptée au niveau Terminale.",
+        "Réponds de façon claire, pédagogique et concise, adaptée au niveau de l'élève.",
+        *(["Réponds en ANGLAIS : l'élève utilise l'interface anglaise."] if epreuve_meta.get("lang") == "en" else []),
         "Réponds STRICTEMENT en Markdown : utilise des formules LaTeX pour les "
         "expressions mathématiques, des tableaux Markdown si utile, et des listes "
         "à puces pour structurer une explication en étapes. N'utilise jamais de HTML brut.",

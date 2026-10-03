@@ -97,3 +97,13 @@ def test_webhook_sans_montant_refuse(eleve, epreuve_payante):
     r = eleve.post("/api/payments/webhook", json={"provider": "orange", "reference_agregateur": ref, "timestamp": ts, "signature": sig})
     assert r.status_code == 400, r.text
     assert eleve.get(f"/api/epreuves/{epreuve_payante}").status_code != 200  # toujours verrouillée
+
+
+def test_prompt_assistant_langue_et_niveau():
+    from app.core.assistant import _build_prompt
+
+    meta = {"matiere": "Maths", "annee": 2023, "filieres": ["C"], "classe": "premiere", "evaluation": "PROBATOIRE", "lang": "en"}
+    prompt = _build_prompt(meta, "", "Q ?", [])
+    assert "ANGLAIS" in prompt and "premiere" in prompt and "PROBATOIRE" in prompt
+    assert "Terminale" not in prompt
+    assert "ANGLAIS" not in _build_prompt({**meta, "lang": "fr"}, "", "Q ?", [])

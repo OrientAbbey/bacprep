@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Request, APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -30,6 +30,23 @@ _ask_limiter = SlidingWindowLimiter(
     message="Trop de questions à l'assistant — réessaie dans quelques minutes",
     env_switch="ASSISTANT_RATE_LIMIT",
 )
+
+
+def _lang(request: Request) -> str:
+    """Langue de l'interface (en-tête Accept-Language envoyé par le client)."""
+    return "en" if request.headers.get("accept-language", "fr").lower().startswith("en") else "fr"
+
+
+def _meta(epreuve, lang: str) -> dict:
+    """Métadonnées de l'épreuve transmises au prompt de l'assistant."""
+    return {
+        "matiere": epreuve.matiere,
+        "annee": epreuve.annee,
+        "filieres": epreuve.filieres,
+        "classe": epreuve.classe,
+        "evaluation": epreuve.evaluation,
+        "lang": lang,
+    }
 
 
 def _load_conversation_and_epreuve(db: Session, user, conversation_id: str):
@@ -69,7 +86,10 @@ def _load_conversation_and_epreuve(db: Session, user, conversation_id: str):
 
 
 @router.post("/ask", response_model=ConversationOut)
-async def ask(payload: AskIn, db: Session = Depends(get_db), user=Depends(require_user)) -> ConversationOut:
+async def ask(
+    payload: AskIn, request: Request, db: Session = Depends(get_db), user=Depends(require_user)
+) -> ConversationOut:
+    lang = _lang(request)
     """Envoie une question de l'élève à l'assistant IA et attend la réponse
     complète avant de répondre (pas de streaming). Persiste l'échange
     (question + réponse) dans la discussion et retourne son état à jour.
@@ -96,7 +116,7 @@ async def ask(payload: AskIn, db: Session = Depends(get_db), user=Depends(requir
 
     try:
         reponse = await ask_assistant(
-            epreuve_meta={"matiere": epreuve.matiere, "annee": epreuve.annee, "filieres": epreuve.filieres},
+            epreuve_meta=_meta(epreuve, lang),
             contexte=conv.contexte,
             question=payload.message,
             historique=messages,
@@ -113,7 +133,10 @@ async def ask(payload: AskIn, db: Session = Depends(get_db), user=Depends(requir
 
 
 @router.post("/ask/stream")
-async def ask_stream(payload: AskIn, db: Session = Depends(get_db), user=Depends(require_user)) -> StreamingResponse:
+async def ask_stream(
+    payload: AskIn, request: Request, db: Session = Depends(get_db), user=Depends(require_user)
+) -> StreamingResponse:
+    lang = _lang(request)
     """Variante streaming de `/ask`, utilisée par défaut par le frontend
     (voir AssistantPanel.tsx) pour tout fournisseur qui la supporte
     (Gemini et Groq la supportent tous les deux — voir le module
@@ -166,7 +189,7 @@ async def ask_stream(payload: AskIn, db: Session = Depends(get_db), user=Depends
         contexte = conv.contexte
         conv_id = conv.id
 
-    epreuve_meta = {"matiere": epreuve.matiere, "annee": epreuve.annee, "filieres": epreuve.filieres}
+    epreuve_meta = _meta(epreuve, lang)
 
     async def event_stream():
         """Générateur SSE : cède les fragments de texte au fur et à mesure,
