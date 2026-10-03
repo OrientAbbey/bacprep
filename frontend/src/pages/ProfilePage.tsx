@@ -25,6 +25,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { NoteEditor } from "../components/NoteEditor";
 import { Skeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
+import { useT } from "../i18n/I18nProvider";
 import { CLASSES_SECONDAIRE, NIVEAUX, classeLabel } from "../lib/referentiel";
 import { formatRelativeTime } from "../lib/time";
 import { getInitials } from "../lib/initials";
@@ -800,10 +801,84 @@ function PanneauDonnees({
           </button>
         )}
       </div>
-      <p className="px-1 text-xs text-slate">
-        Ta demande de suppression de compte et de données peut être adressée à l'équipe
-        depuis l'adresse {user.email}.
+      <MesDonneesActions />
+    </div>
+  );
+}
+
+/** Droits d'accès/portabilité (export JSON) et d'effacement (suppression du
+ *  compte), en libre-service. La suppression est irréversible : confirmation
+ *  explicite, puis rechargement complet (la session n'existe plus). */
+function MesDonneesActions() {
+  const t = useT();
+  const { showToast } = useToast();
+  const [confirmer, setConfirmer] = useState(false);
+  const [export_, setExport] = useState(false);
+
+  async function exporter() {
+    setExport(true);
+    try {
+      const data = await api.get<unknown>("/api/me/export");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "mes-donnees-copies-corriges.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      showToast(t("profile.export_failed"), "error");
+    } finally {
+      setExport(false);
+    }
+  }
+
+  async function supprimer() {
+    try {
+      await api.del("/api/me/compte");
+      window.location.assign("/");
+    } catch {
+      setConfirmer(false);
+      showToast(t("profile.delete_failed"), "error");
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-4">
+      <p className="font-serif-brand text-base">{t("profile.rights_title")}</p>
+      <p className="mt-1 text-xs text-ink-soft">{t("profile.rights_text")}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void exporter()}
+          disabled={export_}
+          className="min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-xs font-medium disabled:opacity-50"
+        >
+          {export_ ? t("common.loading") : t("profile.export")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirmer(true)}
+          className="min-h-[44px] rounded-full border border-correction/40 px-4 text-xs font-medium text-correction"
+        >
+          {t("profile.delete")}
+        </button>
+      </div>
+      <p className="mt-3 text-xs text-slate">
+        <Link to="/confidentialite" className="underline">
+          {t("legal.privacy_title")}
+        </Link>
       </p>
+      {confirmer && (
+        <ConfirmDialog
+          tone="danger"
+          title={t("profile.delete_title")}
+          message={t("profile.delete_message")}
+          confirmLabel={t("profile.delete_confirm")}
+          onConfirm={supprimer}
+          onClose={() => setConfirmer(false)}
+        />
+      )}
     </div>
   );
 }

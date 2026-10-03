@@ -96,6 +96,24 @@ export const en: Dictionary = {
   "catalogue.access_payant": "subscription required",
   "catalogue.solution": "solution available",
 
+  "profile.rights_title": "My rights over my data",
+  "profile.rights_text": "You can download a copy of all your data, or delete your account and everything attached to it.",
+  "profile.export": "Export my data",
+  "profile.export_failed": "The export failed. Please try again in a moment.",
+  "profile.delete": "Delete my account",
+  "profile.delete_title": "Permanently delete your account?",
+  "profile.delete_message": "Your notes, conversations, subscriptions and payments will be erased. This cannot be undone.",
+  "profile.delete_confirm": "Delete my account",
+  "profile.delete_failed": "Deletion failed. Please try again in a moment.",
+
+  "legal.privacy_title": "Privacy policy",
+  "legal.terms_title": "Terms of use",
+  "legal.draft_notice": "Starter template — have it reviewed and validated before public release.",
+  "legal.privacy_body": "Copies & Corrigés only keeps the data needed to run the service: your name and email address (Google sign-in), your notes, your conversations with the assistant (if you agree), your viewing history, your subscriptions and payments. They are neither sold nor shared for advertising. Questions you ask the assistant are sent to an AI provider to generate an answer. You can export your data or delete your account at any time from your profile (\"My data\" tab), and withdraw your consents.",
+  "legal.terms_body": "Exams and solutions are provided for personal practice. A subscription gives access to the content of its scope for the duration shown at purchase; it is not transferable and an account can only be used in one session at a time. Solutions and assistant answers are revision aids and may contain mistakes. Abuse (account sharing, bulk extraction of content) may lead to suspension of the account.",
+  "footer.privacy": "Privacy",
+  "footer.terms": "Terms",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };

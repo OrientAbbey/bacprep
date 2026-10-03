@@ -11,6 +11,7 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 import { CataloguePage } from "./pages/CataloguePage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { LegalPage } from "./pages/LegalPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
 // Découpage de code : le back-office (utilisé par une poignée de personnes)
@@ -87,6 +88,8 @@ export default function App() {
                 }
               />
 
+              <Route path="/confidentialite" element={<Layout><LegalPage kind="privacy" /></Layout>} />
+              <Route path="/conditions" element={<Layout><LegalPage kind="terms" /></Layout>} />
               <Route path="*" element={<Layout><NotFoundPage /></Layout>} />
             </Routes>
           </Suspense>

@@ -94,6 +94,24 @@ export const fr = {
   "catalogue.access_payant": "abonnement requis",
   "catalogue.solution": "corrigé disponible",
 
+  "profile.rights_title": "Mes droits sur mes données",
+  "profile.rights_text": "Tu peux télécharger une copie de toutes tes données, ou supprimer ton compte et tout ce qui s'y rattache.",
+  "profile.export": "Exporter mes données",
+  "profile.export_failed": "L'export a échoué. Réessaie dans un instant.",
+  "profile.delete": "Supprimer mon compte",
+  "profile.delete_title": "Supprimer définitivement ton compte ?",
+  "profile.delete_message": "Tes notes, conversations, abonnements et paiements seront effacés. Cette action est irréversible.",
+  "profile.delete_confirm": "Supprimer mon compte",
+  "profile.delete_failed": "La suppression a échoué. Réessaie dans un instant.",
+
+  "legal.privacy_title": "Politique de confidentialité",
+  "legal.terms_title": "Conditions d'utilisation",
+  "legal.draft_notice": "Modèle de départ — à faire relire et valider avant diffusion publique.",
+  "legal.privacy_body": "Copies & Corrigés conserve uniquement les données nécessaires au service : ton nom et ton adresse e-mail (connexion Google), tes notes, tes conversations avec l'assistant (si tu l'acceptes), l'historique de consultation, tes abonnements et paiements. Elles ne sont ni vendues ni partagées à des fins publicitaires. Les questions posées à l'assistant sont transmises à un fournisseur d'IA pour produire une réponse. Tu peux à tout moment exporter tes données ou supprimer ton compte depuis ton profil (onglet « Mes données »), et retirer tes consentements.",
+  "legal.terms_body": "Les épreuves et corrigés sont fournis à des fins d'entraînement personnel. Un abonnement donne accès aux contenus de sa portée pour la durée indiquée au moment de l'achat ; il ne se transfère pas et un compte n'est utilisable que sur une session à la fois. Les corrigés et réponses de l'assistant sont des aides à la révision : ils peuvent comporter des erreurs. Tout abus (partage de compte, extraction massive du contenu) peut entraîner la suspension du compte.",
+  "footer.privacy": "Confidentialité",
+  "footer.terms": "Conditions",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;

@@ -217,6 +217,11 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
 
       <footer className="border-t border-ink-soft/15 px-4 py-6 text-center text-xs text-slate">
         {t("footer.text")}
+        <span className="mt-1 block">
+          <Link to="/confidentialite" className="underline">{t("footer.privacy")}</Link>
+          {" · "}
+          <Link to="/conditions" className="underline">{t("footer.terms")}</Link>
+        </span>
       </footer>
     </div>
   );
