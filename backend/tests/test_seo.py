@@ -1,12 +1,9 @@
 """SEO : aperçus de partage injectés côté serveur, robots.txt, sitemap.xml."""
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app import main as app_main
 
 INDEX = (
     '<html><head><title>Copies &amp; Corrigés — BacPrep Cameroun</title>'

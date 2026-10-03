@@ -229,3 +229,38 @@ async def admin_ask(payload: AdminAskIn, request: Request, lock=Depends(require_
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+# ----------------------------------------------------------------------------
+# Assistant GLOBAL (tous les onglets) — voir core/admin_agent.py
+# ----------------------------------------------------------------------------
+class GlobalAskIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    onglet: str = Field(default="", max_length=30)
+    historique: list[dict] = Field(default_factory=list, max_length=20)
+
+
+class ConfirmIn(BaseModel):
+    token: str = Field(min_length=10, max_length=4000)
+
+
+@router.post("/global")
+async def ask_global(payload: GlobalAskIn, request: Request, db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
+    """Question libre de l'admin (lecture automatique, écritures PROPOSÉES)."""
+    from fastapi import HTTPException
+
+    from ..core import admin_agent, quota
+
+    _ask_limiter.check(client_ip(request))
+    quota.consume(db, f"admin:{lock.email}")
+    try:
+        return await admin_agent.ask(db, lock, payload.message, payload.onglet, payload.historique)
+    except FournisseursIndisponiblesError:
+        raise HTTPException(503, "L'assistant IA est momentanément indisponible") from None
+
+
+@router.post("/confirm")
+def confirm_action(payload: ConfirmIn, db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
+    """Exécute une action proposée par l'assistant, après clic de l'admin."""
+    from ..core import admin_agent
+
+    return admin_agent.execute_confirmed(db, lock, payload.token)
