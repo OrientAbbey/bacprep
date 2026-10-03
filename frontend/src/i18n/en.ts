@@ -67,6 +67,16 @@ export const en: Dictionary = {
   "home.published_count_other": "{n} exams published",
   "home.open_level": "Open the {niveau} level",
 
+  "subscribe.days_short_one": "{n} d",
+  "subscribe.days_short_other": "{n} d",
+  "subscribe.price_label": "Subscription price",
+  "subscribe.valid_days_one": "valid for {n} day",
+  "subscribe.valid_days_other": "valid for {n} days",
+  "subscribe.pending_ref": "Payment pending — reference",
+  "subscribe.pending_demo": "In a real integration you would confirm through Orange Money / MTN MoMo. Here, simulate the confirmation:",
+  "subscribe.pending_unavailable": "Online payment is not available yet: your request is saved and we will contact you.",
+  "subscribe.simulate": "Simulate payment confirmation",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };

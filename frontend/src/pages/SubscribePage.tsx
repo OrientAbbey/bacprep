@@ -1,3 +1,4 @@
+import { useT } from "../i18n/I18nProvider";
 import { BookOpen, Calendar, CheckCircle2, GraduationCap, Layers } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -21,16 +22,21 @@ function scrollIntoViewDoucement(el: HTMLElement | null) {
 
 type Scope = "epreuve" | "matiere_annee" | "matiere" | "annee" | "filiere";
 
-interface Pricing {
-  pricing: Record<Scope, number>;
-  /** Vrai seulement si le serveur autorise la simulation de paiement. */
-  demo?: boolean;
-  labels: Record<Scope, string>;
-  descriptions: Record<Scope, string>;
+/** Formule d'abonnement (gérée dans l'admin), déjà localisée par le serveur. */
+interface Plan {
+  id: string;
+  scope: Scope;
+  nom: string;
+  description: string;
+  prix: number;
   duree_jours: number;
 }
 
-const SCOPES: Scope[] = ["epreuve", "matiere_annee", "matiere", "annee", "filiere"];
+interface Pricing {
+  plans: Plan[];
+  /** Vrai seulement si le serveur autorise la simulation de paiement. */
+  demo?: boolean;
+}
 
 /** Champs de sélection requis par scope, et leur traduction en paramètre
  * API — SOURCE DE VÉRITÉ UNIQUE pour le garde anti-course du compte
@@ -70,6 +76,7 @@ const PROVIDERS = [
  *   remplacé par un message explicite (garde-fou dupliqué côté serveur).
  */
 export function SubscribePage() {
+  const t = useT();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -78,7 +85,10 @@ export function SubscribePage() {
   const [filtres, setFiltres] = useState<Filtres>({ filieres: [], matieres: [], annees: [], evaluations: [] });
   const [epreuves, setEpreuves] = useState<EpreuveListItem[]>([]);
 
-  const [scope, setScope] = useState<Scope>("epreuve");
+  const [planId, setPlanId] = useState<string>("");
+  // Formule choisie : par défaut la première ; la portée en découle.
+  const plan: Plan | undefined = pricing?.plans.find((p) => p.id === planId) ?? pricing?.plans[0];
+  const scope: Scope = plan?.scope ?? "epreuve";
   const [classe, setClasse] = useState("");
   const [filiere, setFiliere] = useState("");
   const [matiere, setMatiere] = useState("");
@@ -108,10 +118,18 @@ export function SubscribePage() {
     // Préremplissage depuis le catalogue (clic sur une épreuve verrouillée)
     const pre = searchParams.get("epreuve_id");
     if (pre) {
-      setScope("epreuve");
       setEpreuveId(pre);
     }
   }, [searchParams, chargerTarifs]);
+
+  // Arrivée depuis une épreuve verrouillée (?epreuve_id=…) : on présélectionne
+  // la formule « épreuve précise » dès que les formules sont chargées.
+  const prefillEpreuve = searchParams.get("epreuve_id");
+  useEffect(() => {
+    if (!prefillEpreuve || !pricing) return;
+    const p = pricing.plans.find((x) => x.scope === "epreuve");
+    if (p) setPlanId(p.id);
+  }, [prefillEpreuve, pricing]);
 
   // Filtres dynamiques dans le cadre de la classe choisie.
   useEffect(() => {
@@ -218,7 +236,7 @@ export function SubscribePage() {
         return;
     }
     e.preventDefault();
-    setScope(SCOPES[next]);
+    if (pricing?.plans[next]) setPlanId(pricing.plans[next].id);
     radios[next]?.focus();
   }
 
@@ -259,6 +277,7 @@ export function SubscribePage() {
     setErreur(null);
     try {
       const res = await api.post<{ reference_agregateur: string }>("/api/subscriptions/checkout", {
+        plan_id: plan?.id,
         scope,
         classe: scope === "epreuve" ? undefined : classe,
         filiere: scope === "epreuve" ? undefined : filiere,
@@ -362,17 +381,15 @@ export function SubscribePage() {
         // quasiment illisible (texte très sombre sur fond très sombre).
         <div className="space-y-4 rounded-lg border border-highlight/30 bg-highlight-soft p-6">
           <p ref={pendingTitleRef} tabIndex={-1} className="text-ink">
-            Paiement en attente — référence <span className="font-mono-tag">{reference}</span>.
-            {pricing.demo
-              ? " Dans une vraie intégration, tu confirmerais via Orange Money / MTN MoMo. Ici, simule la confirmation :"
-              : " Le paiement en ligne n'est pas encore disponible : ta demande est enregistrée, nous te contacterons."}
+            {t("subscribe.pending_ref")} <span className="font-mono-tag">{reference}</span>.{" "}
+            {pricing.demo ? t("subscribe.pending_demo") : t("subscribe.pending_unavailable")}
           </p>
           {pricing.demo && (
             <button
               onClick={simulatePayment}
               className="min-h-[44px] rounded-full bg-ink px-5 text-sm font-medium text-paper"
             >
-              Simuler la confirmation du paiement
+              {t("subscribe.simulate")}
             </button>
           )}
         </div>
@@ -392,16 +409,16 @@ export function SubscribePage() {
             onKeyDown={handleScopeKeyDown}
             className="grid grid-cols-1 gap-3 sm:grid-cols-2"
           >
-            {SCOPES.map((s) => {
-              const actif = scope === s;
+            {pricing.plans.map((p) => {
+              const actif = plan?.id === p.id;
               return (
                 <button
-                  key={s}
+                  key={p.id}
                   type="button"
                   role="radio"
                   aria-checked={actif}
                   tabIndex={actif ? 0 : -1}
-                  onClick={() => setScope(s)}
+                  onClick={() => setPlanId(p.id)}
                   className={`flex flex-col rounded-lg border p-4 text-left transition-colors ${
                     actif
                       ? "border-highlight bg-highlight-soft/40"
@@ -409,14 +426,14 @@ export function SubscribePage() {
                   } focus-visible:border-highlight`}
                 >
                   <span className="flex items-center justify-between gap-2">
-                    <span className="font-serif-brand text-base">{pricing.labels[s]}</span>
+                    <span className="font-serif-brand text-base">{p.nom}</span>
                     {actif && <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" className="text-highlight" />}
                   </span>
                   <span className={`mt-1 font-mono-tag text-sm ${actif ? "text-ink" : "text-ink-soft"}`}>
-                    {pricing.pricing[s]} FCFA
-                    <span className="text-[10px] text-slate"> / {pricing.duree_jours} j</span>
+                    {p.prix} FCFA
+                    <span className="text-[10px] text-slate"> / {t("subscribe.days_short", { n: p.duree_jours })}</span>
                   </span>
-                  <span className="mt-1.5 text-xs text-slate">{pricing.descriptions?.[s]}</span>
+                  <span className="mt-1.5 text-xs text-slate">{p.description}</span>
                 </button>
               );
             })}
@@ -475,15 +492,15 @@ export function SubscribePage() {
           {selectionComplete && (
             <div ref={recapRef} className="overflow-hidden rounded-lg border border-ink-soft/15 bg-paper-raised shadow-sm">
               <div className="bg-highlight-soft px-6 py-5 text-center">
-                <p className="font-mono-tag text-[10px] text-ink-soft">Prix de l'abonnement</p>
+                <p className="font-mono-tag text-[10px] text-ink-soft">{t("subscribe.price_label")}</p>
                 <p className="font-serif-brand text-4xl text-ink">
-                  {pricing.pricing[scope]} <span className="text-lg font-sans font-normal text-ink-soft">FCFA</span>
+                  {plan?.prix} <span className="text-lg font-sans font-normal text-ink-soft">FCFA</span>
                 </p>
-                <p className="text-xs text-ink-soft">valable {pricing.duree_jours} jours</p>
+                <p className="text-xs text-ink-soft">{t("subscribe.valid_days", { n: plan?.duree_jours ?? 0 })}</p>
                 {/* Description lisible de la portée choisie (2 lignes max),
                     fournie par le backend — même vocabulaire partout. */}
-                {pricing.descriptions?.[scope] && (
-                  <p className="mx-auto mt-2 max-w-sm text-xs text-ink-soft">{pricing.descriptions[scope]}</p>
+                {plan?.description && (
+                  <p className="mx-auto mt-2 max-w-sm text-xs text-ink-soft">{plan.description}</p>
                 )}
               </div>
 

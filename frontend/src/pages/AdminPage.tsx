@@ -9,6 +9,7 @@ import { ImportPanel } from "./admin/ImportPanel";
 import { JournalPanel } from "./admin/JournalPanel";
 import { NotificationsPanel } from "./admin/NotificationsPanel";
 import { ParametresPanel } from "./admin/ParametresPanel";
+import { PlansPanel } from "./admin/PlansPanel";
 import { SauvegardesPanel } from "./admin/SauvegardesPanel";
 import { SignalementsPanel } from "./admin/SignalementsPanel";
 import { StatsPanel } from "./admin/StatsPanel";
@@ -23,7 +24,11 @@ type Onglet =
   | "parametres"
   | "journal"
   | "signalements"
-  | "notifications";
+  | "notifications"
+  | "formules";
+
+/** Ordre d'affichage des onglets (source unique : URL ?tab=, navigation clavier). */
+const ONGLETS: readonly Onglet[] = ["epreuves", "import", "sauvegardes", "utilisateurs", "formules", "parametres", "notifications", "signalements", "journal"];
 
 /** Coquille du back-office : connexion admin, onglets, statistiques et
  * battement de cœur du verrou. Chaque onglet vit dans son propre panneau
@@ -44,7 +49,7 @@ export function AdminPage() {
   // volontaire pour garder l'URL stable).
   const [tab, setTab] = useState<Onglet>(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    return (["epreuves", "import", "sauvegardes", "utilisateurs", "parametres", "journal", "signalements", "notifications"] as const).includes(t as never)
+    return (ONGLETS as readonly string[]).includes(t as string)
       ? (t as Onglet)
       : "epreuves";
   });
@@ -63,7 +68,7 @@ export function AdminPage() {
   // Navigation clavier des onglets (pattern WAI-ARIA) : flèches droite/
   // gauche, Origine (Home) et Fin circulent dans l'ordre visuel affiché.
   function onTabsKeyDown(e: React.KeyboardEvent, current: Onglet) {
-    const order: Onglet[] = ["epreuves", "import", "sauvegardes", "utilisateurs", "parametres", "notifications", "signalements", "journal"];
+    const order = ONGLETS;
     const idx = order.indexOf(current);
     let next: Onglet | null = null;
     if (e.key === "ArrowRight") next = order[(idx + 1) % order.length];
@@ -325,6 +330,7 @@ export function AdminPage() {
             ["import", "Import massif"],
             ["sauvegardes", "Sauvegardes"],
             ["utilisateurs", `Utilisateurs${stats?.utilisateurs ? ` (${stats.utilisateurs})` : ""}`],
+            ["formules", "Formules"],
             ["parametres", "Paramètres"],
             ["notifications", "Notifications"],
             ["signalements", `Signalements${stats?.signalements_ouverts ? ` (${stats.signalements_ouverts})` : ""}`],
@@ -372,6 +378,8 @@ export function AdminPage() {
           <UtilisateursPanel token={token} />
         ) : tab === "parametres" ? (
           <ParametresPanel token={token} />
+        ) : tab === "formules" ? (
+          <PlansPanel token={token} />
         ) : tab === "notifications" ? (
           <NotificationsPanel token={token} />
         ) : tab === "signalements" ? (

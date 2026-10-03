@@ -65,6 +65,16 @@ export const fr = {
   "home.published_count_other": "{n} épreuves publiées",
   "home.open_level": "Consulter le niveau {niveau}",
 
+  "subscribe.days_short_one": "{n} j",
+  "subscribe.days_short_other": "{n} j",
+  "subscribe.price_label": "Prix de l'abonnement",
+  "subscribe.valid_days_one": "valable {n} jour",
+  "subscribe.valid_days_other": "valable {n} jours",
+  "subscribe.pending_ref": "Paiement en attente — référence",
+  "subscribe.pending_demo": "Dans une vraie intégration, tu confirmerais via Orange Money / MTN MoMo. Ici, simule la confirmation :",
+  "subscribe.pending_unavailable": "Le paiement en ligne n'est pas encore disponible : ta demande est enregistrée, nous te contacterons.",
+  "subscribe.simulate": "Simuler la confirmation du paiement",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;
