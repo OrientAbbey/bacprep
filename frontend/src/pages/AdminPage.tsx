@@ -8,6 +8,7 @@ import { EpreuvesPanel } from "./admin/EpreuvesPanel";
 import { ImportPanel } from "./admin/ImportPanel";
 import { JournalPanel } from "./admin/JournalPanel";
 import { NotificationsPanel } from "./admin/NotificationsPanel";
+import { AdminAgentDock } from "./admin/AdminAgentDock";
 import { ParametresPanel } from "./admin/ParametresPanel";
 import { PlansPanel } from "./admin/PlansPanel";
 import { SauvegardesPanel } from "./admin/SauvegardesPanel";
@@ -47,6 +48,9 @@ export function AdminPage() {
   // profond depuis le journal d'audit ou un signet — les onglets restent
   // ensuite pilotés par les boutons (pas de synchronisation bidirectionnelle
   // volontaire pour garder l'URL stable).
+  // Incrémenté après une action confirmée dans l'assistant : remonte les
+  // panneaux (hors Épreuves, dont le formulaire en cours est préservé).
+  const [refreshKey, setRefreshKey] = useState(0);
   const [tab, setTab] = useState<Onglet>(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
     return (ONGLETS as readonly string[]).includes(t as string)
@@ -371,21 +375,21 @@ export function AdminPage() {
           />
         </div>
         {tab === "import" ? (
-          <ImportPanel token={token} />
+          <ImportPanel key={refreshKey} token={token} />
         ) : tab === "sauvegardes" ? (
-          <SauvegardesPanel token={token} />
+          <SauvegardesPanel key={refreshKey} token={token} />
         ) : tab === "utilisateurs" ? (
-          <UtilisateursPanel token={token} />
+          <UtilisateursPanel key={refreshKey} token={token} />
         ) : tab === "parametres" ? (
-          <ParametresPanel token={token} />
+          <ParametresPanel key={refreshKey} token={token} />
         ) : tab === "formules" ? (
-          <PlansPanel token={token} />
+          <PlansPanel key={refreshKey} token={token} />
         ) : tab === "notifications" ? (
-          <NotificationsPanel token={token} />
+          <NotificationsPanel key={refreshKey} token={token} />
         ) : tab === "signalements" ? (
-          <SignalementsPanel token={token} />
+          <SignalementsPanel key={refreshKey} token={token} />
         ) : tab === "journal" ? (
-          <JournalPanel
+          <JournalPanel key={refreshKey}
             token={token}
             onOuvrirEpreuve={(id) => {
               setDetailAOpenir(id);
@@ -398,6 +402,15 @@ export function AdminPage() {
           null
         )}
       </div>
+      <AdminAgentDock
+        token={token}
+        onglet={tab}
+        onNaviguer={(o) => (ONGLETS as readonly string[]).includes(o) && setTab(o as Onglet)}
+        onActionFaite={() => {
+          setRefreshKey((k) => k + 1);
+          loadStats(token);
+        }}
+      />
     </div>
   );
 }
