@@ -262,6 +262,8 @@ class SubscriptionORM(Base):
     start_date = Column(UTCDateTime, default=utc_now)
     end_date = Column(UTCDateTime, nullable=False)
     statut = Column(String, default="annulee")  # active|expiree|annulee
+    # Formule achetée (NULL pour les abonnements antérieurs aux formules).
+    plan_id = Column(String, nullable=True, index=True)
 
 
 class SauvegardeJobORM(Base):
@@ -500,3 +502,24 @@ class LlmUsageORM(Base):
     day = Column(String, primary_key=True)  # AAAA-MM-JJ (UTC)
     user_id = Column(String, primary_key=True)
     n = Column(Integer, nullable=False, default=0)
+
+
+class PlanORM(Base):
+    """Formule d'abonnement gérée depuis l'admin : une portée (`scope`), un
+    prix, une durée et des libellés FR/EN. Le prix et la durée sont COPIÉS
+    dans le paiement/l'abonnement à l'achat : modifier une formule ne touche
+    jamais les abonnements existants."""
+
+    __tablename__ = "plans"
+
+    id = Column(String, primary_key=True, default=_uid)
+    scope = Column(String, nullable=False)  # epreuve|matiere_annee|matiere|annee|filiere
+    nom_fr = Column(String, nullable=False)
+    nom_en = Column(String, nullable=False, default="")
+    description_fr = Column(String, nullable=False, default="")
+    description_en = Column(String, nullable=False, default="")
+    prix = Column(Integer, nullable=False)  # FCFA
+    duree_jours = Column(Integer, nullable=False, default=365)
+    actif = Column(Boolean, nullable=False, default=True)
+    ordre = Column(Integer, nullable=False, default=0)
+    created_at = Column(UTCDateTime, default=utc_now)

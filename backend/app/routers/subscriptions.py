@@ -8,50 +8,29 @@ import uuid
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from ..core import plans as plans_core
 from ..core import referentiel, store
 from ..core.config import demo_allowed
 from ..core.logging_config import get_logger
-from ..core.subscriptions import SCOPE_LABELS, subs_to_out
+from ..core.subscriptions import subs_to_out
 from ..db import get_db, utc_now
-from ..db_models import EpreuveORM, PaymentORM, SubscriptionORM
+from ..db_models import EpreuveORM, PaymentORM, PlanORM, SubscriptionORM
 from ..models import CheckoutIn, SubscriptionOut, WebhookIn
 from .auth import require_user
 
 router = APIRouter(prefix="/api", tags=["subscriptions"])
 log = get_logger("subscriptions")
 
-PRICING = {
-    "epreuve": 400,
-    "matiere_annee": 800,
-    "matiere": 2000,
-    "annee": 3500,
-    "filiere": 6000,
-}
-
-# Les libellés de portée (SCOPE_LABELS) vivent dans core/subscriptions.py,
-# partagés avec le router me (affichage profil) — plus de définition en
-# double.
-
-# Description lisible de ce que débloque chaque portée — affichée sur les
-# cartes de prix de la page Abonnement (deux lignes max, phrase simple).
-SCOPE_DESCRIPTIONS = {
-    "epreuve": "Le sujet et le corrigé d'une seule épreuve, à ton rythme.",
-    "matiere_annee": "Toutes les épreuves d'une matière pour une année donnée — idéale pour réviser un chapitre précis.",
-    "matiere": "Toutes les années d'une même matière, séquences comme examens — pour creuser une discipline.",
-    "annee": "Toutes les matières d'une même année d'examen — pour se mettre en condition comme le jour J.",
-    "filiere": "Tout le contenu d'une série pour une classe : chaque matière, chaque année publiée.",
-}
-
-DUREE_VALIDITE = timedelta(days=365)
+# Tarifs, durées et libellés : table `plans` (onglet admin « Formules »).
 WEBHOOK_MAX_AGE_SECONDS = 300  # anti-replay : notification plus vieille que 5 min rejetée
 
 
 def _pending_checkout_for(
-    db: Session, user, fields: dict, provider: str, montant: int
+    db: Session, user, fields: dict, provider: str, plan: PlanORM
 ) -> tuple[SubscriptionORM, PaymentORM]:
     """Réutilise un checkout déjà initié pour la MÊME sélection (souscription
     "annulee" + paiement "pending" jamais confirmé), plutôt que d'empiler des
@@ -68,6 +47,7 @@ def _pending_checkout_for(
             SubscriptionORM.matiere == fields["matiere"],
             SubscriptionORM.annee == fields["annee"],
             SubscriptionORM.epreuve_id == fields["epreuve_id"],
+            SubscriptionORM.plan_id == plan.id,
         )
         .all()
     )
@@ -77,12 +57,13 @@ def _pending_checkout_for(
             .filter(PaymentORM.subscription_id == s.id, PaymentORM.statut == "pending")
             .one_or_none()
         )
-        if payment:
+        # Réutilisé seulement si le prix n'a pas changé depuis l'initiation.
+        if payment and payment.montant == plan.prix:
             return s, payment
-    return _create_checkout(db, user, fields, provider, montant)
+    return _create_checkout(db, user, fields, provider, plan)
 
 
-def _create_checkout(db: Session, user, fields: dict, provider: str, montant: int) -> tuple[SubscriptionORM, PaymentORM]:
+def _create_checkout(db: Session, user, fields: dict, provider: str, plan: PlanORM) -> tuple[SubscriptionORM, PaymentORM]:
     now = utc_now()
     sub = SubscriptionORM(
         user_id=user.id,
@@ -93,7 +74,8 @@ def _create_checkout(db: Session, user, fields: dict, provider: str, montant: in
         annee=fields["annee"],
         epreuve_id=fields["epreuve_id"],
         start_date=now,
-        end_date=now + DUREE_VALIDITE,
+        end_date=now + timedelta(days=plan.duree_jours),  # durée copiée de la formule
+        plan_id=plan.id,
         statut="annulee",  # devient "active" seulement à confirmation du webhook
     )
     db.add(sub)
@@ -104,7 +86,7 @@ def _create_checkout(db: Session, user, fields: dict, provider: str, montant: in
         user_id=user.id,
         subscription_id=sub.id,
         provider=provider,
-        montant=montant,
+        montant=plan.prix,  # prix copié de la formule
         reference_agregateur=reference,
         statut="pending",
     )
@@ -131,6 +113,11 @@ def _confirm_payment(db: Session, payment: PaymentORM) -> bool:
     sub = db.query(SubscriptionORM).filter(SubscriptionORM.id == payment.subscription_id).one_or_none()
     if sub:
         sub.statut = "active"
+        # La durée achetée court à partir du paiement (et non de la création
+        # du checkout, parfois très antérieure).
+        duree = sub.end_date - sub.start_date
+        sub.start_date = utc_now()
+        sub.end_date = sub.start_date + duree
     db.commit()
     log.info("Paiement confirmé: %s — souscription %s activée", payment.reference_agregateur, sub.id if sub else "?")
     return True
@@ -163,16 +150,13 @@ def _verify_webhook_signature(payload: WebhookIn) -> bool:
 
 
 @router.get("/pricing")
-def pricing() -> dict:
-    """Grille tarifaire par portée d'abonnement (voir Module 6 du cahier
-    des charges) — endpoint public, pas besoin d'authentification. Toutes
-    les portées (hors « épreuve précise ») sont achetées dans le cadre
+def pricing(request: Request, db: Session = Depends(get_db)) -> dict:
+    """Formules actives, localisées selon Accept-Language — endpoint public.
+    Toutes les portées (hors « épreuve précise ») sont achetées dans le cadre
     d'une classe."""
+    lang = "en" if request.headers.get("accept-language", "fr").lower().startswith("en") else "fr"
     return {
-        "pricing": PRICING,
-        "labels": SCOPE_LABELS,
-        "descriptions": SCOPE_DESCRIPTIONS,
-        "duree_jours": DUREE_VALIDITE.days,
+        "plans": [plans_core.plan_public(p, lang) for p in plans_core.active_plans(db)],
         # Le bouton « simuler le paiement » n'est affiché que si le serveur
         # l'autorise (jamais en production réelle).
         "demo": demo_allowed(),
@@ -289,8 +273,10 @@ def checkout(payload: CheckoutIn, db: Session = Depends(get_db), user=Depends(re
     devient "active" qu'à la confirmation du webhook (voir
     `simulate_webhook`), jamais à l'initiation — voir Module 7 du cahier
     des charges. Refuse (409) si la sélection est déjà accessible."""
-    if payload.scope not in PRICING:
-        raise HTTPException(400, "scope inconnu")
+    plan = plans_core.resolve_plan(db, payload.plan_id, payload.scope)
+    if plan is None:
+        raise HTTPException(400, "Formule inconnue ou désactivée")
+    payload.scope = plan.scope  # la formule détermine la portée
     fields = _resolve_scope_fields(db, payload)
 
     # Garde-fou côté serveur (en plus du masquage côté frontend) : on ne
@@ -309,7 +295,7 @@ def checkout(payload: CheckoutIn, db: Session = Depends(get_db), user=Depends(re
     ):
         raise HTTPException(409, "Cette sélection est déjà accessible (gratuite ou déjà abonnée)")
 
-    sub, payment = _pending_checkout_for(db, user, fields, payload.provider, PRICING[payload.scope])
+    sub, payment = _pending_checkout_for(db, user, fields, payload.provider, plan)
     db.commit()
 
     log.info("Checkout créé/réutilisé: sub=%s payment=%s montant=%s classe=%s", sub.id, payment.id, payment.montant, sub.classe)

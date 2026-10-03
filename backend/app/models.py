@@ -153,7 +153,10 @@ class EpreuveUpdate(BaseModel):
 # ---------- Subscriptions ----------
 
 class CheckoutIn(BaseModel):
-    scope: str  # epreuve|matiere_annee|matiere|annee|filiere
+    # Formule choisie (prioritaire). `scope` reste accepté pour les anciens
+    # clients : on prend alors la première formule active de cette portée.
+    plan_id: Optional[str] = None
+    scope: Optional[str] = None  # epreuve|matiere_annee|matiere|annee|filiere
     filiere: Optional[str] = None
     matiere: Optional[str] = None
     annee: Optional[str] = None

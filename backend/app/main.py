@@ -35,6 +35,7 @@ from .routers import (
     admin_import,
     admin_misc,
     admin_notifications,
+    admin_plans,
     admin_referentiel,
     admin_sauvegardes,
     assistant,
@@ -202,6 +203,21 @@ def _check_prod_config() -> None:
 
 
 @asynccontextmanager
+def _ensure_subscriptions_plan_id() -> None:
+    """Migration minimale et idempotente : ajoute `subscriptions.plan_id`
+    (formule achetée) aux bases créées avant les formules."""
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy import text as sa_text
+
+    try:
+        colonnes = {c["name"] for c in sa_inspect(engine).get_columns("subscriptions")}
+    except Exception:
+        return
+    if "plan_id" not in colonnes:
+        with engine.begin() as conn:
+            conn.execute(sa_text("ALTER TABLE subscriptions ADD COLUMN plan_id VARCHAR"))
+
+
 async def lifespan(app: FastAPI):
     """Vérifie la configuration, crée les tables au démarrage, applique les
     micro-migrations des colonnes `users.role` et `epreuve_files.sujet_index`,
@@ -215,6 +231,7 @@ async def lifespan(app: FastAPI):
     _ensure_users_role_column()
     _ensure_epreuve_files_sujet_index()
     _ensure_epreuve_files_document_unique()
+    _ensure_subscriptions_plan_id()
     db = SessionLocal()
     try:
         from .core.referentiel_options import seed_referentiel_options
@@ -222,6 +239,12 @@ async def lifespan(app: FastAPI):
         seed_referentiel_options(db)
     except Exception:
         log.exception("Seed referentiel_options impossible au démarrage")
+    try:
+        from .core.plans import seed_plans
+
+        seed_plans(db)
+    except Exception:
+        log.exception("Seed des formules impossible au démarrage")
     try:
         seed_database_if_empty(db)
     except Exception:
@@ -393,6 +416,7 @@ app.include_router(admin_epreuves.router)
 app.include_router(admin_import.router)
 app.include_router(admin_sauvegardes.router)
 app.include_router(admin_referentiel.router)
+app.include_router(admin_plans.router)
 app.include_router(admin_notifications.router)
 app.include_router(admin_assistant.router)
 app.include_router(assistant.router)
