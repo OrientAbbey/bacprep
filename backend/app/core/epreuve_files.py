@@ -7,6 +7,7 @@ la base ne garde que les métadonnées et la clé.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import hashlib
 import re
 import uuid
@@ -133,16 +134,54 @@ def get_document(db: Session, epreuve_id: str, cible: str, sujet_index: int = 0)
     )
 
 
+# Cache mémoire des documents Markdown (plus récent en dernier). La clé inclut
+# le checksum : réécrire un document change la clé, donc aucune invalidation
+# n'est nécessaire. Évite un aller-retour réseau vers le stockage objet (lent
+# depuis Render gratuit) à chaque ouverture d'épreuve.
+_DOC_CACHE: "OrderedDict[tuple[str, str], str]" = OrderedDict()
+_DOC_CACHE_MAX_CHARS = 8_000_000  # ~8 Mo de texte : borne la mémoire du plan gratuit
+_doc_cache_chars = 0
+
+
+def _cache_get(key: tuple[str, str]) -> Optional[str]:
+    value = _DOC_CACHE.get(key)
+    if value is not None:
+        _DOC_CACHE.move_to_end(key)
+    return value
+
+
+def _cache_put(key: tuple[str, str], value: str) -> None:
+    global _doc_cache_chars
+    if len(value) > _DOC_CACHE_MAX_CHARS // 4:
+        return  # document anormalement gros : jamais mis en cache
+    if key in _DOC_CACHE:
+        _doc_cache_chars -= len(_DOC_CACHE.pop(key))
+    _DOC_CACHE[key] = value
+    _doc_cache_chars += len(value)
+    while _doc_cache_chars > _DOC_CACHE_MAX_CHARS and _DOC_CACHE:
+        _, evicted = _DOC_CACHE.popitem(last=False)
+        _doc_cache_chars -= len(evicted)
+
+
 def read_document_content(db: Session, epreuve_id: str, cible: str, sujet_index: int = 0) -> str:
-    """Contenu Markdown d'un document chargé depuis le stockage ('' si absent)."""
+    """Contenu Markdown d'un document chargé depuis le stockage ('' si absent).
+    Mis en cache mémoire (clé = storage_key + checksum)."""
     doc = get_document(db, epreuve_id, cible, sujet_index)
     if not doc:
         return ""
+    key = (doc.storage_key, doc.checksum_sha256 or "")
+    if doc.checksum_sha256:
+        cached = _cache_get(key)
+        if cached is not None:
+            return cached
     try:
-        return get_storage().get_bytes(doc.storage_key).decode("utf-8")
+        text = get_storage().get_bytes(doc.storage_key).decode("utf-8")
     except Exception as exc:
         log.error("Lecture impossible du document %s (%s/%s): %s", epreuve_id, cible, sujet_index, exc)
         return ""
+    if doc.checksum_sha256:
+        _cache_put(key, text)
+    return text
 
 
 def write_document(

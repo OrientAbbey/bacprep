@@ -138,11 +138,14 @@ def _search_filter(db: Session, query, q: str):
     """Recherche texte GLOBALE : porte sur la matière, l'évaluation et les
     séries, et NE filtre PAS par classe (l'utilisateur doit pouvoir chercher
     dans tout le catalogue, cf. prompt d'amélioration §3)."""
+    # `%` et `_` saisis par l'utilisateur sont des caractères ordinaires, pas
+    # des jokers LIKE ; longueur bornée.
+    q = q.strip()[:60].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     like = f"%{q}%"
-    serie_subquery = db.query(EpreuveFiliereORM.epreuve_id).filter(EpreuveFiliereORM.filiere.ilike(like))
+    serie_subquery = db.query(EpreuveFiliereORM.epreuve_id).filter(EpreuveFiliereORM.filiere.ilike(like, escape="\\"))
     return query.filter(
-        EpreuveORM.matiere.ilike(like)
-        | EpreuveORM.evaluation.ilike(like)
+        EpreuveORM.matiere.ilike(like, escape="\\")
+        | EpreuveORM.evaluation.ilike(like, escape="\\")
         | EpreuveORM.id.in_(serie_subquery)
     )
 

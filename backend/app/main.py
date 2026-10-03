@@ -203,6 +203,23 @@ def _check_prod_config() -> None:
 
 
 @asynccontextmanager
+def _ensure_indexes() -> None:
+    """Index composites des requêtes chaudes (accès, catalogue). `CREATE INDEX
+    IF NOT EXISTS` est accepté par SQLite et PostgreSQL ; `create_all` ne
+    pose pas d'index sur les tables déjà existantes."""
+    from sqlalchemy import text as sa_text
+
+    with engine.begin() as conn:
+        for ddl in (
+            "CREATE INDEX IF NOT EXISTS ix_subscriptions_user_statut_end ON subscriptions (user_id, statut, end_date)",
+            "CREATE INDEX IF NOT EXISTS ix_epreuves_catalogue ON epreuves (statut, classe, matiere, annee)",
+        ):
+            try:
+                conn.execute(sa_text(ddl))
+            except Exception:
+                log.exception("Index non créé : %s", ddl)
+
+
 def _ensure_subscriptions_plan_id() -> None:
     """Migration minimale et idempotente : ajoute `subscriptions.plan_id`
     (formule achetée) aux bases créées avant les formules."""
@@ -232,6 +249,7 @@ async def lifespan(app: FastAPI):
     _ensure_epreuve_files_sujet_index()
     _ensure_epreuve_files_document_unique()
     _ensure_subscriptions_plan_id()
+    _ensure_indexes()
     db = SessionLocal()
     try:
         from .core.referentiel_options import seed_referentiel_options
@@ -425,6 +443,21 @@ app.include_router(notifications.router)
 app.include_router(ws.router)
 
 
+@app.get("/api/health/deep")
+def health_deep() -> dict:
+    """Sonde qui touche la base (`SELECT 1`). À brancher sur un moniteur
+    gratuit (toutes les 5 min) : réveille Render ET évite la mise en pause
+    d'une base gratuite inactive. Ne révèle rien de la configuration."""
+    from sqlalchemy import text as sa_text
+
+    try:
+        with engine.connect() as conn:
+            conn.execute(sa_text("SELECT 1"))
+    except Exception:
+        return JSONResponse(status_code=503, content={"status": "db_unavailable"})
+    return {"status": "ok"}
+
+
 @app.get("/api/health")
 def health() -> dict:
     """Sonde de santé simple — utilisée pour vérifier que le backend a
@@ -443,7 +476,17 @@ def config() -> dict:
 
 
 if FRONTEND_DIST.exists():
-    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
+    class _ImmutableAssets(StaticFiles):
+        """Les fichiers de /assets portent un hash dans leur nom : un an de
+        cache navigateur, jamais revalidé."""
+
+        async def get_response(self, path, scope):
+            response = await super().get_response(path, scope)
+            if response.status_code == 200:
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
+
+    app.mount("/assets", _ImmutableAssets(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
     _FRONTEND_DIST_RESOLVED = FRONTEND_DIST.resolve()
 
@@ -466,7 +509,9 @@ if FRONTEND_DIST.exists():
             candidate = (FRONTEND_DIST / full_path).resolve()
             if candidate.is_file() and candidate.is_relative_to(_FRONTEND_DIST_RESOLVED):
                 return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        # index.html référence les assets hachés du déploiement courant : il
+        # doit toujours être revalidé.
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})
 
     log.info("Service unifié activé: frontend/dist servi par le backend")
 else:

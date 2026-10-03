@@ -454,7 +454,12 @@ def record_consultation(db: Session, user_id: str, epreuve_id: str) -> None:
         .one_or_none()
     )
     if row:
-        row.consulted_at = utc_now()
+        # Rafraîchissement au plus toutes les 60 s : un rechargement de page
+        # ne doit pas produire une écriture à chaque fois.
+        if utc_now() - row.consulted_at > timedelta(seconds=60):
+            row.consulted_at = utc_now()
+        else:
+            return
     else:
         db.add(ConsultationORM(user_id=user_id, epreuve_id=epreuve_id, consulted_at=utc_now()))
     db.commit()

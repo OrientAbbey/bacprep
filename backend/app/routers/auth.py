@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timedelta
 import os
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
@@ -179,9 +180,13 @@ def me(user=Depends(require_user), db: Session = Depends(get_db)) -> UserOut:
     pas rester figé à la connexion explicite — revenir sur le site avec
     une session qui a survécu au rechargement compte comme une nouvelle
     connexion pour le tableau du back-office (« Dernière connexion »)."""
-    user.derniere_connexion = utc_now()
-    db.add(user)
-    db.commit()
+    # Au plus une écriture par heure : /me est appelé à chaque chargement de
+    # page, un commit par appel ralentit la base distante pour rien.
+    derniere = user.derniere_connexion
+    if derniere is None or utc_now() - derniere > timedelta(hours=1):
+        user.derniere_connexion = utc_now()
+        db.add(user)
+        db.commit()
     return _user_out(user, db)
 
 
