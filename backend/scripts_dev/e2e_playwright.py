@@ -152,6 +152,22 @@ def t_lecteur(page: Page) -> None:
     check("épreuve payante → redirection vers l'abonnement", True)
 
 
+def t_assistant_eleve(page: Page) -> None:
+    print("\n[4b] Assistant élève (faux LLM compatible OpenAI, réponse en flux)")
+    page.goto(f"{BASE}/secondaire/terminale")
+    page.wait_for_selector("h3:has-text('Mathématiques')")
+    page.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()
+    page.wait_for_selector(".katex", timeout=15000)
+    page.get_by_role("button", name="Ouvrir Tuteur IA Prep").first.click()
+    zone = page.get_by_placeholder(re.compile("Pose ta question"))
+    zone.fill("Comment résoudre la question 1 ?")
+    page.get_by_role("button", name="Envoyer").click()
+    page.wait_for_selector("text=Réponse de test", timeout=20000)
+    check("réponse de l'assistant affichée (flux SSE → interface)", True)
+    page.wait_for_selector(".katex >> nth=-1")
+    page.screenshot(path=f"{SHOTS}/04b-assistant-eleve.png")
+
+
 def t_abonnement(page: Page) -> None:
     print("\n[5] Page Abonnement (formules)")
     page.goto(f"{BASE}/abonnement")
@@ -178,6 +194,7 @@ def t_profil(page: Page) -> None:
 
 def t_anglais(page: Page) -> None:
     print("\n[6b] Parcours anglais : consentement, catalogue, filtres")
+    page.goto("about:blank")
     page.context.clear_cookies()
     page.goto(BASE)
     page.evaluate("localStorage.setItem('lang', 'en')")
@@ -218,6 +235,7 @@ def t_legal(page: Page) -> None:
 
 def t_admin(page: Page) -> None:
     print("\n[8] Admin : connexion, formules, barre latérale, assistant")
+    page.goto("about:blank")  # pas de page ouverte pendant qu'on retire la session (sinon sa reconnexion WS échoue)
     page.context.clear_cookies()  # on repart d'une session vierge (l'élève précédent est déconnecté)
     connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
     page.goto(f"{BASE}/admin")
@@ -255,7 +273,24 @@ def t_admin(page: Page) -> None:
     page.get_by_label("Message à l'assistant").fill("Combien d'utilisateurs ?")
     page.get_by_role("button", name="Envoyer").click()
     page.wait_for_selector("text=/démonstration|indisponible|utilisateur/i", timeout=20000)
-    check("assistant global répond sans planter (sans clé IA)", True)
+    check("assistant global : lecture automatique puis réponse", True)
+    page.get_by_label("Message à l'assistant").fill("Passe la formule Série complète à 5000 FCFA")
+    page.get_by_role("button", name="Envoyer").click()
+    page.wait_for_selector("text=Action proposée", timeout=20000)
+    check("action proposée sous forme de carte (rien d'exécuté)", page.get_by_text("Passer « Série complète » à 5000 FCFA").is_visible())
+    page.goto(f"{BASE}/abonnement")
+    page.wait_for_selector("text=FCFA")
+    check("avant confirmation : prix inchangé (6000)", page.get_by_text("6000 FCFA").first.is_visible())
+    page.goto(f"{BASE}/admin")
+    page.get_by_role("button", name="Ouvrir l'assistant de la console").click()
+    page.get_by_label("Message à l'assistant").fill("Passe la formule Série complète à 5000 FCFA")
+    page.get_by_role("button", name="Envoyer").click()
+    page.wait_for_selector("text=Action proposée", timeout=20000)
+    page.get_by_role("button", name="Confirmer", exact=True).click()
+    page.wait_for_selector("text=/Fait :/", timeout=10000)
+    page.goto(f"{BASE}/abonnement")
+    page.wait_for_selector("text=FCFA")
+    check("après confirmation : formule passée à 5000 FCFA", page.get_by_text("5000 FCFA").first.is_visible())
     page.screenshot(path=f"{SHOTS}/07-admin-assistant.png")
 
 
@@ -267,7 +302,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_abonnement, t_profil, t_anglais, t_legal, t_admin)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue)),
         ):
             print(f"\n=== {nom} ===")

@@ -29,6 +29,14 @@ from fastapi.testclient import TestClient
 
 import app.main as app_main
 
+if os.environ.get("TEST_DATABASE_URL"):
+    # Base externe (PostgreSQL) PERSISTANTE entre deux exécutions : on repart d'un
+    # schéma vierge pour que la suite soit rejouable (SQLite, lui, est un fichier
+    # temporaire neuf à chaque exécution).
+    from app.db import Base, engine
+
+    Base.metadata.drop_all(engine)
+
 
 @pytest.fixture()
 def client():

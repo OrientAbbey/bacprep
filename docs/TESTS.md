@@ -16,6 +16,12 @@ Captures écrites dans `/tmp/shots`.
 
 Prérequis E2E : `pip install playwright && playwright install chromium`.
 
+`run_e2e.sh` démarre aussi un **faux serveur LLM** (`scripts_dev/fake_llm.py`, compatible OpenAI,
+branché via `GROQ_BASE_URL`) : l'assistant élève (réponse en flux) et l'assistant admin
+(lecture, proposition d'action, confirmation, modification effective du prix d'une formule)
+sont ainsi testés de bout en bout, sans clé réelle. Seule la *qualité* des réponses d'un vrai modèle
+(respect du format des blocs ```query/```action) reste à vérifier avec une vraie clé.
+
 ## Migration d'une ancienne base
 Les migrations sont minimales et idempotentes (`main.py`). Pour vérifier sur une base issue d'une
 version antérieure : créer la base avec l'ancien code, y ajouter des données, puis démarrer le
