@@ -112,10 +112,15 @@ def test_purge_lectures_suppression_compte(admin, eleve):
     eleve.post(f"/api/notifications/{n['id']}/lue")
     email = eleve.get("/api/auth/me").json()["email"]
     assert eleve.delete("/api/me/compte").status_code == 200
-    # après recréation du même élève, la lecture a disparu (effacement strict)
+    # effacement strict : plus aucun marqueur de lecture pour cette notification
+    from app.db import SessionLocal
+    from app.db_models import NotificationReadORM
+
+    with SessionLocal() as d:
+        assert d.query(NotificationReadORM).filter(NotificationReadORM.notification_id == n["id"]).count() == 0
+    # et le même e-mail peut se réinscrire
     r = admin.post("/api/auth/mock-login", json={"email": email, "nom": "Revenu"})
     assert r.status_code == 200, r.text
-    assert admin.get("/api/notifications").json()["non_lues"] == 1
 
 
 def test_admin_creer_notification_sans_titre_422(admin):
@@ -129,3 +134,23 @@ def test_admin_suppression_epreuve_n_affecte_pas_notifications(admin, eleve, epr
     _creer_notification(admin, epreuve_id=epreuve_gratuite)
     assert admin.delete(f"/api/admin/epreuves/{epreuve_gratuite}").status_code == 200
     assert len(admin.get("/api/admin/notifications").json()) == 1
+
+def test_annonce_anterieure_a_l_inscription_ne_gonfle_pas_le_badge(admin, db, visiteur):
+    """Un compte neuf voit les annonces passées (consultables) mais elles
+    comptent comme lues : pas de badge « 9 » dès la première connexion."""
+    from datetime import timedelta
+
+    from app.db_models import NotificationORM
+
+    _vider_notifications(admin)
+    _creer_notification(admin, titre="Ancienne annonce")
+    n = db.query(NotificationORM).filter(NotificationORM.titre == "Ancienne annonce").one()
+    n.created_at = n.created_at - timedelta(days=30)
+    db.commit()
+    visiteur.post("/api/auth/mock-login", json={"email": "tout-neuf@test.cm", "nom": "Neuf"})
+    data = visiteur.get("/api/notifications").json()
+    assert data["non_lues"] == 0
+    assert [i["titre"] for i in data["items"]] == ["Ancienne annonce"] and data["items"][0]["lue"] is True
+    _creer_notification(admin, titre="Annonce du jour")  # postérieure à l'inscription
+    data = visiteur.get("/api/notifications").json()
+    assert data["non_lues"] == 1

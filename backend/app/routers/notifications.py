@@ -50,10 +50,17 @@ def list_notifications(db: Session = Depends(get_db), user=Depends(require_user)
         for r in db.query(NotificationReadORM)
         .filter(NotificationReadORM.user_id == user.id).all()
     }
-    non_lues = sum(1 for n in actives if n.id not in lues)
+    # Une annonce ANTÉRIEURE à l'inscription reste consultable mais est comptée
+    # comme déjà lue : un compte neuf ne doit pas démarrer avec un badge « 9 »
+    # d'annonces qu'il n'a jamais pu manquer.
+    inscription = user.created_at
+
+    def _lue(n: NotificationORM) -> bool:
+        return n.id in lues or (inscription is not None and n.created_at is not None and n.created_at < inscription)
+
     return {
-        "non_lues": non_lues,
-        "items": [_notification_out(n, n.id in lues) for n in actives],
+        "non_lues": sum(1 for n in actives if not _lue(n)),
+        "items": [_notification_out(n, _lue(n)) for n in actives],
     }
 
 
