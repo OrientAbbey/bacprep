@@ -976,7 +976,7 @@ export function EpreuvesPanel({
               Sujet 2…) + bouton « + » pour en ajouter. Le sujet affiché
               ci-dessous suit l'onglet actif — chaque sujet garde son
               corrigé optionnel. */}
-          <div role="tablist" aria-label="Sujets de l'épreuve" className="flex flex-wrap items-center gap-1.5">
+          <div role="group" aria-label="Sujets de l'épreuve" className="flex flex-wrap items-center gap-1.5">
             {form.sujets.map((s, i) => {
               const actif = s.index === sujetActifData.index;
               const label = `Sujet ${i + 1}`;
@@ -989,11 +989,8 @@ export function EpreuvesPanel({
                 >
                   <button
                     type="button"
-                    role="tab"
                     id={`sujet-tab-${s.index}`}
-                    aria-selected={actif}
-                    aria-controls="panel-sujets"
-                    tabIndex={actif ? 0 : -1}
+                    aria-pressed={actif}
                     onClick={() => setSujetActif(s.index)}
                     onKeyDown={(e) => {
                       // Navigation clavier ←/→ entre les sujets.
@@ -1037,7 +1034,7 @@ export function EpreuvesPanel({
             </button>
           </div>
 
-          <div role="tabpanel" id="panel-sujets" aria-labelledby={`sujet-tab-${sujetActifData.index}`} className="space-y-4">
+          <div role="group" id="panel-sujets" aria-labelledby={`sujet-tab-${sujetActifData.index}`} className="space-y-4">
             <ContentBlock
               title={rangSujetActif === 1 ? "Sujet" : `Sujet n°${rangSujetActif}`}
               required={sujetActifData.index === 0}

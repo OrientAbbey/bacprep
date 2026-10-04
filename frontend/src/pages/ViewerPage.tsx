@@ -39,7 +39,7 @@ function Paywall({ necessiteConnexion }: { necessiteConnexion: boolean }) {
   const t = useT();
   return (
     <div className="mx-auto mt-10 max-w-md rounded-lg border border-ink-soft/15 bg-paper-raised p-6 text-center">
-      <Lock size={28} strokeWidth={1.5} aria-hidden="true" className="mx-auto text-highlight" />
+      <Lock size={28} strokeWidth={1.5} aria-hidden="true" className="mx-auto text-highlight-text" />
       <h1 className="mt-3 font-serif-brand text-xl">
         {necessiteConnexion ? t("viewer.locked_login") : t("viewer.locked_sub")}
       </h1>

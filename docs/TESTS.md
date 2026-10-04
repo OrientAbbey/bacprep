@@ -20,3 +20,9 @@ Prérequis E2E : `pip install playwright && playwright install chromium`.
 Les migrations sont minimales et idempotentes (`main.py`). Pour vérifier sur une base issue d'une
 version antérieure : créer la base avec l'ancien code, y ajouter des données, puis démarrer le
 nouveau code dessus (`tests/test_migration.py` couvre le cas de la colonne `plan_id` et des index).
+
+## Accessibilité (axe-core)
+`backend/scripts_dev/a11y_axe.py` audite les écrans principaux (accueil, connexion, catalogue, lecteur,
+abonnement, profil, 5 onglets admin) en bureau et mobile et échoue sur toute violation d'impact
+« serious » ou « critical » (contraste, rôles ARIA, noms accessibles). Prérequis : serveur de test
+démarré, données créées par `e2e_playwright.py`, `npm i axe-core` (variable `AXE_JS`).

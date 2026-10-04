@@ -240,12 +240,12 @@ function NiveauGrid({ niveaux, onChoose }: { niveaux: NiveauNav[]; onChoose: (n:
             <div
               key={n.code}
               title={t("home.level_unavailable")}
-              className="flex min-h-[140px] cursor-not-allowed flex-col justify-between rounded-lg border border-ink-soft/10 bg-paper-raised/60 p-5 opacity-55"
+              className="flex min-h-[140px] cursor-not-allowed flex-col justify-between rounded-lg border border-ink-soft/10 bg-paper p-5"
             >
               <div className="flex items-center gap-3">
                 <BookOpen size={24} strokeWidth={1.5} aria-hidden="true" className="text-ink-soft" />
                 <div>
-                  <h3 className="font-serif-brand text-lg">{n.label}</h3>
+                  <h3 className="font-serif-brand text-lg text-ink-soft">{n.label}</h3>
                   <p className="text-xs text-slate">{t("home.soon_available")}</p>
                 </div>
                 <Lock size={14} strokeWidth={2} aria-hidden="true" className="ml-auto text-slate" />
@@ -265,7 +265,7 @@ function NiveauGrid({ niveaux, onChoose }: { niveaux: NiveauNav[]; onChoose: (n:
             className="flex min-h-[140px] w-full flex-col justify-between rounded-lg border border-ink-soft/20 bg-paper-raised p-5 text-left transition-colors hover:border-highlight/60 hover:bg-highlight-soft/40 focus-visible:border-highlight/60"
           >
             <span className="flex items-center gap-3">
-              <GraduationCap size={24} strokeWidth={1.5} aria-hidden="true" className="text-highlight" />
+              <GraduationCap size={24} strokeWidth={1.5} aria-hidden="true" className="text-highlight-text" />
               <span className="block">
                 <span className="block font-serif-brand text-lg">{n.label}</span>
                 <span className="block text-xs text-slate">{description ?? `${n.classes.length} classes`}</span>

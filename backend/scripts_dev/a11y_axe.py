@@ -1,0 +1,91 @@
+"""Audit d'accessibilité (axe-core) des écrans principaux, bureau + mobile.
+
+Prérequis : serveur de test démarré (voir run_e2e.sh) et données créées par
+e2e_playwright.py ; axe-core : `npm i axe-core` (chemin AXE_JS, défaut /tmp/axe).
+Affiche les violations d'impact « serious » ou « critical ». Code de sortie ≠ 0 s'il y en a.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+from playwright.sync_api import Page, sync_playwright
+
+sys.path.insert(0, os.path.dirname(__file__))
+import e2e_playwright as e2e  # noqa: E402
+
+AXE_JS = open(os.environ.get("AXE_JS", "/tmp/axe/node_modules/axe-core/axe.min.js"), encoding="utf-8").read()
+violations: dict[str, dict] = {}
+
+
+def audit(page: Page, nom: str) -> None:
+    page.wait_for_timeout(600)  # laisse finir les chargements asynchrones
+    page.evaluate(AXE_JS)
+    res = page.evaluate("axe.run(document, {runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21aa','best-practice']})")
+    graves = [v for v in res["violations"] if v["impact"] in ("serious", "critical")]
+    print(f"  {'✓' if not graves else '✗'} {nom} — {len(graves)} violation(s) grave(s)")
+    for v in graves:
+        cible = v["nodes"][0]["target"][0] if v["nodes"] else "?"
+        print(f"      · [{v['impact']}] {v['id']} ({len(v['nodes'])}×) {v['help']} — ex. {cible}")
+        violations.setdefault(v["id"], {"help": v["help"], "pages": set()})["pages"].add(nom)
+
+
+def parcours(page: Page, tag: str) -> None:
+    page.goto(e2e.BASE)
+    audit(page, f"{tag} accueil")
+    page.goto(f"{e2e.BASE}/connexion")
+    audit(page, f"{tag} connexion")
+    e2e.connexion_eleve(page, email=f"axe.{tag}.{int(__import__('time').time())}@test.cm", nom="Axe")
+    page.goto(f"{e2e.BASE}/secondaire/terminale")
+    page.wait_for_selector("h3:has-text('Mathématiques')")
+    audit(page, f"{tag} catalogue regroupé")
+    page.get_by_role("button", name="Liste", exact=True).click()
+    page.wait_for_selector("button[aria-label^='Épreuve de']")
+    audit(page, f"{tag} catalogue liste")
+    page.get_by_role("button", name="Par matière").click()
+    page.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()
+    page.wait_for_selector(".katex", timeout=15000)
+    audit(page, f"{tag} lecteur")
+    page.goto(f"{e2e.BASE}/abonnement")
+    page.wait_for_selector("text=FCFA")
+    audit(page, f"{tag} abonnement")
+    page.goto(f"{e2e.BASE}/profil")
+    page.wait_for_selector("text=Abonnements")
+    audit(page, f"{tag} profil")
+
+
+def admin(page: Page, tag: str) -> None:
+    page.context.clear_cookies()
+    e2e.connexion_eleve(page, email=e2e.ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{e2e.BASE}/admin")
+    page.locator("#admin-login-token").fill(e2e.ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    for onglet in ("Épreuves", "Formules", "Utilisateurs", "Paramètres", "Signalements"):
+        page.get_by_role("tab", name=onglet).first.click()
+        audit(page, f"{tag} admin · {onglet}")
+
+
+def main() -> int:
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        for tag, vp in (("bureau", {"width": 1280, "height": 800}), ("mobile", {"width": 390, "height": 844})):
+            print(f"\n=== {tag} ===")
+            ctx = b.new_context(viewport=vp, accept_downloads=True, locale="fr-FR")
+            page = ctx.new_page()
+            page.set_default_timeout(12000)
+            for fn in (parcours, admin):
+                try:
+                    fn(page, tag)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"  ✗ {fn.__name__} ({tag}) interrompu : {str(exc).splitlines()[0][:150]}")
+            ctx.close()
+        b.close()
+    print("\n=== Synthèse ===")
+    for rid, v in sorted(violations.items()):
+        print(f"- {rid}: {v['help']} → {len(v['pages'])} écran(s)")
+    return 1 if violations else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
