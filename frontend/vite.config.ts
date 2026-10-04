@@ -24,7 +24,7 @@ export default defineConfig({
     port: 5173,
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Découpage manuel des dépendances lourdes, limité aux
         // dépendances RÉELLEMENT présentes dans le graphe statique de
@@ -46,21 +46,21 @@ export default defineConfig({
         //
         // L'ordre des tests est significatif : `katex` passe AVANT
         // `markdown`, car `rehype-katex` correspondrait aux deux motifs.
-        manualChunks(id) {
-          if (!id.includes("node_modules")) return;
-          if (/[\\/]node_modules[\\/](katex)[\\/]/.test(id)) return "katex";
-          if (
-            /[\\/]node_modules[\\/](react-markdown|remark-[\\w-]+|rehype-[\\w-]+|micromark[\\w-]*|mdast-util-[\\w-]+|hast-util-[\\w-]+|unist-util-[\\w-]+|unified|bail|trough|vfile[\w-]*|devlop|longest-streak|markdown-table|character-entities[\w-]*|decode-named-character-reference|property-information|space-separated-tokens|comma-separated-tokens|html-url-attributes|zwitch|trim-lines|web-namespaces|is-plain-obj|extend)/.test(id)
-          ) {
-            return "markdown";
-          }
-          if (/[\\/]node_modules[\\/]lucide-react[\\/]/.test(id)) return "icons";
-          if (
-            /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run[\\/]|use-sync-external-store)[\\/]/.test(id)
-          ) {
-            return "react-vendor";
-          }
-          return;
+        // Groupes `codeSplitting` (Rolldown) — `manualChunks` est déprécié et converti
+        // en UN SEUL groupe, où le runtime JSX de React (requis partout) tombait dans
+        // « markdown », chunk alors préchargé dès l'accueil. La priorité tranche les
+        // chevauchements : katex > react > markdown > icônes.
+        codeSplitting: {
+          groups: [
+            { name: "katex", test: /[\\/]node_modules[\\/]katex[\\/]/, priority: 40 },
+            {
+              name: "react-vendor",
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run|use-sync-external-store)[\\/]/,
+              priority: 30,
+            },
+            { name: "markdown", test: /[\\/]node_modules[\\/](react-markdown|remark-[\\w-]+|rehype-[\\w-]+|micromark[\\w-]*|mdast-util-[\\w-]+|hast-util-[\\w-]+|unist-util-[\\w-]+|unified|bail|trough|vfile[\\w-]*|devlop|longest-streak|markdown-table|character-entities[\\w-]*|decode-named-character-reference|property-information|space-separated-tokens|comma-separated-tokens|html-url-attributes|zwitch|trim-lines|web-namespaces|is-plain-obj|extend)[\\/]/, priority: 20 },
+            { name: "icons", test: /[\\/]node_modules[\\/]lucide-react[\\/]/, priority: 10 },
+          ],
         },
       },
     },
