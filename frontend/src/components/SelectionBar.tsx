@@ -1,3 +1,4 @@
+import { useT } from "../i18n/I18nProvider";
 import { MessageCircle, StickyNote } from "lucide-react";
 
 /** Barre flottante à deux actions qui apparaît sur une sélection de texte
@@ -34,6 +35,7 @@ export function SelectionBar({
   /** Motif affiché en info-bulle sur les boutons désactivés. */
   motifVerrou?: string;
 }) {
+  const t = useT();
   // Coordonnées VIEWPORT-RELATIVES PURES (position: fixed) — ne jamais
   // ajouter window.scrollY/scrollX (bouton qui dérivait au défilement).
   const clampedX = Math.min(Math.max(x, 16), window.innerWidth - 260);
@@ -42,7 +44,7 @@ export function SelectionBar({
   return (
     <div
       role="toolbar"
-      aria-label="Actions sur la sélection"
+      aria-label={t("selection.actions")}
       style={{ position: "fixed", left: clampedX, top: clampedY, zIndex: 50 }}
       className="flex items-center gap-1 rounded-full border border-ink-soft/20 bg-paper-raised p-1 shadow-lg"
     >
@@ -50,27 +52,27 @@ export function SelectionBar({
         type="button"
         onClick={onAsk}
         disabled={!peutDemander}
-        aria-label="Demander à Tuteur IA Prep sur ce passage"
-        title={peutDemander ? "Demander à Tuteur IA Prep sur ce passage" : motifVerrou}
+        aria-label={t("selection.ask_aria")}
+        title={peutDemander ? t("selection.ask_aria") : motifVerrou}
         className={`flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium ${
           peutDemander ? "verrou-ink" : "verrou-ink cursor-not-allowed opacity-50"
         }`}
       >
         <MessageCircle size={14} strokeWidth={1.75} aria-hidden="true" />
-        Demander
+        {t("selection.ask")}
       </button>
       <button
         type="button"
         onClick={onNote}
         disabled={!peutNoter}
-        aria-label="Prendre une note sur ce passage"
-        title={peutNoter ? "Prendre une note sur ce passage" : motifVerrou}
+        aria-label={t("selection.note_aria")}
+        title={peutNoter ? t("selection.note_aria") : motifVerrou}
         className={`flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium ${
           peutNoter ? "verrou-valide" : "verrou-valide cursor-not-allowed opacity-50"
         }`}
       >
         <StickyNote size={14} strokeWidth={1.75} aria-hidden="true" />
-        Prendre une note
+        {t("selection.note")}
       </button>
     </div>
   );

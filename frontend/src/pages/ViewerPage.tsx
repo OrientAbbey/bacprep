@@ -1,3 +1,4 @@
+import { useI18n, useT } from "../i18n/I18nProvider";
 import { ChevronRight, ClipboardCheck, FileText, Flag, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -35,29 +36,30 @@ function useIsMobile(breakpoint = 640): boolean {
  * visiteur sur une épreuve payante — 401) ou abonnement (connecté non
  * couvert — 403). CTA distincts selon le statut. */
 function Paywall({ necessiteConnexion }: { necessiteConnexion: boolean }) {
+  const t = useT();
   return (
     <div className="mx-auto mt-10 max-w-md rounded-lg border border-ink-soft/15 bg-paper-raised p-6 text-center">
       <Lock size={28} strokeWidth={1.5} aria-hidden="true" className="mx-auto text-highlight" />
       <h1 className="mt-3 font-serif-brand text-xl">
-        {necessiteConnexion ? "Cette épreuve est réservée aux comptes" : "Accès non autorisé à cette épreuve"}
+        {necessiteConnexion ? t("viewer.locked_login") : t("viewer.locked_sub")}
       </h1>
       <p className="mt-2 text-sm text-ink-soft">
         {necessiteConnexion
-          ? "Connecte-toi pour la consulter, ou découvre les abonnements qui ouvrent tout le catalogue."
-          : "Un abonnement couvrant cette filière/matière/année est requis."}
+          ? t("viewer.locked_login_text")
+          : t("viewer.locked_sub_text")}
       </p>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <Link
           to="/connexion"
           className="min-h-[44px] rounded-full bg-ink px-5 text-sm font-medium leading-[44px] text-paper hover:opacity-90"
         >
-          Se connecter
+          {t("nav.login")}
         </Link>
         <Link
           to="/abonnement"
           className="min-h-[44px] rounded-full border border-ink-soft/25 px-5 text-sm font-medium leading-[44px] text-ink-soft hover:border-highlight/50 hover:bg-highlight-soft/40"
         >
-          Voir les abonnements
+          {t("viewer.see_plans")}
         </Link>
       </div>
     </div>
@@ -65,6 +67,7 @@ function Paywall({ necessiteConnexion }: { necessiteConnexion: boolean }) {
 }
 
 export function ViewerPage() {
+  const { t, locale } = useI18n();
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
@@ -338,9 +341,9 @@ export function ViewerPage() {
         role="alert"
         className="rounded-lg border border-correction/30 bg-correction-soft p-6 text-correction"
       >
-        Cette épreuve n'a pas pu être chargée (elle a peut-être été retirée).{" "}
+        {t("viewer.load_error")}{" "}
         <button type="button" onClick={() => window.location.reload()} className="underline">
-          Réessayer
+          {t("common.retry")}
         </button>
       </div>
     );
@@ -381,8 +384,8 @@ export function ViewerPage() {
               type="button"
               onClick={() => user && setSignalementOuvert(true)}
               disabled={!user}
-              title={user ? "Signaler un problème sur cette épreuve" : "Connecte-toi pour signaler un problème"}
-              aria-label="Signaler un problème sur cette épreuve"
+              title={user ? t("report.on_exam") : t("viewer.login_to_report")}
+              aria-label={t("report.on_exam")}
               className={`p-1.5 text-correction ${user ? "hover:text-correction/75" : "cursor-not-allowed opacity-50"}`}
             >
               <Flag size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -394,10 +397,10 @@ export function ViewerPage() {
           {sujetActifData?.corrige_disponible ? (
             <div className="flex shrink-0 items-center gap-2">
               <Chronometre dureeEpreuve={epreuve.duree || null} />
-              <div role="tablist" aria-label="Contenu de l'épreuve" className="flex rounded-full border border-ink-soft/20 p-1">
+              <div role="tablist" aria-label={t("viewer.content_aria")} className="flex rounded-full border border-ink-soft/20 p-1">
                 {([
-                  ["sujet", "Sujet", FileText],
-                  ["corrige", "Corrigé", ClipboardCheck],
+                  ["sujet", t("viewer.subject"), FileText],
+                  ["corrige", t("viewer.solution"), ClipboardCheck],
                 ] as [Onglet, string, typeof FileText][]).map(([o, label, Icon]) => (
                   <button
                     key={o}
@@ -408,7 +411,7 @@ export function ViewerPage() {
                     tabIndex={onglet === o ? 0 : -1}
                     onClick={() => setOnglet(o)}
                     onKeyDown={(e) => onTabsKeyDown(e, o)}
-                    title={`${label} (raccourci : ${o === "sujet" ? "S" : "C"})`}
+                    title={t("viewer.shortcut", { label, key: o === "sujet" ? "S" : "C" })}
                     className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-1.5 text-sm ${
                       onglet === o ? "bg-ink text-paper" : "text-ink-soft"
                     }`}
@@ -430,7 +433,7 @@ export function ViewerPage() {
         {nbSujets > 1 && (
           <div
             role="tablist"
-            aria-label="Sujets de l'épreuve"
+            aria-label={t("viewer.subjects_aria")}
             className="mb-3 flex flex-wrap items-center gap-1.5"
           >
             {(epreuve.sujets ?? []).map((s, i) => {
@@ -480,7 +483,7 @@ export function ViewerPage() {
               {!user && (
                 <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-highlight/40 px-2 py-0.5 font-mono-tag text-[10px] text-ink-soft">
                   <Lock size={9} strokeWidth={2} aria-hidden="true" className="text-slate" />
-                  Visiteur
+                  {t("viewer.visitor")}
                 </span>
               )}
             </summary>
@@ -493,18 +496,17 @@ export function ViewerPage() {
               {!user && (
                 <div className="mt-3 rounded-lg border border-highlight/40 bg-highlight-soft/40 px-4 py-3">
                   <p className="text-xs text-ink-soft">
-                    Consultation libre en mode visiteur — les fonctionnalités du compte sont
-                    visibles mais verrouillées :
+                    {t("viewer.visitor_text")}
                   </p>
                   <ul className="mt-2 flex flex-wrap gap-2">
                     {[
-                      "Tuteur IA Prep — poser des questions",
-                      "Notes personnelles",
-                      "Signaler un problème",
+                      t("viewer.locked_ai"),
+                      t("viewer.locked_notes"),
+                      t("report.title"),
                     ].map((libelle) => (
                       <li
                         key={libelle}
-                        title="Connecte-toi pour utiliser cette fonctionnalité"
+                        title={t("viewer.login_feature")}
                         className="flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-full border border-ink-soft/25 bg-paper-raised/60 px-3 text-xs text-ink-soft"
                       >
                         <Lock size={11} strokeWidth={2} aria-hidden="true" className="text-slate" />
@@ -516,7 +518,7 @@ export function ViewerPage() {
                     to="/connexion"
                     className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-ink px-4 text-xs font-medium text-paper hover:opacity-90"
                   >
-                    Se connecter pour tout débloquer
+                    {t("viewer.unlock_all")}
                   </Link>
                 </div>
               )}
@@ -540,8 +542,7 @@ export function ViewerPage() {
             {!user && (
               <div className="rounded-lg border border-highlight/40 bg-highlight-soft/40 px-4 py-3">
                 <p className="text-xs text-ink-soft">
-                  Consultation libre en mode visiteur — les fonctionnalités du compte sont
-                  visibles mais verrouillées :
+                  {t("viewer.visitor_text")}
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {[
@@ -551,7 +552,7 @@ export function ViewerPage() {
                   ].map((libelle) => (
                     <li
                       key={libelle}
-                      title="Connecte-toi pour utiliser cette fonctionnalité"
+                      title={t("viewer.login_feature")}
                       className="flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-full border border-ink-soft/25 bg-paper-raised/60 px-3 text-xs text-ink-soft"
                     >
                       <Lock size={11} strokeWidth={2} aria-hidden="true" className="text-slate" />
@@ -588,7 +589,7 @@ export function ViewerPage() {
             onContextMenu={(e) => e.preventDefault()}
             className="absolute inset-0 overflow-y-auto rounded-lg border border-ink-soft/15 bg-paper-raised p-6"
           >
-            <Watermark label={`${user?.email ?? "Consultation invitée"} · ${new Date().toLocaleString("fr-FR")}`} />
+            <Watermark label={`${user?.email ?? t("viewer.guest")} · ${new Date().toLocaleString(locale)}`} />
             <div className="relative">
               <MarkdownContent content={contenuActif || ""} variant="epreuve" trackSourcePositions />
             </div>
@@ -606,8 +607,8 @@ export function ViewerPage() {
               peutNoter={user !== null && user.consent_notes !== false}
               motifVerrou={
                 user
-                  ? "Tu as refusé le stockage de tes notes — modifiable dans ton profil"
-                  : "Connecte-toi pour utiliser cette fonctionnalité"
+                  ? t("viewer.notes_refused")
+                  : t("viewer.login_feature")
               }
               onAsk={() => askAbout(selection.markdown)}
               onNote={() => {

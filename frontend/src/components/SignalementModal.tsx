@@ -1,3 +1,5 @@
+import { useT } from "../i18n/I18nProvider";
+import type { TranslationKey } from "../i18n/fr";
 import { Flag, Send, X } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api/client";
@@ -19,6 +21,7 @@ export function SignalementModal({
   onClose: () => void;
 }) {
   const { showToast } = useToast();
+  const t = useT();
   const [motif, setMotif] = useState<MotifSignalement | null>(null);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -32,14 +35,14 @@ export function SignalementModal({
     setSending(true);
     try {
       await api.post(`/api/epreuves/${epreuveId}/signalements`, { motif, message: message.trim() });
-      showToast("Signalement envoyé — merci, l'équipe va vérifier le contenu.", "success");
+      showToast(t("report.sent"), "success");
       onClose();
     } catch (err: unknown) {
       const detail = (err as { detail?: unknown }).detail;
       showToast(
         typeof detail === "string"
           ? detail
-          : "Le signalement n'a pas pu être envoyé — réessaie.",
+          : t("report.failed"),
         "error"
       );
     } finally {
@@ -53,7 +56,7 @@ export function SignalementModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Signaler un problème"
+      aria-label={t("report.title")}
     >
       <div
         ref={dialogRef}
@@ -61,11 +64,11 @@ export function SignalementModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-ink-soft/15 px-4 py-3">
-          <p className="font-serif-brand text-lg">Signaler un problème</p>
+          <p className="font-serif-brand text-lg">{t("report.title")}</p>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
+            aria-label={t("common.close")}
             className="relative p-1 text-ink-soft hover:text-ink after:absolute after:-inset-[9px] after:rounded-full after:content-['']"
           >
             <X size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -73,8 +76,8 @@ export function SignalementModal({
         </div>
 
         <div className="space-y-3 p-4">
-          <p className="font-mono-tag text-[10px] text-ink-soft">Quel est le problème ?</p>
-          <div role="radiogroup" aria-label="Motif du signalement" className="space-y-1.5">
+          <p className="font-mono-tag text-[10px] text-ink-soft">{t("report.what")}</p>
+          <div role="radiogroup" aria-label={t("report.reason")} className="space-y-1.5">
             {MOTIFS.map((m) => (
               <button
                 key={m.value}
@@ -93,7 +96,7 @@ export function SignalementModal({
                   aria-hidden="true"
                   className={motif === m.value ? "text-highlight-text" : "text-slate"}
                 />
-                {m.label}
+                {t(`report.reason_${m.value}` as TranslationKey)}
               </button>
             ))}
           </div>
@@ -102,7 +105,7 @@ export function SignalementModal({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             rows={3}
-            placeholder="Détails (optionnel) — question concernée, ce qui cloche…"
+            placeholder={t("report.details")}
             className="w-full rounded-md border border-ink-soft/25 bg-paper p-3 text-sm"
           />
         </div>
@@ -113,7 +116,7 @@ export function SignalementModal({
             onClick={onClose}
             className="min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm text-ink-soft"
           >
-            Annuler
+            {t("common.cancel")}
           </button>
           <button
             type="button"
@@ -122,7 +125,7 @@ export function SignalementModal({
             className="flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-paper disabled:opacity-50"
           >
             <Send size={15} strokeWidth={1.75} aria-hidden="true" />
-            Envoyer
+            {t("report.send")}
           </button>
         </div>
       </div>

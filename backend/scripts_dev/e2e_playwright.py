@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import sys
+import time
 
 import httpx
 from playwright.sync_api import Page, expect, sync_playwright
@@ -182,7 +183,7 @@ def t_anglais(page: Page) -> None:
     page.evaluate("localStorage.setItem('lang', 'en')")
     page.goto(f"{BASE}/connexion")
     page.get_by_label("Name").fill("English User")
-    page.get_by_label("Email").fill("english.e2e@test.cm")
+    page.get_by_label("Email").fill(f"english.{int(time.time())}@test.cm")  # compte neuf à chaque exécution (script rejouable)
     page.get_by_role("button", name="Log in").click()
     page.wait_for_url(f"{BASE}/", timeout=10000)
     expect(page.get_by_role("heading", name="Your data, your choice")).to_be_visible()
@@ -196,6 +197,15 @@ def t_anglais(page: Page) -> None:
     for interdit in ("Matière", "Évaluation", "Épreuves publiées", "Par matière"):
         check(f"« {interdit} » absent (plus de français)", interdit.lower() not in corps.lower(), "encore en français")
     page.screenshot(path=f"{SHOTS}/08-catalogue-en.png")
+    page.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()
+    page.wait_for_url(re.compile(r"/epreuve/"), timeout=10000)
+    page.wait_for_selector(".katex", timeout=15000)
+    check("lecteur : onglets « Paper » / « Solution »", page.get_by_role("tab", name="Paper").is_visible() and page.get_by_role("tab", name="Solution").is_visible())
+    check("lecteur : bouton « Report a problem »", page.get_by_role("button", name="Report a problem with this exam").is_visible())
+    page.get_by_role("button", name="Report a problem with this exam").click()
+    check("modale de signalement en anglais", page.get_by_text("What is the problem?").is_visible() and page.get_by_text("Broken or missing image").is_visible())
+    page.get_by_role("button", name="Cancel").click()
+    page.screenshot(path=f"{SHOTS}/09-lecteur-en.png")
     page.evaluate("localStorage.setItem('lang', 'fr')")
 
 
