@@ -1136,7 +1136,7 @@ export function EpreuvesPanel({
         className="fixed bottom-6 right-6 z-30 flex min-h-[48px] items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-paper shadow-lg"
       >
         <Bot size={18} strokeWidth={1.75} aria-hidden="true" />
-        Assistant
+        Assistant épreuve
       </button>
 
       {/* Tiroir assistant admin : conversation persistée si l'épreuve est

@@ -103,8 +103,10 @@ export function LoginPage() {
           {config?.mode === "mock" && (
             <form onSubmit={submitMock} className="space-y-3 text-left">
               <div>
-                <label className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("login.name")}</label>
+                <label htmlFor="login-nom" className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("login.name")}</label>
                 <input
+                  id="login-nom"
+                  autoComplete="name"
                   required
                   value={nom}
                   onChange={(e) => setNom(e.target.value)}
@@ -115,8 +117,10 @@ export function LoginPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("login.email")}</label>
+                <label htmlFor="login-email" className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("login.email")}</label>
                 <input
+                  id="login-email"
+                  autoComplete="email"
                   required
                   type="email"
                   value={email}

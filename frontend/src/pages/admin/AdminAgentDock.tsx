@@ -93,7 +93,7 @@ export function AdminAgentDock({
         className="fixed bottom-4 left-4 z-40 flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper shadow-lg"
       >
         <Bot size={16} strokeWidth={1.75} aria-hidden="true" />
-        Assistant
+        Assistant console
       </button>
     );
 

@@ -9,7 +9,9 @@ import tempfile
 # Env à positionner avant tout import d'app.* (les modules lisent os.getenv
 # à l'import pour certains réglages).
 _TMP = tempfile.mkdtemp(prefix="bacprep_test_")
-os.environ["DATABASE_URL"] = f"sqlite:///{_TMP}/test.db"
+# SQLite par défaut ; `TEST_DATABASE_URL=postgresql://…` lance toute la suite sur
+# PostgreSQL (celui de la production) — voir docs/TESTS.md.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_TMP}/test.db"
 os.environ["FILE_URL_SECRET"] = "t" * 32
 os.environ["ADMIN_TOKEN"] = "test-admin-token"
 os.environ["PAYMENT_WEBHOOK_SECRET"] = "test-webhook-secret"
