@@ -41,6 +41,19 @@
 - CI GitHub Actions (pytest, ruff, pip-audit, vitest, build, gitleaks), Dependabot.
 - `pytest.ini`, dépendances de dev séparées, documents déplacés dans `docs/`.
 
+### Vérifié en conditions réelles (complément)
+- Suite backend (313 tests) sur **PostgreSQL 16**, rejouable ; migration d'une base créée par l'ancien code
+  (abonnement existant conservé, formules/colonne/index créés).
+- **Playwright** (Chromium bureau + mobile) sur PostgreSQL : 52 vérifications — parcours FR/EN, catalogue,
+  lecteur, paywall, abonnement, profil, admin, assistants (via un faux LLM compatible OpenAI), 0 erreur JS,
+  0 violation CSP. Même parcours sur un **stockage S3** (moto) : 22 objets écrits.
+- **axe-core** : 0 violation grave sur 12 écrans × (bureau, mobile).
+- Corrigés grâce à ces tests : labels de connexion non reliés aux champs, badge « 9 » pour un compte neuf,
+  contraste de l'or, `tablist` invalide, chunk `markdown` préchargé (première charge ≈ 98 ko gzip).
+- Traduction FR/EN étendue : catalogue, filtres, consentement, notifications, dialogues, lecteur, signalement.
+- Assistant élève : consigne de périmètre (épreuve et matière uniquement).
+
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
-- Paiement réel (volontairement repoussé). Admin et lecteur d'épreuve non traduits en anglais.
-- Contexte de l'assistant élève non vérifié côté serveur (borné par le quota).
+- Paiement réel (volontairement repoussé).
+- Non traduits en anglais : console admin (outil d'exploitation, en français), reste du profil, panneau de
+  l'assistant élève, notes, chronomètre, listes déroulantes, messages d'erreur renvoyés par le serveur.
