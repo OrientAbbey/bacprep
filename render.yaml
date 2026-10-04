@@ -107,3 +107,14 @@ services:
         value: "false" # passer à "true" après quelques jours sans « Violation CSP » dans les logs
       - key: PUBLIC_BASE_URL
         sync: false # URL publique (ex. https://bacprep-web-562v.onrender.com) : sitemap et aperçus de partage
+      # --- Reste de backend/.env.example (toutes les variables y figurent) ---
+      - key: GROQ_VISION_MODELS
+        value: "qwen/qwen3.8-27b" # modèles Groq lisant les images, essayés en premier
+      - key: GROQ_BASE_URL
+        sync: false # vide = API Groq officielle ; sinon proxy compatible OpenAI
+      - key: CORS_ORIGINS
+        value: "" # service unifié (même origine) : aucun CORS à ouvrir
+      - key: STORAGE_LOCAL_DIR
+        value: /tmp/bacprep-storage # inutilisé avec STORAGE_BACKEND=s3
+      - key: IMPORTS_DIR
+        value: /tmp/bacprep-imports # zone d'import massif (disque éphémère sur Render)

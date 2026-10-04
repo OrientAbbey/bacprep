@@ -366,7 +366,7 @@ _PROVIDERS = {
         "default": DEFAULT_GROQ_MODEL,
         "headers": lambda key: {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         # GROQ_BASE_URL : proxy ou serveur compatible OpenAI (tests de bout en bout).
-        "url": lambda model, stream: os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/") + "/chat/completions",
+        "url": lambda model, stream: (os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").rstrip("/") + "/chat/completions",
         "body": lambda model, message, stream: {
             "model": model,
             "messages": [{"role": "user", "content": _groq_content(model, message[0], message[1])}],
