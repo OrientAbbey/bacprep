@@ -1,3 +1,4 @@
+import { useT } from "../i18n/I18nProvider";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { useModalFocus } from "../lib/useModalFocus";
@@ -11,8 +12,8 @@ import { useModalFocus } from "../lib/useModalFocus";
 export function ConfirmDialog({
   title,
   message,
-  confirmLabel = "Confirmer",
-  cancelLabel = "Annuler",
+  confirmLabel,
+  cancelLabel,
   tone = "default",
   onConfirm,
   onClose,
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const dialogRef = useModalFocus<HTMLDivElement>({ open: true, onClose });
 
@@ -73,7 +75,7 @@ export function ConfirmDialog({
             disabled={busy}
             className="min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm text-ink-soft disabled:opacity-50"
           >
-            {cancelLabel}
+            {cancelLabel ?? t("common.cancel")}
           </button>
           <button
             type="button"
@@ -83,7 +85,7 @@ export function ConfirmDialog({
               tone === "danger" ? "bg-correction" : "bg-ink"
             }`}
           >
-            {busy ? "En cours…" : confirmLabel}
+            {busy ? t("common.in_progress") : (confirmLabel ?? t("common.confirm"))}
           </button>
         </div>
       </div>

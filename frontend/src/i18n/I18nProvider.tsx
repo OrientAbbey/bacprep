@@ -49,6 +49,15 @@ export function translate(dict: Dictionary, key: TranslationKey, vars: Vars | un
   return interpolate(raw, vars);
 }
 
+// Dictionnaire actif, lisible hors composants React (ErrorBoundary est une classe).
+let activeDict: Dictionary = fr;
+let activeLocale = "fr-FR";
+
+/** Traduction hors hooks : même résultat que `t()` dans la langue courante. */
+export function tStatic(key: TranslationKey, vars?: Vars): string {
+  return translate(activeDict, key, vars, activeLocale);
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>(detectLang);
   const [dict, setDict] = useState<Dictionary | null>(lang === "fr" ? fr : null);
@@ -74,6 +83,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const locale = lang === "en" ? "en-GB" : "fr-FR";
+  activeDict = dict ?? fr;
+  activeLocale = locale;
   const value = useMemo<I18nValue>(
     () => ({ lang, setLang, locale, t: (key, vars) => translate(dict ?? fr, key, vars, locale) }),
     [lang, setLang, locale, dict]

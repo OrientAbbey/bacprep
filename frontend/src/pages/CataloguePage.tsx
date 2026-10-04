@@ -226,16 +226,16 @@ export function CataloguePage() {
         <div>
           {modeRecherche ? (
             <>
-              <h1 className="font-serif-brand text-2xl">Recherche dans tout le catalogue</h1>
+              <h1 className="font-serif-brand text-2xl">{t("catalogue.search_title")}</h1>
               <p className="text-sm text-ink-soft">
-                Résultats pour «&nbsp;<strong>{query}</strong>&nbsp;» — toutes classes confondues.
+                {t("catalogue.results_for")} «&nbsp;<strong>{query}</strong>&nbsp;» — {t("catalogue.all_classes")}
               </p>
             </>
           ) : (
             <>
-              <h1 className="font-serif-brand text-2xl">Classe de {classeLabel(classe ?? "")}</h1>
+              <h1 className="font-serif-brand text-2xl">{t("catalogue.class_of", { classe: classeLabel(classe ?? "") })}</h1>
               <p className="text-sm text-ink-soft">
-                Épreuves publiées — filtre par série, matière, année et évaluation.
+                {t("catalogue.subtitle")}
               </p>
             </>
           )}
@@ -245,7 +245,7 @@ export function CataloguePage() {
           className="flex min-h-[40px] items-center gap-2 rounded-full border border-ink-soft/25 px-4 text-sm hover:bg-highlight-soft/40"
         >
           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
-          Accueil
+          {t("nav.home")}
         </button>
       </div>
 
@@ -262,8 +262,8 @@ export function CataloguePage() {
           <input
             value={champRecherche}
             onChange={(e) => setChampRecherche(e.target.value)}
-            placeholder="Rechercher dans tout le catalogue (matière, série, examen…)"
-            aria-label="Recherche globale"
+            placeholder={t("home.search_placeholder")}
+            aria-label={t("nav.search_label")}
             className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised pl-10 pr-4 text-sm"
           />
         </div>
@@ -274,25 +274,25 @@ export function CataloguePage() {
 
       <div className="flex flex-wrap gap-4">
         <Combobox
-          label="Série"
+          label={t("catalogue.f_series")}
           value={filiere}
           onChange={setFiliere}
           options={filtres.filieres.map((f) => ({ value: f, label: f }))}
         />
         <Combobox
-          label="Matière"
+          label={t("catalogue.f_subject")}
           value={matiere}
           onChange={setMatiere}
           options={filtres.matieres.map((m) => ({ value: m, label: m }))}
         />
         <Combobox
-          label="Année"
+          label={t("catalogue.f_year")}
           value={annee}
           onChange={setAnnee}
           options={filtres.annees.map((a) => ({ value: a, label: a }))}
         />
         <Combobox
-          label="Évaluation"
+          label={t("catalogue.f_eval")}
           value={evaluation}
           onChange={setEvaluation}
           options={filtres.evaluations.map((ev) => ({ value: ev, label: ev }))}
@@ -302,9 +302,9 @@ export function CataloguePage() {
       {/* Un libellé unique par groupe (pas répété sur chaque bouton) ;
           les boutons ne portent que la valeur capitalisée. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        <span className="font-mono-tag text-[10px] text-ink-soft">Corrigé</span>
-        <div role="group" aria-label="Filtre par disponibilité du corrigé" className="flex gap-1 rounded-full border border-ink-soft/20 p-1 font-mono-tag text-[10px]">
-          {([["tous", "Tous"], ["avec", "Avec"], ["sans", "Sans"]] as [CorrigeFiltre, string][]).map(([v, label]) => (
+        <span className="font-mono-tag text-[10px] text-ink-soft">{t("catalogue.f_solution")}</span>
+        <div role="group" aria-label={t("catalogue.f_solution_aria")} className="flex gap-1 rounded-full border border-ink-soft/20 p-1 font-mono-tag text-[10px]">
+          {([["tous", t("catalogue.all")], ["avec", t("catalogue.with")], ["sans", t("catalogue.without")]] as [CorrigeFiltre, string][]).map(([v, label]) => (
             <button
               key={v}
               onClick={() => setCorrige(v)}
@@ -315,9 +315,9 @@ export function CataloguePage() {
             </button>
           ))}
         </div>
-        <span className="font-mono-tag text-[10px] text-ink-soft">Accès</span>
-        <div role="group" aria-label="Filtre par type d'accès" className="flex gap-1 rounded-full border border-ink-soft/20 p-1 font-mono-tag text-[10px]">
-          {([["tous", "Tous"], ["gratuit", "Gratuit"], ["ouvert", "Ouvert"], ["payant", "Payant"]] as [AccesFiltre, string][]).map(([v, label]) => (
+        <span className="font-mono-tag text-[10px] text-ink-soft">{t("catalogue.f_access")}</span>
+        <div role="group" aria-label={t("catalogue.f_access_aria")} className="flex gap-1 rounded-full border border-ink-soft/20 p-1 font-mono-tag text-[10px]">
+          {([["tous", t("catalogue.all")], ["gratuit", t("catalogue.free")], ["ouvert", t("catalogue.unlocked")], ["payant", t("catalogue.paid")]] as [AccesFiltre, string][]).map(([v, label]) => (
             <button
               key={v}
               onClick={() => setAcces(v)}
@@ -332,13 +332,13 @@ export function CataloguePage() {
 
       {historique.length > 0 && !modeRecherche && (
         <section>
-          <h2 className="mb-2 font-mono-tag text-xs text-ink-soft">Consultées récemment</h2>
+          <h2 className="mb-2 font-mono-tag text-xs text-ink-soft">{t("home.recent")}</h2>
           <div className="scrollbar-hide flex gap-3 overflow-x-auto pb-2">
             {historique.map((h) => (
               <button
                 key={h.epreuve_id}
                 onClick={() => navigate(`/epreuve/${h.epreuve_id}`)}
-                aria-label={`Épreuve de ${h.matiere}, ${h.classe ? `${classeLabel(h.classe)} ` : ""}${h.annee}`}
+                aria-label={t("catalogue.exam_aria", { matiere: h.matiere, detail: `${h.classe ? `${classeLabel(h.classe)} ` : ""}${h.annee}` })}
                 className="min-w-[180px] shrink-0 rounded-lg border border-ink-soft/15 bg-paper-raised p-3 text-left transition-colors hover:border-highlight/50 hover:bg-highlight-soft/40 focus-visible:border-highlight/50"
               >
                 <span className="block font-serif-brand text-sm">{h.matiere}</span>
@@ -354,7 +354,7 @@ export function CataloguePage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-mono-tag text-xs text-ink-soft">{modeRecherche ? "RÉSULTATS" : "TOUTES LES ÉPREUVES"}</h2>
+        <h2 className="font-mono-tag text-xs text-ink-soft">{modeRecherche ? t("catalogue.results").toUpperCase() : t("catalogue.all_exams").toUpperCase()}</h2>
         <div role="group" aria-label={t("catalogue.view")} className="flex items-center gap-1 rounded-full border border-ink-soft/20 p-0.5 text-xs">
           {(["groupes", "liste"] as const).map((v) => (
             <button
@@ -375,7 +375,7 @@ export function CataloguePage() {
       )}
 
       {vue === "liste" && (
-      <section aria-label={modeRecherche ? "Résultats de recherche" : "Épreuves"} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <section aria-label={modeRecherche ? t("catalogue.search_results") : t("catalogue.exams")} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {erreur && !chargement && (
           <div role="alert" className="col-span-full rounded-lg border border-correction/30 bg-correction-soft p-4 text-correction">
             Le catalogue n'a pas pu être chargé.{" "}
@@ -384,7 +384,7 @@ export function CataloguePage() {
               onClick={() => loadFirstPage()}
               className="underline"
             >
-              Réessayer
+              {t("common.retry")}
             </button>
           </div>
         )}
@@ -398,26 +398,26 @@ export function CataloguePage() {
             <button
               key={e.id}
               onClick={() => openEpreuve(e)}
-              aria-label={`Épreuve de ${e.matiere}, ${e.evaluation} ${e.annee}`}
+              aria-label={t("catalogue.exam_aria", { matiere: e.matiere, detail: `${e.evaluation} ${e.annee}` })}
               className="flex flex-col gap-2 rounded-lg border border-ink-soft/15 bg-paper-raised p-4 text-left transition-colors hover:border-highlight/50 hover:bg-highlight-soft/40 focus-visible:border-highlight/50"
             >
               <span className="flex items-start justify-between gap-2">
                 <span className="block font-serif-brand text-lg leading-snug">{e.matiere}</span>
                 {e.acces === "gratuit" && (
-                  <MetaBadge variant="pill" tone="valide" title="Contenu gratuit de découverte">
-                    Gratuit
+                  <MetaBadge variant="pill" tone="valide" title={t("catalogue.free_tip")}>
+                    {t("catalogue.free")}
                   </MetaBadge>
                 )}
                 {e.acces === "ouvert" && (
-                  <MetaBadge variant="pill" tone="valide" title="Déjà débloquée par ton abonnement">
+                  <MetaBadge variant="pill" tone="valide" title={t("catalogue.unlocked_tip")}>
                     <LockOpen size={12} strokeWidth={2} aria-hidden="true" />
-                    Ouvert
+                    {t("catalogue.unlocked")}
                   </MetaBadge>
                 )}
                 {e.acces === "payant" && (
-                  <MetaBadge variant="pill" tone="correction" title="Abonnement requis">
+                  <MetaBadge variant="pill" tone="correction" title={t("catalogue.paid_tip")}>
                     <Lock size={12} strokeWidth={2} aria-hidden="true" />
-                    Payant
+                    {t("catalogue.paid")}
                   </MetaBadge>
                 )}
               </span>
@@ -438,9 +438,9 @@ export function CataloguePage() {
               <span className="flex flex-wrap items-center gap-1.5">
                 <MetaBadge>{e.filieres.join(",")}</MetaBadge>
                 {e.corrige_disponible && (
-                  <MetaBadge tone="valide" title="Le corrigé de cette épreuve est disponible">
+                  <MetaBadge tone="valide" title={t("catalogue.solution_tip")}>
                     <Check size={12} strokeWidth={2} aria-hidden="true" />
-                    Corrigé
+                    {t("catalogue.solution_short")}
                   </MetaBadge>
                 )}
               </span>
@@ -457,8 +457,8 @@ export function CataloguePage() {
         {!chargement && epreuves.length === 0 && initialized && (
           <p className="col-span-full text-sm text-slate">
             {modeRecherche
-              ? "Aucune épreuve ne correspond à cette recherche."
-              : "Aucune épreuve ne correspond à ces filtres."}
+              ? t("catalogue.none_search")
+              : t("catalogue.empty")}
           </p>
         )}
       </section>
@@ -466,13 +466,13 @@ export function CataloguePage() {
 
       {vue === "liste" && erreurSuite && (
         <div role="alert" className="flex items-center justify-center gap-3 text-sm text-correction">
-          <span>Le chargement des épreuves supplémentaires a échoué.</span>
+          <span>{t("catalogue.error_more")}</span>
           <button
             type="button"
             onClick={loadMore}
             className="underline"
           >
-            Réessayer
+            {t("common.retry")}
           </button>
         </div>
       )}

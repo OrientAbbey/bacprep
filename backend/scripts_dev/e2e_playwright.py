@@ -175,6 +175,30 @@ def t_profil(page: Page) -> None:
     check("compte supprimé : session invalide", True)
 
 
+def t_anglais(page: Page) -> None:
+    print("\n[6b] Parcours anglais : consentement, catalogue, filtres")
+    page.context.clear_cookies()
+    page.goto(BASE)
+    page.evaluate("localStorage.setItem('lang', 'en')")
+    page.goto(f"{BASE}/connexion")
+    page.get_by_label("Name").fill("English User")
+    page.get_by_label("Email").fill("english.e2e@test.cm")
+    page.get_by_role("button", name="Log in").click()
+    page.wait_for_url(f"{BASE}/", timeout=10000)
+    expect(page.get_by_role("heading", name="Your data, your choice")).to_be_visible()
+    check("consentement affiché en anglais", True)
+    page.get_by_role("button", name="Confirm my choices").click()
+    page.goto(f"{BASE}/secondaire/terminale")
+    page.wait_for_selector("h3:has-text('Mathématiques')")
+    corps = page.locator("body").inner_text()
+    for attendu in ("SUBJECT", "SERIES", "FREE", "By subject", "Published exams"):
+        check(f"« {attendu} » présent en anglais", attendu.lower() in corps.lower(), "absent")
+    for interdit in ("Matière", "Évaluation", "Épreuves publiées", "Par matière"):
+        check(f"« {interdit} » absent (plus de français)", interdit.lower() not in corps.lower(), "encore en français")
+    page.screenshot(path=f"{SHOTS}/08-catalogue-en.png")
+    page.evaluate("localStorage.setItem('lang', 'fr')")
+
+
 def t_legal(page: Page) -> None:
     print("\n[7] Pages légales")
     for chemin, titre in (("/confidentialite", "Politique de confidentialité"), ("/conditions", "Conditions d'utilisation")):
@@ -233,7 +257,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_abonnement, t_profil, t_legal, t_admin)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_abonnement, t_profil, t_anglais, t_legal, t_admin)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue)),
         ):
             print(f"\n=== {nom} ===")

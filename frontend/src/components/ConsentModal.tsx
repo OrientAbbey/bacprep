@@ -1,3 +1,4 @@
+import { useT } from "../i18n/I18nProvider";
 import { Database, MessagesSquare, StickyNote } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api/client";
@@ -19,6 +20,7 @@ import { useModalFocus } from "../lib/useModalFocus";
  * d'erreur et le bouton reste disponible pour réessayer.
  */
 export function ConsentModal() {
+  const t = useT();
   const { user, refreshConsentement } = useAuth();
   const [iaOk, setIaOk] = useState(false);
   const [notesOk, setNotesOk] = useState(false);
@@ -72,18 +74,15 @@ export function ConsentModal() {
         <div className="flex items-center gap-2">
           <Database size={18} strokeWidth={1.75} aria-hidden="true" className="text-highlight-text" />
           <h2 id="consent-titre" className="font-serif-brand text-lg">
-            Tes données, ton choix
+            {t("consent.title")}
           </h2>
         </div>
         <p className="mt-2 text-sm text-ink-soft">
-          Pour fonctionner, Tuteur IA Prep et tes notes doivent être enregistrés sur nos
-          serveurs. Tu décides quoi, et tu peux changer d'avis à tout moment dans ton
-          profil. Sans ton accord, la fonctionnalité concernée reste utilisable mais rien
-          n'est conservé après la session.
+          {t("consent.intro")}
         </p>
 
         <fieldset className="mt-4 space-y-2">
-          <legend className="font-mono-tag text-xs text-ink-soft">CE QUE TU AUTORISES</legend>
+          <legend className="font-mono-tag text-xs text-ink-soft">{t("consent.what").toUpperCase()}</legend>
 
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-ink-soft/15 bg-paper p-3">
             <input
@@ -95,10 +94,10 @@ export function ConsentModal() {
             <span className="min-w-0">
               <span className="flex items-center gap-1.5 text-sm font-medium">
                 <MessagesSquare size={14} strokeWidth={1.75} aria-hidden="true" className="text-highlight-text" />
-                Mes conversations avec Tuteur IA Prep
+                {t("consent.ai_title")}
               </span>
               <span className="mt-0.5 block text-xs text-slate">
-                Retrouve tes discussions et leurs onglets à ta prochaine visite.
+                {t("consent.ai_text")}
               </span>
             </span>
           </label>
@@ -113,10 +112,10 @@ export function ConsentModal() {
             <span className="min-w-0">
               <span className="flex items-center gap-1.5 text-sm font-medium">
                 <StickyNote size={14} strokeWidth={1.75} aria-hidden="true" className="text-highlight-text" />
-                Mes notes personnelles
+                {t("consent.notes_title")}
               </span>
               <span className="mt-0.5 block text-xs text-slate">
-                Garde tes notes liées aux épreuves, consultables depuis ton profil.
+                {t("consent.notes_text")}
               </span>
             </span>
           </label>
@@ -124,8 +123,7 @@ export function ConsentModal() {
 
         {erreur && (
           <p role="alert" className="mt-3 text-sm text-correction">
-            Le choix n'a pas pu être enregistré côté serveur — vérifie ta connexion
-            puis réessaie.
+            {t("consent.error")}
           </p>
         )}
 
@@ -135,10 +133,10 @@ export function ConsentModal() {
           disabled={envoi}
           className="mt-4 min-h-[44px] w-full rounded-full bg-ink text-sm font-medium text-paper hover:opacity-90 disabled:opacity-50"
         >
-          {envoi ? "Enregistrement…" : erreur ? "Réessayer" : "Confirmer mes choix"}
+          {envoi ? t("consent.saving") : erreur ? t("common.retry") : t("consent.confirm")}
         </button>
         <p className="mt-2 text-center font-mono-tag text-[10px] text-slate">
-          TU PEUX REFUSER LES DEUX ET CONTINUER SANS RIEN STOCKER.
+          {t("consent.refuse").toUpperCase()}
         </p>
       </div>
     </div>
