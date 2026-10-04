@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
+from ..core.context_check import verifier_contexte
 from ..core import epreuve_files, referentiel, signing, store
 from ..core.logging_config import get_logger
 from ..db import get_db
@@ -460,6 +461,7 @@ def create_conversation(
     if user.consent_ia is False:
         raise HTTPException(403, "Tu as refusé le stockage de tes conversations IA — révoque ou modifie ton choix dans ton profil.")
     get_public_epreuve_or_404(db, epreuve_id, user)
+    verifier_contexte(db, epreuve_id, payload.contexte)
     try:
         conv = store.create_conversation(db, user.id, epreuve_id, payload.contexte, payload.label)
     except ValueError as exc:
@@ -515,6 +517,7 @@ def update_conversation(
     l'assistant), et optionnellement son libellé d'onglet et/ou son
     contexte (voir docstring de `store.update_conversation`)."""
     conv = _get_conversation_or_404(db, user.id, epreuve_id, conv_id)
+    verifier_contexte(db, epreuve_id, payload.contexte)
     conv = store.update_conversation(db, conv, payload.messages, payload.label, payload.contexte)
     return ConversationOut(**store.conversation_to_dict(conv))
 

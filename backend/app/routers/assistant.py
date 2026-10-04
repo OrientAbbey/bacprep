@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 
 from ..core import quota, store
+from ..core.context_check import verifier_contexte
 from ..core.assistant import FournisseursIndisponiblesError, ask_assistant, ask_assistant_stream
 from ..core.logging_config import get_logger
 from ..core.rate_limit import SlidingWindowLimiter
@@ -163,6 +164,7 @@ async def ask_stream(
         if not payload.epreuve_id:
             raise HTTPException(400, "epreuve_id requis pour une question éphémère")
         epreuve = get_public_epreuve_or_404(db, payload.epreuve_id, user)
+        verifier_contexte(db, epreuve.id, payload.contexte)
         _ask_limiter.check(user.id)
         quota.consume(db, user.id)
         contexte = payload.contexte

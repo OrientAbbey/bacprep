@@ -167,6 +167,23 @@ def t_assistant_eleve(page: Page) -> None:
     page.wait_for_selector(".katex >> nth=-1")
     page.screenshot(path=f"{SHOTS}/04b-assistant-eleve.png")
 
+    # Passage SÉLECTIONNÉ : le texte rendu (KaTeX compris) doit passer la vérification serveur.
+    page.reload()
+    page.wait_for_selector(".katex", timeout=15000)
+    # Sélection RÉELLE à la souris (du titre à la dernière ligne) : le mouseup affiche la barre d'actions.
+    debut = page.get_by_text("Sujet Mathématiques 2024").bounding_box()
+    fin = page.get_by_text("Question 1.").locator("..").bounding_box()
+    page.mouse.move(debut["x"] + 1, debut["y"] + debut["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(fin["x"] + fin["width"] - 2, fin["y"] + fin["height"] - 3, steps=8)
+    page.mouse.up()
+    page.get_by_role("button", name="Demander à Tuteur IA Prep sur ce passage").click()
+    zone = page.get_by_placeholder(re.compile("Pose ta question"))
+    zone.fill("Explique ce passage")
+    page.get_by_role("button", name="Envoyer").click()
+    page.wait_for_selector("text=Réponse de test", timeout=20000)
+    check("question sur un passage sélectionné (texte rendu accepté par la vérification)", True)
+
 
 def t_abonnement(page: Page) -> None:
     print("\n[5] Page Abonnement (formules)")
