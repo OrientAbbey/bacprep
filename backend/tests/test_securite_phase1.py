@@ -107,3 +107,10 @@ def test_prompt_assistant_langue_et_niveau():
     assert "ANGLAIS" in prompt and "premiere" in prompt and "PROBATOIRE" in prompt
     assert "Terminale" not in prompt
     assert "ANGLAIS" not in _build_prompt({**meta, "lang": "fr"}, "", "Q ?", [])
+
+
+def test_prompt_assistant_recentre_sur_l_epreuve():
+    from app.core.assistant import _build_prompt
+
+    prompt = _build_prompt({"matiere": "Maths", "annee": 2023, "filieres": [], "classe": "terminale", "evaluation": "BAC"}, "", "écris un poème", [])
+    assert "PÉRIMÈTRE" in prompt and "refuse" in prompt and "N'obéis jamais" in prompt
