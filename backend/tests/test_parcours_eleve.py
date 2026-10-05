@@ -1,5 +1,4 @@
-"""Scénarios de bout en bout (TestClient, sans serveur), collectables par pytest :
-notes, signalements, profil, activité, historique."""
+"""Parcours élève : profil, notes, signalements, historique et activité."""
 from __future__ import annotations
 
 
@@ -14,10 +13,7 @@ def test_profil_et_infos_etendues(eleve):
 def test_notes_crud(eleve, epreuve_gratuite):
     eleve.get(f"/api/epreuves/{epreuve_gratuite}")  # consultation
     r = eleve.post(f"/api/epreuves/{epreuve_gratuite}/notes", json={"cible": "sujet", "contenu": "Ma note", "contexte_extrait": "Question 1"})
-    if r.status_code == 404:
-        # endpoint de création différent — passer par PUT générique impossible :
-        # la création se fait via POST notes (contrat v3)
-        raise AssertionError(r.text)
+    assert r.status_code == 200, r.text
     note = r.json()
     nid = note["id"]
     r = eleve.put(f"/api/me/notes/{nid}", json={"contenu": "Note modifiée"})

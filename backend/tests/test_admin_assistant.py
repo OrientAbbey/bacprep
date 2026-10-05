@@ -3,19 +3,11 @@ prompt avec contexte d'épreuve (troncature), comportement sans clé (mode
 démonstration) et non-persistance des conversations."""
 from __future__ import annotations
 
-import json
+from conftest import evenements_sse
 
 
 def _flux(client, payload: dict) -> list[dict]:
-    r = client.post("/api/admin/assistant/ask", json=payload)
-    assert r.status_code == 200, r.text
-    assert r.headers["content-type"].startswith("text/event-stream")
-    events = []
-    for line in r.text.splitlines():
-        if not line.startswith("data:"):
-            continue
-        events.append(json.loads(line[len("data:"):].strip()))
-    return events
+    return evenements_sse(client.post("/api/admin/assistant/ask", json=payload))
 
 
 # ---------- Protection admin ----------

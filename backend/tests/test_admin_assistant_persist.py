@@ -4,6 +4,7 @@ et garantie que chaque admin a sa propre conversation roulante.
 """
 from __future__ import annotations
 
+from conftest import evenements_sse
 import json
 
 
@@ -19,15 +20,7 @@ def _ask(client, question: str, epreuve_id: str = "epr-001", historique: list | 
         "epreuve": {"matiere": "Mathématiques"},
         "historique": historique or [],
     }
-    r = client.post("/api/admin/assistant/ask", json=payload)
-    assert r.status_code == 200, r.text
-    assert r.headers["content-type"].startswith("text/event-stream")
-    events = []
-    for line in r.text.splitlines():
-        if not line.startswith("data:"):
-            continue
-        events.append(json.loads(line[len("data:"):].strip()))
-    return events
+    return evenements_sse(client.post("/api/admin/assistant/ask", json=payload))
 
 
 def _get_conv(client, epreuve_id: str = "epr-001") -> dict | None:

@@ -24,6 +24,8 @@ os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["LOGIN_RATE_LIMIT"] = "0"
 os.environ["ASSISTANT_RATE_LIMIT"] = "0"
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -177,3 +179,10 @@ def epreuve_payante(admin):
     r = admin.post(f"/api/admin/epreuves/{eid}/publish")
     assert r.status_code == 200, r.text
     return eid
+
+
+def evenements_sse(reponse) -> list[dict]:
+    """Événements JSON d'une réponse `text/event-stream` (lignes `data: {...}`)."""
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.headers["content-type"].startswith("text/event-stream")
+    return [json.loads(ligne[len("data:"):].strip()) for ligne in reponse.text.splitlines() if ligne.startswith("data:")]
