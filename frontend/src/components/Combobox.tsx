@@ -1,3 +1,4 @@
+import { useClickOutside } from "../lib/useClickOutside";
 import { ChevronDown } from "lucide-react";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { foldText } from "../lib/text";
@@ -5,28 +6,6 @@ import { foldText } from "../lib/text";
 export interface ComboOption {
   value: string;
   label: string;
-}
-
-/** Ferme `onOutside` quand un clic survient hors de `rootRef`. L'écouteur
- * document n'est posé QUE tant que `active` est vrai — aucune routine
- * dormante au niveau global entre deux ouvertures (É23). Hook local dans ce
- * fichier ; à extraire le jour d'une seconde utilisation (contrainte
- * « aucun nouveau fichier » du plan). */
-function useClickOutside(
-  rootRef: React.RefObject<HTMLElement | null>,
-  onOutside: () => void,
-  active: boolean
-) {
-  useEffect(() => {
-    if (!active) return;
-    function onClick(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        onOutside();
-      }
-    }
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, [rootRef, onOutside, active]);
 }
 
 /**

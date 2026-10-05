@@ -1,3 +1,4 @@
+import { useClickOutside } from "../../lib/useClickOutside";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, FileText, FileUp, Plus, X } from "lucide-react";
 import { ApiError, resolveMediaUrl } from "../../api/client";
@@ -234,26 +235,6 @@ export function FormatAttendu() {
 export interface OptionChoix {
   value: string;
   label: string;
-}
-
-/** Ferme le panneau quand un clic survient hors de `rootRef` — l'écouteur
- * document n'est posé QUE tant que le panneau est ouvert (aucune routine
- * dormante au niveau global, même convention que le Combobox du catalogue). */
-function useClickOutside(
-  rootRef: React.RefObject<HTMLDivElement | null>,
-  onOutside: () => void,
-  active: boolean
-) {
-  useEffect(() => {
-    if (!active) return;
-    function onClick(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        onOutside();
-      }
-    }
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, [rootRef, onOutside, active]);
 }
 
 /** Panneau de liste COMMUN aux deux déclencheurs du back-office (`Select`

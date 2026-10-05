@@ -259,6 +259,31 @@ def _naive(moment) -> "datetime":
     return moment
 
 
+def _reserver_job(db, job_id: str) -> SauvegardeJobORM | None:
+    """Réclamation ATOMIQUE d'un job (pending → running) : deux tâches de fond lancées ensemble ne peuvent
+    pas exécuter deux fois le même job. `None` si déjà pris en charge ou introuvable."""
+    if not (
+        db.query(SauvegardeJobORM)
+        .filter(SauvegardeJobORM.id == job_id, SauvegardeJobORM.status == "pending")
+        .update({SauvegardeJobORM.status: "running"})
+    ):
+        db.commit()
+        log.warning("Job %s déjà pris en charge — abandon", job_id)
+        return None
+    return db.query(SauvegardeJobORM).filter(SauvegardeJobORM.id == job_id).one_or_none()
+
+
+def _noteur(db, job: SauvegardeJobORM, logs: list[str]):
+    """Fonction `noter(message)` : ajoute au journal du job (200 dernières lignes) et le persiste."""
+
+    def noter(message: str) -> None:
+        logs.append(message)
+        job.logs_json = json.dumps(logs[-200:], ensure_ascii=False)
+        db.commit()
+
+    return noter
+
+
 def _run_export_job(job_id: str, destination: str) -> None:
     """Tâche de fond : exporte, puis persiste rapport et compteurs.
 
@@ -271,22 +296,10 @@ def _run_export_job(job_id: str, destination: str) -> None:
     db = SessionLocal()
     logs: list[str] = []
     try:
-        if not (
-            db.query(SauvegardeJobORM)
-            .filter(SauvegardeJobORM.id == job_id, SauvegardeJobORM.status == "pending")
-            .update({SauvegardeJobORM.status: "running"})
-        ):
-            db.commit()
-            log.warning("Job d'export %s déjà pris en charge — abandon", job_id)
+        job = _reserver_job(db, job_id)
+        if job is None:
             return
-        job = db.query(SauvegardeJobORM).filter(SauvegardeJobORM.id == job_id).one_or_none()
-        if not job:
-            return
-
-        def noter(message: str) -> None:
-            logs.append(message)
-            job.logs_json = json.dumps(logs[-200:], ensure_ascii=False)
-            db.commit()
+        noter = _noteur(db, job, logs)
 
         def progresser(fichiers, total, parties, parties_total, octets) -> None:
             job.fichiers_faits = fichiers
@@ -370,21 +383,10 @@ def _run_restore_job(job_id: str, source: str, mode: str, confirmer: bool) -> No
     db = SessionLocal()
     logs: list[str] = []
     try:
-        if not (
-            db.query(SauvegardeJobORM)
-            .filter(SauvegardeJobORM.id == job_id, SauvegardeJobORM.status == "pending")
-            .update({SauvegardeJobORM.status: "running"})
-        ):
-            db.commit()
+        job = _reserver_job(db, job_id)
+        if job is None:
             return
-        job = db.query(SauvegardeJobORM).filter(SauvegardeJobORM.id == job_id).one_or_none()
-        if not job:
-            return
-
-        def noter(message: str) -> None:
-            logs.append(message)
-            job.logs_json = json.dumps(logs[-200:], ensure_ascii=False)
-            db.commit()
+        noter = _noteur(db, job, logs)
 
         def progresser(fichiers, total, octets, parties, parties_total) -> None:
             job.fichiers_faits = fichiers

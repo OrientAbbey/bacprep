@@ -223,6 +223,9 @@ export const fr = {
   "assistant.placeholder": "Pose ta question… (Maj+Entrée pour une nouvelle ligne)",
   "assistant.question_aria": "Question à Tuteur IA Prep",
 
+  "admin.forbidden": "La console d'administration est réservée aux comptes autorisés.",
+  "common.back_home_plain": "Retour à l'accueil",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;

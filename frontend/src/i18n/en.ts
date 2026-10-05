@@ -225,6 +225,9 @@ export const en: Dictionary = {
   "assistant.placeholder": "Ask your question… (Shift+Enter for a new line)",
   "assistant.question_aria": "Question to Tuteur IA Prep",
 
+  "admin.forbidden": "The administration console is reserved for authorised accounts.",
+  "common.back_home_plain": "Back to home",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };
