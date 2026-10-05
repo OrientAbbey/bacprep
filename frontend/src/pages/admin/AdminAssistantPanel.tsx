@@ -1,11 +1,12 @@
-import { Bot, Check, Clock, Pencil, Plus, RotateCcw, Send, X } from "lucide-react";
+import { Avatar, INPUT_MAX_HEIGHT_PX, MessageComposer } from "../../components/chat/ChatParts";
+import { Bot, Check, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { ASSISTANT_SIGNATURE, ASSISTANT_TITRE, type Message } from "../../components/AssistantPanel";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import { dateLongue, heureCourte } from "../../lib/dates";
-import { getInitials } from "../../lib/initials";
-import { delaiReconnexion, streamAdminAsk, type AdminConversation } from "../../lib/streaming";
+import { streamAdminAsk, type AdminConversation, type AdminStreamEvent } from "../../lib/streaming";
+import { streamWithRetry } from "../../lib/streamWithRetry";
 import {
   buildAdminAskPayload,
   extraireModifications,
@@ -14,7 +15,6 @@ import {
   type ModificationsEpreuve,
 } from "../../lib/adminAssistant";
 
-const INPUT_MAX_HEIGHT_PX = 120;
 
 /**
  * Tiroir droit de l'assistant du back-office, ouvert depuis l'onglet
@@ -77,12 +77,10 @@ export function AdminAssistantPanel({
   // Annulation de l'échange en cours + frame de fragments en attente, à
   // nettoyer au démontage (même raison que l'assistant élève).
   const abortRef = useRef<AbortController | null>(null);
-  const chunkRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
-      if (chunkRafRef.current !== null) cancelAnimationFrame(chunkRafRef.current);
     };
   }, []);
 
@@ -213,116 +211,41 @@ export function AdminAssistantPanel({
     abortRef.current = controller;
     const { signal } = controller;
 
-    const MAX_ATTEMPTES = 3;
-    let erreurFinale: string | null = null;
-    let aReussi = false;
-    let annule = false;
-
-    for (let tentative = 1; tentative <= MAX_ATTEMPTES; tentative++) {
-      if (signal.aborted) {
-        annule = true;
-        break;
-      }
-      let gotDone = false;
-      let gotErrorEvent = false;
-      let pendingChunkText = "";
-      let chunkRaf: number | null = null;
-
-      // Fragments SSE tamponnés : appliqués une fois par frame (rAF) au
-      // lieu de re-rendre à CHAQUE paquet réseau (même garde que
-      // l'assistant élève). `flushChunk` est forcé avant la clôture.
-      function flushChunk() {
-        chunkRaf = null;
-        chunkRafRef.current = null;
-        if (!pendingChunkText) return;
-        const fragment = pendingChunkText;
-        pendingChunkText = "";
+    const outcome = await streamWithRetry<AdminStreamEvent>({
+      signal,
+      open: (onEvent, sig) => streamAdminAsk(payload, onEvent, sig),
+      onChunk: (fragment) =>
         setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          next[next.length - 1] = { ...last, content: last.content + fragment };
-          return next;
-        });
-      }
-
-      if (tentative > 1) {
+          const messages = [...prev];
+          const last = messages[messages.length - 1];
+          messages[messages.length - 1] = { ...last, content: last.content + fragment };
+          return messages;
+        }),
+      onRetry: (tentative) => {
         // Nouvelle tentative : toute réponse partielle est remise à zéro.
-        setMessages((prev) => [
-          ...prev.slice(0, -1),
-          { role: "assistant", content: "", ts: new Date().toISOString() },
-        ]);
+        setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", content: "", ts: new Date().toISOString() }]);
         setReconnectAttempt(tentative);
-      }
+      },
+      // Mode persisté : le serveur renvoie la conversation mise à jour ; ses messages (ts inclus) sont la
+      // source de vérité et remplacent l'état local.
+      onDone: (event) => {
+        if (!event.conversation) return;
+        setMessages(
+          event.conversation.messages.map((m) => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: m.content,
+            ts: m.ts,
+          }))
+        );
+      },
+    });
 
-      try {
-        await streamAdminAsk(payload, (event) => {
-          if (event.type === "chunk") {
-            pendingChunkText += event.text;
-            if (chunkRaf === null) {
-              chunkRaf = requestAnimationFrame(flushChunk);
-              chunkRafRef.current = chunkRaf;
-            }
-          } else if (event.type === "done") {
-            gotDone = true;
-            if (chunkRaf !== null) {
-              cancelAnimationFrame(chunkRaf);
-              chunkRafRef.current = null;
-            }
-            flushChunk();
-            // Mode persisté : le serveur renvoie la conversation mise à jour ;
-            // les messages sont la source de vérité (question + réponse, ts
-            // inclus). Le remplacement est immédiat et écrase l'état local.
-            if (event.conversation) {
-              setMessages(
-                event.conversation.messages.map((m) => ({
-                  role: m.role === "assistant" ? "assistant" : "user",
-                  content: m.content,
-                  ts: m.ts,
-                }))
-              );
-            }
-          } else if (event.type === "error") {
-            gotErrorEvent = true;
-            erreurFinale = event.message;
-          }
-        }, signal);
-      } catch (err) {
-        // Annulation volontaire (démontage) : ni erreur affichée ni
-        // nouvelle tentative — ce n'est pas une panne de transport.
-        if (signal.aborted || (err as Error)?.name === "AbortError") {
-          annule = true;
-          break;
-        }
-        const status = (err as Error & { status?: number })?.status;
-        if (typeof status === "number" && status >= 400 && status < 500) {
-          erreurFinale = err instanceof Error ? err.message : "Requête refusée.";
-          break;
-        }
-        erreurFinale =
-          err instanceof TypeError ? "Connexion au serveur interrompue." : err instanceof Error ? err.message : "Connexion interrompue pendant la réponse.";
-      }
-
-      if (gotDone) {
-        aReussi = true;
-        break;
-      }
-      if (gotErrorEvent) break;
-
-      if (tentative < MAX_ATTEMPTES) {
-        await new Promise((r) => setTimeout(r, delaiReconnexion(tentative)));
-      }
-    }
-
-    // Annulé : le composant peut être parti, ou un autre envoi avoir pris
-    // le relais — ne surtout pas réécrire `sending` par-dessus.
-    if (annule) return;
+    // Annulation (démontage) : ni erreur affichée, ni `sending` remis à faux.
+    if (outcome.status === "aborted") return;
     if (abortRef.current === controller) abortRef.current = null;
-
     setReconnectAttempt(0);
     setSending(false);
-    if (!aReussi) {
-      setErreurStream(erreurFinale ?? "La réponse n'a pas pu être reçue — réessaie.");
-    }
+    if (outcome.status === "error") setErreurStream(outcome.message);
   }
 
   /** Réessaye la DERNIÈRE réponse : retire le dernier échange et renvoie
@@ -479,6 +402,8 @@ export function AdminAssistantPanel({
           onKeyDown={onInputKeyDown}
           onSend={submitQuestion}
           queueCount={queue.length}
+          placeholder="Pose ta question sur l'épreuve… (Maj+Entrée pour une nouvelle ligne)"
+          ariaLabel={`Question à ${ASSISTANT_TITRE}`}
         />
       </div>
     </>
@@ -643,74 +568,6 @@ function ChatBubble({
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-/** Champ de question + bouton d'envoi (mêmes conventions que le panneau
- * de l'élève : zone de texte → rayon `rounded-[2px]` du référentiel).
- * Pendant une réponse, l'envoi reste actif : la question part en file
- * d'attente, signalée au-dessus du champ. */
-function MessageComposer({
-  inputRef,
-  input,
-  onChange,
-  onKeyDown,
-  onSend,
-  queueCount,
-}: {
-  inputRef: React.RefObject<HTMLTextAreaElement | null>;
-  input: string;
-  onChange: (value: string) => void;
-  onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
-  onSend: () => void;
-  queueCount: number;
-}) {
-  return (
-    <div className="border-t border-ink-soft/15 bg-paper">
-      {queueCount > 0 && (
-        <p role="status" className="flex items-center gap-1.5 px-4 pt-2 font-mono-tag text-[10px] text-slate">
-          <Clock size={11} strokeWidth={1.75} aria-hidden="true" />
-          {queueCount} question{queueCount > 1 ? "s" : ""} en attente…
-        </p>
-      )}
-      <div className="flex items-end gap-2 p-3">
-        <textarea
-          ref={inputRef}
-          value={input}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Pose ta question sur l'épreuve… (Maj+Entrée pour une nouvelle ligne)"
-          aria-label={`Question à ${ASSISTANT_TITRE}`}
-          rows={1}
-          style={{ maxHeight: INPUT_MAX_HEIGHT_PX }}
-          className="min-h-[44px] flex-1 resize-none overflow-y-auto rounded-[2px] border border-ink-soft/20 bg-paper-raised px-4 py-2.5 text-sm text-ink outline-none placeholder:text-slate"
-        />
-        <button
-          type="button"
-          onClick={onSend}
-          disabled={!input.trim()}
-          aria-label="Envoyer"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full verrou-highlight disabled:opacity-40"
-        >
-          <Send size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** Avatar rond : initiales de l'admin côté utilisateur, icône robot pour
- * l'assistant (mêmes tokens adaptatifs que le panneau élève). */
-function Avatar({ role, nom }: { role: "user" | "assistant"; nom: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-        role === "user" ? "bg-ink font-mono-tag text-[10px] font-semibold text-paper" : "bg-highlight text-highlight-ink"
-      }`}
-    >
-      {role === "user" ? getInitials(nom) : <Bot size={14} strokeWidth={2} />}
     </div>
   );
 }

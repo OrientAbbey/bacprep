@@ -36,6 +36,9 @@ def seed() -> None:
     c = httpx.Client(base_url=BASE, timeout=20)
     assert c.post("/api/auth/mock-login", json={"email": ADMIN_EMAIL, "nom": "Admin"}).status_code == 200
     assert c.post("/api/admin/login", json={"token": ADMIN_TOKEN}).status_code == 200
+    for plan in c.get("/api/admin/plans").json():  # état connu : le scénario admin modifie ce prix
+        if plan["nom_fr"] == "Série complète" and plan["prix"] != 6000:
+            c.put(f"/api/admin/plans/{plan['id']}", json={"prix": 6000})
     existantes = {(e["matiere"], e["annee"], e["evaluation"]) for e in c.get("/api/admin/epreuves").json()}
 
     def creer(matiere: str, annee: str, evaluation: str = "BAC", gratuit: bool = False) -> None:
@@ -286,6 +289,13 @@ def t_admin(page: Page) -> None:
     page.evaluate("window.scrollBy(0, 250)")
     page.screenshot(path=f"{SHOTS}/06-admin-epreuves.png")
 
+    # Assistant « épreuve » (formulaire) : même moteur de flux, composant distinct.
+    page.get_by_role("button", name="Ouvrir l'assistant admin").click()
+    page.get_by_placeholder(re.compile("Pose ta question sur l'épreuve")).fill("Que contient cette épreuve ?")
+    page.get_by_role("button", name="Envoyer").click()
+    page.wait_for_selector("text=Réponse de test", timeout=20000)
+    check("assistant « épreuve » de l'admin : réponse en flux", True)
+    page.keyboard.press("Escape")
     page.get_by_role("button", name="Ouvrir l'assistant de la console").click()  # bouton « Assistant console »
     page.get_by_label("Message à l'assistant").fill("Combien d'utilisateurs ?")
     page.get_by_role("button", name="Envoyer").click()

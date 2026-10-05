@@ -211,6 +211,20 @@ export const en: Dictionary = {
   "report.sent": "Report sent — thank you, the team will check the content.",
   "report.failed": "The report could not be sent — please try again.",
 
+  "stream.refused": "Request refused.",
+  "stream.connection_lost": "Connection to the server was interrupted.",
+  "stream.interrupted": "Connection interrupted during the answer.",
+  "stream.not_received": "The answer could not be received — please try again.",
+
+  "assistant.conv_gone": "This conversation no longer exists (it may have been closed).",
+  "assistant.sync_failed": "Could not sync the conversation.",
+
+  "common.send": "Send",
+  "assistant.queued_one": "{n} question waiting…",
+  "assistant.queued_other": "{n} questions waiting…",
+  "assistant.placeholder": "Ask your question… (Shift+Enter for a new line)",
+  "assistant.question_aria": "Question to Tuteur IA Prep",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };

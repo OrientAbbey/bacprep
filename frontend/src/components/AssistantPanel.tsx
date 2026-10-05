@@ -1,10 +1,12 @@
-import { Bot, Check, ChevronDown, ChevronRight, Clock, Pencil, Plus, RotateCcw, Send, StickyNote, X } from "lucide-react";
+import { Bot, Check, ChevronDown, ChevronRight, Pencil, Plus, RotateCcw, StickyNote, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { dateLongue, heureCourte } from "../lib/dates";
-import { getInitials } from "../lib/initials";
-import { delaiReconnexion, streamAssistantAsk, type AssistantAskPayload } from "../lib/streaming";
+import { tStatic, useT } from "../i18n/I18nProvider";
+import { streamAssistantAsk, type AssistantAskPayload, type AssistantStreamEvent } from "../lib/streaming";
+import { detailServeur, streamWithRetry } from "../lib/streamWithRetry";
+import { Avatar, INPUT_MAX_HEIGHT_PX, MessageComposer } from "./chat/ChatParts";
 import { MarkdownContent } from "./MarkdownContent";
 import { useToast } from "./Toast";
 
@@ -52,38 +54,9 @@ const CONTEXTE_PREVIEW_THRESHOLD = 500;
 const CONTEXTE_PREVIEW_LENGTH = 320;
 // Hauteur du champ de saisie multi-ligne : démarre à une ligne, grandit
 // jusqu'à cette hauteur maximale avant de devenir défilable.
-const INPUT_MAX_HEIGHT_PX = 120;
 // Longueur max du libellé d'un onglet auto-renommé à partir de la première
 // question de l'élève (au-delà, tronqué avec une ellipse).
 const LABEL_MAX_LEN = 24;
-
-/**
- * Panneau de l'assistant. Suit le thème clair/sombre de la page et
- * n'assume plus sa propre position à l'écran : l'appelant (ViewerPage)
- * le place SOIT en tiroir latéral droit (bureau, colonne sœur du lecteur
- * — jamais par-dessus l'épreuve), SOIT en feuille modale plein écran
- * (mobile). Ce sont les DEUX SEULS modes.
- *
- * MODE ÉPHÉMÈRE : si l'élève a refusé le stockage de ses conversations IA
- * (`user.consent_ia === false`), AUCUNE discussion n'est envoyée à l'API —
- * les onglets vivent uniquement dans l'état du panneau (perdus à la
- * fermeture), et les questions partent en `epreuve_id`/`historique` sans
- * `conversation_id` (le serveur ne persiste rien non plus).
- */
-/** Extrait le message explicite d'un HTTPException FastAPI (corps
- * `{"detail": "..."}`), qu'il vienne de `ApiError.detail` (client.ts) ou de
- * l'erreur enrichie par `streamEventSource` (streaming.ts). Retourne `null`
- * si le corps ne porte pas de chaîne exploitable (ex. validation 422). */
-function detailServeur(err: unknown): string | null {
-  const brut = (err as { detail?: unknown })?.detail;
-  const detail =
-    typeof brut === "string"
-      ? brut
-      : brut && typeof brut === "object"
-        ? (brut as { detail?: unknown }).detail
-        : undefined;
-  return typeof detail === "string" && detail.trim() ? detail : null;
-}
 
 /** Libellé d'onglet lisible dérivé d'un texte (première question du élève
  * ou passage sélectionné) : nettoyé, tronqué avec ellipse. */
@@ -144,6 +117,7 @@ export function AssistantPanel({
   onSaveAsNote?: (contenu: string, contexte: string) => void;
   mobile: boolean;
 }) {
+  const t = useT();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -186,14 +160,10 @@ export function AssistantPanel({
   // continuait d'écrire dans l'état d'un composant démonté et le serveur
   // traitait l'échange jusqu'au bout.
   const abortRef = useRef<AbortController | null>(null);
-  // Frames d'application des fragments en attente, à annuler au démontage
-  // pour ne pas re-rendre sur un composant parti.
-  const chunkRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
-      abortRef.current?.abort();
-      if (chunkRafRef.current !== null) cancelAnimationFrame(chunkRafRef.current);
+      abortRef.current?.abort(); // annule aussi la frame de fragments en attente (voir streamWithRetry)
     };
   }, []);
 
@@ -487,31 +457,10 @@ export function AssistantPanel({
         }
       : { conversation_id: convId, message: question };
 
-    const MAX_ATTEMPTES = 3;
-    let erreurFinale: string | null = null;
-    let aReussi = false;
-    let annule = false;
-
-    for (let tentative = 1; tentative <= MAX_ATTEMPTES; tentative++) {
-      if (signal.aborted) {
-        annule = true;
-        break;
-      }
-      let gotDone = false;
-      let gotErrorEvent = false;
-      let pendingChunkText = "";
-      let chunkRaf: number | null = null;
-
-      // Fragments SSE tamponnés : appliqués une fois par frame (rAF) au
-      // lieu de re-rendre à CHAQUE paquet réseau — le panneau reste fluide
-      // pendant qu'un long texte défile. `flushChunk` est aussi forcé
-      // avant toute réconciliation serveur (événement `done`).
-      function flushChunk() {
-        chunkRaf = null;
-        chunkRafRef.current = null;
-        if (!pendingChunkText) return;
-        const fragment = pendingChunkText;
-        pendingChunkText = "";
+    const outcome = await streamWithRetry<AssistantStreamEvent>({
+      signal,
+      open: (onEvent, sig) => streamAssistantAsk(payload, onEvent, sig),
+      onChunk: (fragment) =>
         setConversations((prev) =>
           prev.map((c) => {
             if (c.id !== convId) return c;
@@ -520,154 +469,75 @@ export function AssistantPanel({
             messages[messages.length - 1] = { ...last, content: last.content + fragment };
             return { ...c, messages };
           })
-        );
-      }
-
-      if (tentative > 1) {
+        ),
+      onRetry: (tentative) => {
         // Nouvelle tentative : toute réponse partielle est remise à zéro.
         setConversations((prev) =>
           prev.map((c) =>
             c.id !== convId
               ? c
-              : {
-                  ...c,
-                  messages: [
-                    ...c.messages.slice(0, -1),
-                    { role: "assistant", content: "", ts: new Date().toISOString() },
-                  ],
-                }
+              : { ...c, messages: [...c.messages.slice(0, -1), { role: "assistant", content: "", ts: new Date().toISOString() }] }
           )
         );
         setReconnectAttempt(tentative);
-      }
-
-      if (!ephemere) {
-        // Réconciliation : ramène les messages serveur à `base` (le résidu
-        // éventuel d'une tentative interrompue ne doit pas être dupliqué).
-        // Une panne transitoire ICI ne doit PAS enterrer la boucle de
-        // reconnexion (le panneau admin, qui ne réconcilie pas, surmonte
-        // les mêmes pannes grâce au retry) — seul un 4xx est définitif.
-        try {
-          const actuels = await api.get<Conversation>(url);
-          if (JSON.stringify(actuels.messages) !== JSON.stringify(base)) {
-            await api.put<Conversation>(url, { messages: base });
-          }
-        } catch (err) {
-          const status = (err as Error & { status?: number })?.status;
-          if (typeof status === "number" && status >= 400 && status < 500) {
-            // Erreur client (ex. 404 : discussion supprimée ailleurs,
-            // 401 : session expirée, 403 : épreuve retirée / paywall) :
-            // définitif, pas de relance aveugle. La raison explicite du
-            // serveur (corps `detail`) prime sur un message générique.
-            erreurFinale =
-              status === 404
-                ? "Cette discussion n'existe plus (elle a peut-être été fermée)."
-                : (detailServeur(err) ??
-                  (err instanceof Error ? err.message : "Requête refusée."));
-            break;
-          }
-          // Transitoire (réseau, 5xx) : on le note mais on laisse la
-          // boucle de reconnexion tenter à nouveau avant d'abandonner.
-          erreurFinale =
-            err instanceof TypeError
-              ? "Connexion au serveur interrompue."
-              : err instanceof Error
-                ? err.message
-                : "Impossible de synchroniser la discussion.";
-        }
-      }
-
-      try {
-        await streamAssistantAsk(payload, (event) => {
-          if (event.type === "chunk") {
-            pendingChunkText += event.text;
-            if (chunkRaf === null) {
-              chunkRaf = requestAnimationFrame(flushChunk);
-              chunkRafRef.current = chunkRaf;
+      },
+      // Voie persistée : ramène les messages serveur à `base` avant CHAQUE tentative. Un 4xx est définitif ;
+      // une panne transitoire est notée mais ne doit pas enterrer la boucle de reconnexion.
+      prepare: ephemere
+        ? undefined
+        : async () => {
+            try {
+              const actuels = await api.get<Conversation>(url);
+              if (JSON.stringify(actuels.messages) !== JSON.stringify(base)) {
+                await api.put<Conversation>(url, { messages: base });
+              }
+            } catch (err) {
+              const status = (err as Error & { status?: number })?.status;
+              if (typeof status === "number" && status >= 400 && status < 500) {
+                return {
+                  fatal:
+                    status === 404
+                      ? tStatic("assistant.conv_gone")
+                      : (detailServeur(err) ?? (err instanceof Error ? err.message : tStatic("stream.refused"))),
+                };
+              }
+              return {
+                transient:
+                  err instanceof TypeError
+                    ? tStatic("stream.connection_lost")
+                    : err instanceof Error
+                      ? err.message
+                      : tStatic("assistant.sync_failed"),
+              };
             }
-          } else if (event.type === "done") {
-            gotDone = true;
-            // Vider le tampon de chunks restants AVANT toute réconciliation,
-            // sinon le rAF en attente écraserait l'état serveur reçu.
-            if (chunkRaf !== null) {
-              cancelAnimationFrame(chunkRaf);
-              chunkRafRef.current = null;
+          },
+      onDone: (event) => {
+        if (!event.conversation) return; // voie éphémère : rien à réconcilier
+        const conversation = event.conversation;
+        setConversations((prev) => prev.map((c) => (c.id === conversation.id ? conversation : c)));
+        // Premier échange : l'onglet prend le titre de la question de l'élève, dédoublonné contre les onglets
+        // restants — lu depuis la ref miroir, jamais depuis la closure figée de l'envoi.
+        if (isDefaultLabel(conversation.label)) {
+          const nouveau = labelUnique(resumeLabel(question), conversationsRef.current.filter((c) => c.id !== convId));
+          void (async () => {
+            try {
+              const updated = await api.put<Conversation>(url, { messages: conversation.messages, label: nouveau });
+              setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            } catch {
+              /* renommage cosmétique : silencieux si l'aller-retour échoue */
             }
-            flushChunk();
-            if (!event.conversation) return; // voie éphémère : rien à réconcilier
-            const conversation = event.conversation;
-            setConversations((prev) => prev.map((c) => (c.id === conversation.id ? conversation : c)));
-            // Premier échange : l'onglet prend le titre de la question de
-            // l'élève (bien plus reconnaissable qu'un libellé générique),
-            // dédoublonné contre les onglets restants — lu depuis la ref
-            // miroir, jamais depuis la closure figée de l'envoi.
-            if (isDefaultLabel(conversation.label)) {
-              const nouveau = labelUnique(
-                resumeLabel(question),
-                conversationsRef.current.filter((c) => c.id !== convId)
-              );
-              void (async () => {
-                try {
-                  const updated = await api.put<Conversation>(url, {
-                    messages: conversation.messages,
-                    label: nouveau,
-                  });
-                  setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-                } catch {
-                  /* renommage cosmétique : silencieux si l'aller-retour échoue */
-                }
-              })();
-            }
-          } else if (event.type === "error") {
-            gotErrorEvent = true;
-            erreurFinale = event.message;
-          }
-        }, signal);
-      } catch (err) {
-        // Annulation volontaire (nouvel échange, démontage) : ce n'est pas
-        // une panne, donc ni message d'erreur ni nouvelle tentative.
-        if (signal.aborted || (err as Error)?.name === "AbortError") {
-          annule = true;
-          break;
+          })();
         }
-        const status = (err as Error & { status?: number })?.status;
-        if (typeof status === "number" && status >= 400 && status < 500) {
-          // Erreur client (ex. 403 : épreuve retirée entre-temps, paywall,
-          // consentement refusé) : pas de relance aveugle. Le `detail` du
-          // serveur porte la VRAIE raison — on l'affiche telle quelle.
-          erreurFinale =
-            detailServeur(err) ??
-            (err instanceof Error ? err.message : "Requête refusée.");
-          break;
-        }
-        // Panne transport ou 5xx transitoire : boucle de reconnexion.
-        erreurFinale =
-          err instanceof TypeError ? "Connexion au serveur interrompue." : err instanceof Error ? err.message : "Connexion interrompue pendant la réponse.";
-      }
+      },
+    });
 
-      if (gotDone) {
-        aReussi = true;
-        break;
-      }
-      if (gotErrorEvent) break;
-
-      if (tentative < MAX_ATTEMPTES) {
-        await new Promise((r) => setTimeout(r, delaiReconnexion(tentative)));
-      }
-    }
-
-    // Échange annulé : le panneau peut être démonté, ou une autre question
-    // avoir pris le relais — dans les deux cas l'état a été réécrit ailleurs
-    // et il ne faut surtout pas afficher une erreur ni remettre `sending` à
-    // faux par-dessus le nouvel envoi en cours.
-    if (annule) return;
+    // Échange annulé (nouvel envoi, démontage) : l'état a été réécrit ailleurs — ni erreur, ni `sending` à faux
+    // par-dessus l'envoi en cours.
+    if (outcome.status === "aborted") return;
     if (abortRef.current === controller) abortRef.current = null;
-
     setReconnectAttempt(0);
     setSending(false);
-    if (!aReussi) {
-      setErreurStream(erreurFinale ?? "La réponse n'a pas pu être reçue — réessaie.");
-    }
+    if (outcome.status === "error") setErreurStream(outcome.message);
   }
 
   /** Réessaye la DERNIÈRE réponse : retire le dernier échange
@@ -868,6 +738,8 @@ export function AssistantPanel({
           onKeyDown={onInputKeyDown}
           onSend={submitQuestion}
           queueCount={queue.length}
+          placeholder={t("assistant.placeholder")}
+          ariaLabel={t("assistant.question_aria")}
         />
       </div>
     </>
@@ -1105,78 +977,6 @@ function ChatBubble({
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-/** Champ de question + bouton d'envoi. Le textarea est une zone de TEXTE
- * → rayon `rounded-[2px]` du référentiel (et non rounded-2xl, réservé aux
- * bulles). Nom accessible via aria-label (pas de libellé visible). Tant
- * qu'une réponse est en cours, l'envoi est TOUJOURS possible : la question
- * part en file d'attente (`queueCount` visible au-dessus du champ). */
-function MessageComposer({
-  inputRef,
-  input,
-  onChange,
-  onKeyDown,
-  onSend,
-  queueCount,
-}: {
-  inputRef: React.RefObject<HTMLTextAreaElement | null>;
-  input: string;
-  onChange: (value: string) => void;
-  onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
-  onSend: () => void;
-  queueCount: number;
-}) {
-  return (
-    <div className="border-t border-ink-soft/15 bg-paper">
-      {queueCount > 0 && (
-        <p role="status" className="flex items-center gap-1.5 px-3 pt-2 font-mono-tag text-[10px] text-slate">
-          <Clock size={11} strokeWidth={1.75} aria-hidden="true" />
-          {queueCount} question{queueCount > 1 ? "s" : ""} en attente…
-        </p>
-      )}
-      <div className="flex items-end gap-2 p-3">
-        <textarea
-          ref={inputRef}
-          value={input}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Pose ta question… (Maj+Entrée pour une nouvelle ligne)"
-          aria-label="Question à Tuteur IA Prep"
-          rows={1}
-          style={{ maxHeight: INPUT_MAX_HEIGHT_PX }}
-          className="min-h-[44px] flex-1 resize-none overflow-y-auto rounded-[2px] border border-ink-soft/20 bg-paper-raised px-4 py-2.5 text-sm text-ink outline-none placeholder:text-slate"
-        />
-        <button
-          type="button"
-          onClick={onSend}
-          disabled={!input.trim()}
-          aria-label="Envoyer"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full verrou-highlight disabled:opacity-40"
-        >
-          <Send size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** Avatar rond distinguant l'élève de l'assistant dans le fil de
- * discussion — l'un et l'autre utilisent des tokens de couleur adaptatifs
- * (jamais de fixe) pour rester lisibles dans les deux thèmes. L'élève
- * porte ses INITIALES (comme l'en-tête et la page profil), l'assistant
- * l'icône robot. */
-function Avatar({ role, nom }: { role: "user" | "assistant"; nom: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-        role === "user" ? "bg-ink font-mono-tag text-[10px] font-semibold text-paper" : "bg-highlight text-highlight-ink"
-      }`}
-    >
-      {role === "user" ? getInitials(nom) : <Bot size={14} strokeWidth={2} />}
     </div>
   );
 }

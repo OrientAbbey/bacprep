@@ -209,6 +209,20 @@ export const fr = {
   "report.sent": "Signalement envoyé — merci, l'équipe va vérifier le contenu.",
   "report.failed": "Le signalement n'a pas pu être envoyé — réessaie.",
 
+  "stream.refused": "Requête refusée.",
+  "stream.connection_lost": "Connexion au serveur interrompue.",
+  "stream.interrupted": "Connexion interrompue pendant la réponse.",
+  "stream.not_received": "La réponse n'a pas pu être reçue — réessaie.",
+
+  "assistant.conv_gone": "Cette discussion n'existe plus (elle a peut-être été fermée).",
+  "assistant.sync_failed": "Impossible de synchroniser la discussion.",
+
+  "common.send": "Envoyer",
+  "assistant.queued_one": "{n} question en attente…",
+  "assistant.queued_other": "{n} questions en attente…",
+  "assistant.placeholder": "Pose ta question… (Maj+Entrée pour une nouvelle ligne)",
+  "assistant.question_aria": "Question à Tuteur IA Prep",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;
