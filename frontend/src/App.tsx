@@ -1,5 +1,5 @@
 import React, { Suspense } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { RequireAdmin } from "./auth/RequireAdmin";
 import { LoadingScreen, RequireAuth } from "./auth/RequireAuth";

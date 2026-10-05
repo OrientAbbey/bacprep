@@ -138,7 +138,7 @@ def _verify_webhook_signature(payload: WebhookIn) -> bool:
     try:
         expected = hmac.new(
             _webhook_secret().encode("utf-8"),
-            f"{payload.provider}|{payload.reference_agregateur}|{payload.montant}|{payload.timestamp}".encode("utf-8"),
+            f"{payload.provider}|{payload.reference_agregateur}|{payload.montant}|{payload.timestamp}".encode(),
             hashlib.sha256,
         ).hexdigest()
     except HTTPException:

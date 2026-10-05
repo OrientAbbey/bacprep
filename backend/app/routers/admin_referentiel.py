@@ -165,8 +165,8 @@ def admin_update_referentiel_option(
             if _en_usage(db, row.scope, row.code):
                 # Renommer réécrirait la liste sans toucher aux épreuves déjà
                 # saisies : elles afficheraient une valeur « hors liste » et
-                # le compteur en_usage perdrait son sens (revue 2026-09,
-                # REVUE_BACKEND.md §5). Le libellé (label) reste modifiable.
+                # le compteur en_usage perdrait son sens.
+                # Le libellé (label) reste modifiable.
                 raise HTTPException(
                     409,
                     "Cette valeur est utilisée par des épreuves — modifiez le libellé (label) "

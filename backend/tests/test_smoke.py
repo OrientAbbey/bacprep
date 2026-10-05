@@ -1,4 +1,4 @@
-"""Scénarios repris de scripts_dev/smoke_v4.py, collectables par pytest :
+"""Scénarios de bout en bout (TestClient, sans serveur), collectables par pytest :
 notes, signalements, profil, activité, historique."""
 from __future__ import annotations
 

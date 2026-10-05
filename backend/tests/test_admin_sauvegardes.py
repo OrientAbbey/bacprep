@@ -15,6 +15,7 @@ from app.core.export_service import NOM_INDEX, NOM_MANIFESTE, PREFIXE
 from app.core.restore_service import MODE_DISASTER
 from app.core.storage import get_storage
 from app.db_models import EpreuveFileORM, EpreuveORM
+from datetime import UTC
 
 
 def _purger(db) -> None:
@@ -104,7 +105,7 @@ def test_pieces_accompagnement_downloadables(admin, sauvegarde) -> None:
         # Un contenu, pas seulement un fichier présent : une procédure vide
         # est téléchargeable, donc le test passerait, et elle ne sert à rien
         # au moment où quelqu'un en aurait besoin.
-        ("LISEZMOI.txt", "ESSAI À BLANC".encode("utf-8")),
+        ("LISEZMOI.txt", "ESSAI À BLANC".encode()),
     ):
         r = admin.get(f"/api/admin/sauvegardes/telecharger/{sauvegarde['cle']}/{fichier}")
         assert r.status_code == 200, f"{fichier} : {r.text}"
@@ -592,11 +593,11 @@ def test_age_du_job_tolere_les_deux_fuseaux() -> None:
     même, pour que la différence entre les moteurs ne soit pas découverte par
     un utilisateur.
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from app.routers.admin_sauvegardes import _naive
 
-    maintenant = datetime.now(timezone.utc)
+    maintenant = datetime.now(UTC)
     decale = timedelta(seconds=600)
     formes = {
         "aware (PostgreSQL)": maintenant - decale,

@@ -57,8 +57,7 @@ def _load_conversation_and_epreuve(db: Session, user, conversation_id: str):
     Le contrôle d'accès est le MÊME que pour une question éphémère :
     `get_public_epreuve_or_404` (statut == "publie" + `has_access`). Sans
     cela, une conversation persistée restait utilisable après expiration de
-    l'abonnement ou dépublication de l'épreuve (paywall bypass, revue
-    2026-09 — REVUE_BACKEND.md §1)."""
+    l'abonnement ou dépublication de l'épreuve (contournement du paywall)."""
     conv = (
         db.query(AIConversationORM)
         .filter(AIConversationORM.id == conversation_id, AIConversationORM.user_id == user.id)

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from ..core import store
 from ..core.logging_config import get_logger
 from ..db import SessionLocal
+import contextlib
 
 router = APIRouter(tags=["ws"])
 log = get_logger("ws")
@@ -77,10 +78,8 @@ async def ws_session(websocket: WebSocket) -> None:
     conns.append(websocket)
     while len(conns) > MAX_WEBSOCKETS_PAR_USER:
         oldest = conns.pop(0)
-        try:
+        with contextlib.suppress(Exception):
             await oldest.close(code=4429)
-        except Exception:
-            pass
     log.info("WebSocket connecté pour user_id=%s", user.id)
 
     try:

@@ -1,5 +1,5 @@
 """Fixtures pytest : app FastAPI sur SQLite temporaire, env posé AVANT
-l'import d'app.main (inspiré de scripts_dev/smoke_v4.py, mais collectable
+l'import d'app.main (collectable
 par pytest)."""
 from __future__ import annotations
 

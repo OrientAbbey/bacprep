@@ -6,6 +6,7 @@ import json
 
 
 from app.core import admin_agent
+import contextlib
 
 
 def _fake(*reponses, prompts=None):
@@ -16,10 +17,8 @@ def _fake(*reponses, prompts=None):
     async def complete(prompt: str) -> str:
         if prompts is not None:
             prompts.append(prompt)
-        try:
+        with contextlib.suppress(StopIteration):
             last["v"] = next(it)
-        except StopIteration:
-            pass
         return last["v"]
 
     return complete

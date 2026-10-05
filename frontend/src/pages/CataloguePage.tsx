@@ -32,7 +32,7 @@ export function CataloguePage() {
   const t = useT();
   const navigate = useNavigate();
   const { classe } = useParams<{ classe: string }>();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const query = searchParams.get("q") ?? "";
   const modeRecherche = query.trim().length > 0;
 

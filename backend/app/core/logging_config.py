@@ -46,9 +46,7 @@ class _AccessQuietFilter(logging.Filter):
             message = record.getMessage()
         except Exception:
             return True
-        if "/api/admin/heartbeat" in message:
-            return False
-        return True
+        return "/api/admin/heartbeat" not in message
 
 
 def setup_logging() -> None:

@@ -40,8 +40,6 @@ CLASSES_SECONDAIRE: list[dict] = [
     {"code": "terminale", "label": "Terminale", "aliases": ["tle", "tle "]},
 ]
 
-CLASSES_CODES = [c["code"] for c in CLASSES_SECONDAIRE]
-CLASSES_LABELS = {c["code"]: c["label"] for c in CLASSES_SECONDAIRE}
 
 # ---------- Évaluations ----------
 
@@ -101,13 +99,6 @@ def normalize_classe(value: str | None) -> str | None:
             if folded == fold(alias):
                 return entry["code"]
     return None
-
-
-def classe_label(code: str | None) -> str:
-    """Libellé d'affichage d'une classe (le code lui-même si inconnu)."""
-    if not code:
-        return ""
-    return CLASSES_LABELS.get(code, code)
 
 
 def default_classe_for_evaluation(evaluation: str | None) -> str:

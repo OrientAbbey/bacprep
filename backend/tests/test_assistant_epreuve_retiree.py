@@ -1,7 +1,7 @@
 """Régression du message frontend trompeur « Cette discussion n'existe plus
 (elle a peut-être été fermée) ».
 
-Cause (REVUE_BACKEND §1) : quand l'épreuve est RETIRÉE (repassée en
+Cause : quand l'épreuve est RETIRÉE (repassée en
 brouillon, `unpublish`) PENDANT une discussion persistée, la route assistant
 levait un 404 « Épreuve introuvable » (→ le frontend l'étiquetait à tort
 « Discussion fermée », alors que la discussion EXISTE toujours). Correctif :

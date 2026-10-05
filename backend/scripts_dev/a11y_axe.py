@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
 from playwright.sync_api import Page, sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
 import e2e_playwright as e2e  # noqa: E402
 
-AXE_JS = open(os.environ.get("AXE_JS", "/tmp/axe/node_modules/axe-core/axe.min.js"), encoding="utf-8").read()
+AXE_JS = Path(os.environ.get("AXE_JS", "/tmp/axe/node_modules/axe-core/axe.min.js")).read_text(encoding="utf-8")
 violations: dict[str, dict] = {}
 
 

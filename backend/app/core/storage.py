@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import io
 import os
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Optional, Protocol
 
@@ -241,7 +241,7 @@ class LocalStorage:
                 {
                     "cle": chemin.relative_to(self.root).as_posix(),
                     "taille": stat.st_size,
-                    "modifie": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
+                    "modifie": datetime.fromtimestamp(stat.st_mtime, tz=UTC),
                 }
             )
         return trouves
@@ -320,12 +320,11 @@ class S3CompatibleStorage:
         else:
             self._client.put_object(Bucket=self.bucket, Key=key, Body=b"")
         self._client.upload_fileobj(_IterChunks(chunks), self.bucket, key)
-        if size is not None:
-            if self._client.head_object(Bucket=self.bucket, Key=key)["ContentLength"] != size:
-                raise StorageError(
-                    f"Taille annoncée incohérente pour {key!r}: "
-                    f"{self._client.head_object(Bucket=self.bucket, Key=key)['ContentLength']} != {size}"
-                )
+        if size is not None and self._client.head_object(Bucket=self.bucket, Key=key)["ContentLength"] != size:
+            raise StorageError(
+                f"Taille annoncée incohérente pour {key!r}: "
+                f"{self._client.head_object(Bucket=self.bucket, Key=key)['ContentLength']} != {size}"
+            )
 
     def open_read(self, key: str, chunk_size: int = 1024 * 1024):
         resp = self._client.get_object(Bucket=self.bucket, Key=normalize_key(key))

@@ -12,7 +12,7 @@ règles `$…$`/`$$…$$` de l'assistant élève.
 """
 from __future__ import annotations
 
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from . import assistant as assistant_llm
 

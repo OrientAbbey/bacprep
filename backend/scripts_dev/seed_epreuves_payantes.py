@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.core import epreuve_files, referentiel
+from app.core import epreuve_files
 from app.core.logging_config import get_logger
 from app.db import SessionLocal
 from app.db_models import EpreuveFiliereORM, EpreuveORM

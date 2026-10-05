@@ -189,7 +189,7 @@ def admin_import_zip(
                     target.relative_to(extract_dir.resolve())
                 except ValueError:
                     _fail_job(db, job, f"chemin d'archive invalide: {info.filename}")
-                    raise HTTPException(400, f"Chemin d'archive invalide: {info.filename}")
+                    raise HTTPException(400, f"Chemin d'archive invalide: {info.filename}") from None
             # Extraction membre par membre avec compteur d'octets RÉELS écrits
             # sur disque : le champ `info.file_size` est déclaré dans
             # l'archive et forgeable (zip-bomb), seule la taille réellement

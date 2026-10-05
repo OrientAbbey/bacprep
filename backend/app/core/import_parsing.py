@@ -85,7 +85,7 @@ def parse_path(path: Path, root: Path) -> dict:
     nom. Retourne un dict de champs trouvés + la liste des informations
     manquantes."""
     rel = path.relative_to(root)
-    parts = [p for p in rel.parts[:-1]]  # dossiers parents (hors nom de fichier)
+    parts = list(rel.parts[:-1])  # dossiers parents (hors nom de fichier)
 
     annee = None
     classe = None

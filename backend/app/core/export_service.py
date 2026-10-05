@@ -36,7 +36,8 @@ import os
 import time
 import zipfile
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Optional
+from collections.abc import Iterator
 
 from sqlalchemy.orm import Session
 
@@ -165,28 +166,12 @@ def iter_fichiers(manifest: dict) -> Iterator[dict]:
     en parties, donc un ré-export comparable octet pour octet.
     """
     for epreuve in manifest["epreuves"]:
-        for fichier in epreuve["fichiers"]:
-            yield fichier
+        yield from epreuve["fichiers"]
 
 
 # --------------------------------------------------------------------------
 # Écriture en flux
 # --------------------------------------------------------------------------
-
-
-class _FichierHache:
-    """OBSOLÈTE — supprimé.
-
-    Première version : proxy d'un fichier temporaire qui calculait le SHA-256
-    au fil des écritures. Elle est fausse, et le test l'a démontré : `zipfile`
-    REPOSTE PAR-DESSUS les en-têtes locaux pour y inscrire CRC et tailles, donc
-    la séquence d'écritures ne correspond pas aux octets finaux (mesuré : 430
-    octets écrits contre 314 dans le fichier). Le hash sert à l'`index.json` pour
-    détecter une sauvegarde corrompue : il doit décrire le fichier RÉEL.
-
-    Le remplacement est `_televerser_et_hacher`, qui relit la partie une fois en
-    calculant le hash du contenu réellement stocké.
-    """
 
 
 def _televerser_et_hacher(stockage, cle: str, chemin: Path, mime_type: str) -> tuple[str, int]:
@@ -242,61 +227,60 @@ def _ecrire_partie(
     ecrits = 0
     traites = 0
     octets_vus = 0
-    with chemin_tmp.open("wb") as fh:
-        with zipfile.ZipFile(fh, "w", zipfile.ZIP_DEFLATED) as zf:
-            for fichier in fichiers:
-                if on_progress:
-                    on_progress(f"[{nom}] {fichier['chemin']}")
-                # L'entrée est comptée AVANT toute écriture : une entrée qui
-                # échoue doit quand même faire avancer la barre, sinon elle
-                # resterait bloquée juste avant 100 % sur une sauvegarde
-                # contenant un objet manquant.
-                traites += 1
-                octets_vus += int(fichier.get("size_bytes") or 0)
-                if on_fichier:
-                    on_fichier(traites, octets_vus)
-                # L'existence est vérifiée AVANT d'ouvrir l'entrée : une
-                # entrée tronquée dans le ZIP donnerait un fichier partiel
-                # que la restauration extrairait tel quel.
-                if not stockage.exists(fichier["storage_key"]):
-                    report["absents"].append(
-                        {
-                            "fichier": fichier["chemin"],
-                            "storage_key": fichier["storage_key"],
-                            "erreur": "objet absent du stockage",
-                        }
-                    )
-                    continue
-                try:
-                    # Lecture par blocs : un fichier de 100 Mo ne transite pas
-                    # en mémoire, et le hash est calculé pendant le transfert.
-                    h = hashlib.sha256()
-                    with zf.open(fichier["chemin"], "w") as entree:
-                        for bloc in stockage.open_read(fichier["storage_key"]):
-                            entree.write(bloc)
-                            h.update(bloc)
-                except (StorageError, OSError) as exc:
-                    report["erreurs"].append(
-                        {
-                            "fichier": fichier["chemin"],
-                            "storage_key": fichier["storage_key"],
-                            "erreur": f"lecture interrompue : {exc}",
-                        }
-                    )
-                    continue
-                attendu = fichier.get("checksum_sha256") or ""
-                if attendu and h.hexdigest() != attendu:
-                    # L'objet en stockage ne correspond plus à ce que la base
-                    # annonce : signalement explicite, l'entrée est tout de
-                    # même écrite (le contenu réel prime).
-                    report["incoherences"].append(
-                        {
-                            "fichier": fichier["chemin"],
-                            "annonce": attendu,
-                            "calcule": h.hexdigest(),
-                        }
-                    )
-                ecrits += 1
+    with chemin_tmp.open("wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fichier in fichiers:
+            if on_progress:
+                on_progress(f"[{nom}] {fichier['chemin']}")
+            # L'entrée est comptée AVANT toute écriture : une entrée qui
+            # échoue doit quand même faire avancer la barre, sinon elle
+            # resterait bloquée juste avant 100 % sur une sauvegarde
+            # contenant un objet manquant.
+            traites += 1
+            octets_vus += int(fichier.get("size_bytes") or 0)
+            if on_fichier:
+                on_fichier(traites, octets_vus)
+            # L'existence est vérifiée AVANT d'ouvrir l'entrée : une
+            # entrée tronquée dans le ZIP donnerait un fichier partiel
+            # que la restauration extrairait tel quel.
+            if not stockage.exists(fichier["storage_key"]):
+                report["absents"].append(
+                    {
+                        "fichier": fichier["chemin"],
+                        "storage_key": fichier["storage_key"],
+                        "erreur": "objet absent du stockage",
+                    }
+                )
+                continue
+            try:
+                # Lecture par blocs : un fichier de 100 Mo ne transite pas
+                # en mémoire, et le hash est calculé pendant le transfert.
+                h = hashlib.sha256()
+                with zf.open(fichier["chemin"], "w") as entree:
+                    for bloc in stockage.open_read(fichier["storage_key"]):
+                        entree.write(bloc)
+                        h.update(bloc)
+            except (StorageError, OSError) as exc:
+                report["erreurs"].append(
+                    {
+                        "fichier": fichier["chemin"],
+                        "storage_key": fichier["storage_key"],
+                        "erreur": f"lecture interrompue : {exc}",
+                    }
+                )
+                continue
+            attendu = fichier.get("checksum_sha256") or ""
+            if attendu and h.hexdigest() != attendu:
+                # L'objet en stockage ne correspond plus à ce que la base
+                # annonce : signalement explicite, l'entrée est tout de
+                # même écrite (le contenu réel prime).
+                report["incoherences"].append(
+                    {
+                        "fichier": fichier["chemin"],
+                        "annonce": attendu,
+                        "calcule": h.hexdigest(),
+                    }
+                )
+            ecrits += 1
 
     # Le ZipFile est fermé : le répertoire central est écrit. On téléverse
     # ensuite la partie, puis on libère le disque.
@@ -401,7 +385,7 @@ def run_export(
     # Un seul ZIP tant que le total tient sous le seuil ; au-delà, des parties
     # autonomes de taille fixe.
     if manifest["octets"] <= seuil_partie_octets():
-        lots = [[f for f in iter_fichiers(manifest)]]
+        lots = [list(iter_fichiers(manifest))]
         nom_commun = NOM_SAUVEGARDE
     else:
         limite = taille_partie_octets()

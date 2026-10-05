@@ -75,9 +75,8 @@ def test_websocket_origine_etrangere_refusee(eleve):
     from starlette.websockets import WebSocketDisconnect
 
     # Origine étrangère : la poignée de main est refusée avant l'accept.
-    with pytest.raises(WebSocketDisconnect):
-        with eleve.websocket_connect("/ws/session", headers={"origin": "https://evil.example"}):
-            pass
+    with pytest.raises(WebSocketDisconnect), eleve.websocket_connect("/ws/session", headers={"origin": "https://evil.example"}):
+        pass
     # Même origine que l'hôte servi : acceptée.
     with eleve.websocket_connect("/ws/session", headers={"origin": "http://testserver"}):
         pass

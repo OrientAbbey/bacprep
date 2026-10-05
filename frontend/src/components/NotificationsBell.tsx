@@ -1,6 +1,6 @@
 import { useT } from "../i18n/I18nProvider";
 import { Bell } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { NotificationsEleve } from "../api/types";

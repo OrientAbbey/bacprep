@@ -2,7 +2,14 @@ line-length = 140
 target-version = "py313"
 
 [lint]
-select = ["E9", "F"]   # erreurs de syntaxe + pyflakes (imports/variables inutiles, noms indéfinis)
+# F/E9 : erreurs réelles ; B : bugs probables ; SIM/PIE/C4 : code superflu ; UP : syntaxe moderne
+select = ["E9", "F", "B", "SIM", "UP", "C4", "PIE"]
+ignore = [
+  "B008",   # Depends() en valeur par défaut : idiome FastAPI
+  "SIM108", # ternaire imposé : parfois moins lisible
+  "UP045", "UP007", # Optional[X] / Union : style libre
+  "UP037",
+]
 
 [lint.per-file-ignores]
-"tests/*" = ["F841"]
+"tests/*" = ["F841", "B017"]

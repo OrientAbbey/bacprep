@@ -94,7 +94,7 @@ export function SubscribePage() {
   const [matiere, setMatiere] = useState("");
   const [annee, setAnnee] = useState("");
   const [epreuveId, setEpreuveId] = useState("");
-  const [epreuveSearch, setEpreuveSearch] = useState("");
+  const [epreuveSearch] = useState("");
   const [provider, setProvider] = useState("orange");
   const [count, setCount] = useState<number | null>(null);
   const [dejaCouvert, setDejaCouvert] = useState(false);

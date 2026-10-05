@@ -223,7 +223,7 @@ def test_auto_ajout_matiere_serie(admin, epreuve_gratuite):
         json={"matiere": "Science Nouv", "filieres": ["XX"]},
     )
     assert r.status_code == 200, r.text
-    assert len([o for o in _options(admin, "serie")]) >= 1  # liste saine
+    assert len(list(_options(admin, "serie"))) >= 1  # liste saine
 
     r = admin.delete(f"/api/admin/epreuves/{eid}")
     assert r.status_code == 200

@@ -91,7 +91,7 @@ def sign_file_id(
     épreuve et à son statut courant — un changement d'un des trois éléments
     invalide le jeton (voir le docstring de module)."""
     expires = int(time.time()) + max_age_seconds
-    msg = f"{epreuve_id}.{statut}.{file_id}.{expires}".encode("utf-8")
+    msg = f"{epreuve_id}.{statut}.{file_id}.{expires}".encode()
     digest = hmac.new(_secret(), msg, hashlib.sha256).hexdigest()
     return f"{expires}.{digest}", expires
 
@@ -113,7 +113,7 @@ def verify_file_token(
         expires = int(expires_raw)
     except (ValueError, AttributeError):
         return False
-    msg = f"{epreuve_id}.{statut}.{file_id}.{expires}".encode("utf-8")
+    msg = f"{epreuve_id}.{statut}.{file_id}.{expires}".encode()
     expected = hmac.new(_secret(), msg, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, digest):
         return False

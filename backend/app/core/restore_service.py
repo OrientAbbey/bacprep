@@ -28,7 +28,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import zipfile
 from pathlib import Path
 from typing import Optional
@@ -564,8 +563,7 @@ def _restaurer_un(
     if not dry_run:
         def flux():
             with zf.open(info) as src:
-                for bloc in iter(lambda: src.read(_BLOC), b""):
-                    yield bloc
+                yield from iter(lambda: src.read(_BLOC), b"")
 
         stockage.put_stream(cle, flux(), mime_type=attendu.get("mime_type", ""))
     report["ecrits"] += 1
@@ -616,8 +614,3 @@ def _ecrire_base(db: Session, manifest: dict, report: dict) -> None:
             )
         db.flush()
     log.info("Base reconstruite : %s épreuve(s)", len(manifest["epreuves"]))
-
-
-def nettoyer_temporaire(dossier_tmp: Path) -> None:
-    """Supprime le répertoire de travail d'une restauration."""
-    shutil.rmtree(dossier_tmp, ignore_errors=True)

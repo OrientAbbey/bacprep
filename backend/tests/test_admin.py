@@ -270,10 +270,10 @@ def test_suppression_epreuve_en_retenue_ne_largit_jamais_l_acces(admin, eleve, e
 
 
 def test_admin_detail_resigne_les_urls_images(admin, epreuve_gratuite):
-    """Régression 2026-09 (REVUE_BACKEND.md §1) : le détail admin re-signe
+    """Régression : le détail admin re-signe
     les balises images du Markdown renvoyé — un jeton périmé stocké (lié à
     un statut/fichier antérieur) donne un lien mort et casse le matching
-    frontend de la balise (REVUE_FRONTEND.md F1)."""
+    frontend de la balise."""
     import io
     import re
 

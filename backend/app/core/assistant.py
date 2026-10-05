@@ -7,7 +7,8 @@ import mimetypes
 import os
 import tempfile
 from pathlib import Path
-from typing import AsyncIterator, Optional
+from typing import Optional
+from collections.abc import AsyncIterator
 
 import httpx
 
@@ -16,6 +17,7 @@ from .epreuve_files import file_id_from_url
 from .extraits import IMAGE_MD_RE
 from .logging_config import get_logger
 from .storage import get_storage
+import contextlib
 
 log = get_logger("assistant")
 
@@ -208,10 +210,8 @@ def _cleanup_image_paths(paths: list[Path]) -> None:
     sinon le dossier %TEMP%/bacprep_assistant_images grossissait à chaque
     échange (fuite disque lente mais réelle)."""
     for path in paths:
-        try:
+        with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
-        except OSError:
-            pass
 
 
 def _fetch_image_row(file_id: str, user_id: str | None = None):

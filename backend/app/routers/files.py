@@ -93,7 +93,7 @@ def get_file(
         try:
             data = get_storage().get_bytes(f.storage_key)
         except StorageError:
-            raise HTTPException(404, "Fichier introuvable")
+            raise HTTPException(404, "Fichier introuvable") from None
         return Response(
             content=data,
             media_type=media_type,
@@ -111,7 +111,7 @@ def get_file(
     try:
         data = get_storage().get_bytes(f.storage_key)
     except StorageError:
-        raise HTTPException(404, "Fichier introuvable")
+        raise HTTPException(404, "Fichier introuvable") from None
 
     if f.format == "image":
         # Cache long : les images sont immuables (clé unique par upload)

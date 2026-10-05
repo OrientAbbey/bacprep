@@ -175,7 +175,7 @@ def admin_get_epreuve(epreuve_id: str, db: Session = Depends(get_db), lock=Depen
             # lecture (comme le détail public) : les jetons écrits à l'upload
             # ont pu expirer ou appartenir à un statut antérieur — sans cela,
             # l'admin voit des liens morts et le matching frontend (balise vs
-            # assets[].url) échoue (revue 2026-09, REVUE_FRONTEND.md F1).
+            # assets[].url) échoue.
             "contenu_markdown": epreuve_files.sign_image_urls(
                 epreuve_files.read_document_content(db, e.id, "sujet", idx), e
             ),
@@ -365,7 +365,7 @@ def admin_update_epreuve(
     db.commit()
     # Phase 2 (après commit) : les objets du stockage devenus orphelins ne
     # sont effacés QU'UNE FOIS la transaction validée — un échec
-    # intermédiaire ne casse plus le contenu (REVUE_BACKEND.md §3).
+    # intermédiaire ne casse pas le contenu.
     for key in stale_keys:
         try:
             epreuve_files.get_storage().delete(key)
@@ -393,7 +393,7 @@ def _replace_sujets(db: Session, e: EpreuveORM, sujets: list[SujetIn]) -> list[E
     références d'URL).
 
     Retourne les lignes retirées : l'appelant purge leurs objets du
-    stockage APRÈS le commit (deux phases, REVUE_BACKEND.md §3 — un échec
+    stockage APRÈS le commit (deux phases — un échec
     intermédiaire ne détruit plus un document encore référencé)."""
     wanted: set[tuple[str, int]] = set()
     for s in sujets:

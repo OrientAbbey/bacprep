@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Optional
 
@@ -255,7 +255,7 @@ def _naive(moment) -> "datetime":
     c'est-à-dire en production, et seulement là.
     """
     if getattr(moment, "tzinfo", None) is not None:
-        return moment.astimezone(timezone.utc).replace(tzinfo=None)
+        return moment.astimezone(UTC).replace(tzinfo=None)
     return moment
 
 
@@ -617,7 +617,7 @@ def supprimer(cle: str, lock=Depends(require_admin)) -> dict:
     try:
         objets = stockage.list_objects(prefixe + "/")
     except NotImplementedError:
-        raise HTTPException(501, "Le backend ne sait pas énumérer les clés")
+        raise HTTPException(501, "Le backend ne sait pas énumérer les clés") from None
     if not objets:
         raise HTTPException(404, "Sauvegarde introuvable")
     supprimes = 0

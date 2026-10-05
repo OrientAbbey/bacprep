@@ -188,7 +188,7 @@ def test_manifeste_conserve_sujets_multiples(db_prete) -> None:
     m = build_manifest(db_prete, "2026-09-27T00:00:00")
     e = next(x for x in m["epreuves"] if x["id"] == eid)
     index = {f["chemin"] for f in e["fichiers"]}
-    assert "fichiers/{}/sujet_1.md".format(eid) in index
+    assert f"fichiers/{eid}/sujet_1.md" in index
 
 
 def test_manifeste_conserve_id_de_ligne_fichier(db_prete) -> None:

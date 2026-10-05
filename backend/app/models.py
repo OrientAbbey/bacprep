@@ -340,11 +340,6 @@ class BannirIn(BaseModel):
 
 # ---------- Notifications ----------
 
-# Types de notification proposés dans le back-office (libellés affichés) —
-# singleton de référence pour le formulaire admin ET le contrat API.
-TYPES_NOTIFICATION = ("information", "nouvelle_epreuve", "modification", "maintenance")
-
-
 class NotificationIn(BaseModel):
     """Création d'une notification administrateur. `epreuve_id` est OPTIONNEL :
     renseigner une épreuve publie un lien « aller à l'épreuve » depuis la

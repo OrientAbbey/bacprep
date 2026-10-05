@@ -68,7 +68,6 @@ status, _, body = req("/api/epreuves")
 checks.append(("GET /api/epreuves", status == 200, body.decode()[:120]))
 
 # 5. Login mock + session (cookie httpOnly renvoyé par le serveur)
-import http.cookiejar
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):

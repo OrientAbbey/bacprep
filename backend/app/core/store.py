@@ -56,7 +56,7 @@ def get_or_create_user(db: Session, email: str, nom: str) -> UserORM:
 
     Deux logins simultanés sur un nouvel email : le second INSERT se heurte
     à la PK (IntegrityError) — l'utilisateur est relu au lieu de renvoyer
-    un 500 (revue 2026-09, REVUE_BACKEND.md §4)."""
+    un 500."""
     user = db.query(UserORM).filter(UserORM.email == email).one_or_none()
     if user:
         if nom and user.nom != nom:
@@ -365,9 +365,7 @@ def _epreuve_matches(epreuves, filieres: dict[str, set[str]], eid: str, crit: di
     if crit["annee"] and crit["annee"] != "ALL" and crit["annee"] != annee:
         return False
     f = crit["filiere"]
-    if f and f != "ALL" and f not in filieres[eid]:
-        return False
-    return True
+    return not (f and f != "ALL" and f not in filieres[eid])
 
 
 def scope_already_covered(
@@ -604,14 +602,6 @@ def delete_admin_conversation(db: Session, conv: AdminAIConversationORM) -> None
     """Supprime la conversation roulante d'un admin sur une épreuve."""
     db.delete(conv)
     db.commit()
-
-
-def delete_admin_conversations_for_epreuve(db: Session, epreuve_id: str) -> int:
-    """Purge les conversations admin liées à une épreuve supprimée."""
-    count = db.query(AdminAIConversationORM).filter(AdminAIConversationORM.epreuve_id == epreuve_id).delete(synchronize_session=False)
-    if count:
-        db.commit()
-    return count
 
 
 def admin_conversation_to_dict(conv: AdminAIConversationORM) -> dict:

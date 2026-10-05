@@ -14,6 +14,7 @@ du stockage (l'arborescence ne reflète que niveau/année/épreuve).
 """
 from __future__ import annotations
 
+import contextlib
 import re
 from pathlib import Path
 from typing import Optional
@@ -361,10 +362,8 @@ def run_import(db: Session, root: Path, dry_run: bool = False, on_progress=None)
     def trace(message: str) -> None:
         log.info("Import: %s", message)
         if on_progress:
-            try:
+            with contextlib.suppress(Exception):  # le journal ne doit jamais casser l'import
                 on_progress(message)
-            except Exception:  # pragma: no cover — le journal ne doit jamais casser l'import
-                pass
 
     if not root.is_dir():
         report["erreurs"].append({"fichier": str(root), "erreur": "dossier introuvable"})
