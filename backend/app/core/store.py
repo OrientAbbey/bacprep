@@ -28,8 +28,8 @@ log = get_logger("store")
 MAX_CONVERSATIONS_PAR_EPREUVE = 5
 MAX_HISTORIQUE = 10
 
-# Durées de vie d'une session élève (revue sécurité 2026-09 : 30 jours
-# pleins était excessif — un token volé restait actif un mois) :
+# Durées de vie d'une session élève (30 jours pleins seraient
+# excessifs — un token volé resterait actif un mois) :
 # - 7 jours GLISSANTS : chaque activité repousse l'expiration (`last_seen`,
 #   rafraîchi avec un granularity d'1 h pour limiter les écritures) ;
 # - 14 jours MAXIMUM ABSOLU depuis l'émission, quelle que soit l'activité —
@@ -426,7 +426,7 @@ def scope_already_covered(
         # absents), un abonnement ne la couvre que s'il la couvre LARGEMENT
         # ("ALL") : exiger le joker évite qu'un abonnement étroit (une seule
         # matière, une seule année) soit considéré comme couvrant une portée
-        # PLUS large — bug corrigé 2026-09 qui bloquait à jamais le passage
+        # PLUS large — sinon on bloquerait à jamais le passage
         # de "matiere" à "annee"/"filiere".
         if not matiere and sub.matiere != "ALL":
             continue

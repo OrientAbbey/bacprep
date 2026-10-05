@@ -87,7 +87,7 @@ def _ensure_users_role_column() -> None:
 def _ensure_epreuve_files_sujet_index() -> None:
     """Migration minimale et idempotente pour le multi-sujets : ajoute la
     colonne `epreuve_files.sujet_index` (INTEGER NOT NULL DEFAULT 0). Les
-    bases existantes (créées avant ce chantier) posent cette colonne à 0 —
+    bases existantes (créées avant le multi-sujets) posent cette colonne à 0 —
     chaque document hérite ainsi de l'index du sujet principal, aucun
     renommage de fichier n'est nécessaire (la clé de l'index 0 conserve le
     nom historique `sujet.md`/`corrige.md`)."""

@@ -89,7 +89,7 @@ def update_consentement(
     le frontend passe l'assistant en mode éphémère. RÉVOQUER le consentement
     IA purge aussitôt les conversations déjà stockées (Art. 17) — c'était un
     trou du cycle de vie : les données restaient conservées alors que la
-    finalité avait été retirée (corrigé 2026-09)."""
+    finalité avait été retirée."""
     revoque_ia = payload.partage_conversations_ia is False and user.consent_ia is True
     user.consent_ia = payload.partage_conversations_ia
     user.consent_notes = payload.partage_notes

@@ -15,7 +15,7 @@ export function escapeRegExp(text: string): string {
  * la balise du Markdown porte un jeton (parfois l'ancien, celui de l'upload)
  * alors que assets[].url est fraîchement re-signé à chaque GET — le matching
  * ne doit JAMAIS dépendre du jeton, sinon resize/suppression échouent après
- * un rechargement (revue 2026-09, REVUE_FRONTEND.md F1). */
+ * un rechargement. */
 function urlSansJeton(url: string): string {
   return url.split("?")[0].split("#")[0];
 }
@@ -97,7 +97,7 @@ export interface DocumentFile {
 }
 
 /** Formulaire d'épreuve à VIDE : la création ne préremplit AUCUN champ
- * (revue 2026-09-18) — les libellés « ex. … » accompagnent l'admin, le
+ * — les libellés « ex. … » accompagnent l'admin, le
  * serveur normalise au besoin à l'enregistrement. */
 export const EMPTY_FORM: EpreuveForm = {
   niveau: "",
@@ -141,7 +141,7 @@ export function purgerSessionExpiree(err: unknown): boolean {
  * serveur (chaîne FastAPI ou liste d'erreurs de validation 422) quand il est
  * exploitable, sinon le libellé générique fourni par l'appelant. Evite les
  * toasts trompeurs (« Échec de l'enregistrement ») quand le serveur sait
- * dire exactement ce qui coince (revue 2026-09-18). */
+ * dire exactement ce qui coince. */
 export function erreurDetail(err: unknown, defaut: string): string {
   if (err instanceof ApiError) {
     const d = err.detail;
@@ -262,8 +262,7 @@ function useClickOutside(
  * courante en gras, Échap pour fermer. Les valeurs d'une liste restent
  * ISOLÉES dans ce panneau : plus de `<datalist>` native dont les
  * suggestions se mélangeaient entre champs, ni de chevron système qui se
- * superposait au chevron dessiné (double chevron dès le survol — revue
- * 2026-09-18). */
+ * superposait au chevron dessiné (double chevron dès le survol). */
 function ListeOptions({
   value,
   options,
@@ -592,8 +591,7 @@ export function EditableSelect({
         />
         {/* Chevron dessiné UNIQUE : la gestion est 100 % customisée — aucune
             flèche système ne peut se superposer (celle du `<input list>`
-            apparaissait DÈS LE SURVOL, doublon systématique — revue
-            2026-09-18). `onMouseDown` prévient la bascule focus→blur qui
+            apparaissait DÈS LE SURVOL, doublon systématique). `onMouseDown` prévient la bascule focus→blur qui
             refermerait puis rouvrirait le panneau. */}
         <button
           type="button"

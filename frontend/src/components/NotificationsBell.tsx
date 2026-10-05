@@ -31,9 +31,7 @@ export function NotificationsBell() {
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Charge AU MONTAGE : le badge « non lues » doit apparaître dès le
-  // chargement de la page, sans attendre un clic sur la cloche (le badge
-  // restait invisible — onglet notifications « vide » au premier rendu,
-  // revue 2026-09-18).
+  // chargement de la page, sans attendre un clic sur la cloche.
   useEffect(() => {
     loadNotifications(setData);
   }, []);

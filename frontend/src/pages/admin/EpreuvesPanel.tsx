@@ -182,7 +182,7 @@ export function EpreuvesPanel({
    * depuis le stockage + fichiers) dans le formulaire d'édition. Les
    * valeurs vides d'un épreuve restent AFFICHÉES vides — aucun champ n'est
    * pré-rempli à la volée (le serveur normalise au besoin à
-   * l'enregistrement, jamais l'interface : revue 2026-09-18). `silencieux`
+   * l'enregistrement, jamais l'interface). `silencieux`
    * désactive l'indicateur de chargement (rappel interne après avoir
    * enregistré — l'indicateur du bouton couvre déjà cette attente et le
    * remplacement du formulaire ferait clignoter la page). */
@@ -205,8 +205,8 @@ export function EpreuvesPanel({
         gratuit: Boolean(detail.gratuit),
         filieres: detail.filieres || [],
         // Les sujets de l'épreuve (chacun avec son corrigé optionnel) —
-        // repli sur l'index 0 à plat pour les épreuves précédant ce
-        // chantier.
+        // repli sur l'index 0 à plat pour les épreuves sans tableau
+        // `sujets`.
         sujets:
           detail.sujets && detail.sujets.length > 0
             ? detail.sujets
@@ -295,7 +295,7 @@ export function EpreuvesPanel({
     // et les URLs signées (`assets[].url`) doivent refléter l'état
     // serveur — sans ce refetch, la liste affiche d'anciens ids (la
     // collection n'a pas été recréée mais elle a pu changer) et la
-    // suppression d'un document part en 404 (revue 2026-09, F3/F4).
+    // suppression d'un document part en 404.
     // Rechargement SILENCIEUX : l'indicateur d'opération du bouton
     // (enregistrement/publication) couvre déjà cette attente et le
     // formulaire ne doit pas clignoter.
@@ -313,8 +313,7 @@ export function EpreuvesPanel({
    * série/filière — le reste (durée, coefficient, gratuit) peut rester
    * vide. Le serveur accepte une épreuve incomplète en brouillon direct
    * via l'API, mais l'interface refuse ENREGISTRER tant qu'un champ requis
-   * est vide : aucune valeur n'est pré-remplie à la place (revue
-   * 2026-09-18). */
+   * est vide : aucune valeur n'est pré-remplie à la place. */
   function obligatoiresManquants(): string[] {
     const manquants: string[] = [];
     if (!form.niveau.trim()) manquants.push("Niveau");
@@ -367,7 +366,7 @@ export function EpreuvesPanel({
       // cours. Publier juste après avoir saisi/édité du contenu (sujet,
       // puces de séries) sans cliquer « Enregistrer » se soldait par un
       // refus « sujet et au moins une série sont requis » alors que le
-      // formulaire affichait tout (revue 2026-09-18).
+      // formulaire affichait tout.
       await persister();
       await api.post(`/api/admin/epreuves/${form.id}/publish`, undefined, authHeaders(token));
       setStatutForm("publie");
@@ -508,7 +507,7 @@ export function EpreuvesPanel({
   /** Bouton "+" sur une vignette : insère la balise Markdown de cette image
    * dans le texte correspondant (une seule rangée — jamais de doublon ; si
    * la balise y est déjà, la taille d'affichage ci-dessous redimensionne).
-   * Une largeur d'affichage (`#w=NNN`, chantier « images redimensionnables »)
+   * Une largeur d'affichage (`#w=NNN`)
    * est accolée à l'URL si demandée — elle est ensuite respectée par le
    * rendu de l'éditeur ET du lecteur. */
   function insertImageTag(asset: Asset, width?: number) {

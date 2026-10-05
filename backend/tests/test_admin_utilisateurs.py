@@ -16,7 +16,7 @@ def test_activite_enrichie_contexte(admin, epreuve_gratuite):
 
 def test_stats_comptent_les_admins(admin):
     # La métrique « Utilisateurs » compte TOUS les comptes, administrateurs
-    # compris (revue 2026-09-18, demande admin) — la base étant partagée
+    # compris — la base étant partagée
     # entre tests, on vérifie l'inclusion des admins sans figer un nombre.
     from app.core import admin_session
     from app.db import SessionLocal

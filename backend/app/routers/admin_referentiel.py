@@ -89,7 +89,7 @@ def admin_list_referentiel_options(
     """Options regroupées par scope, ordonnées par `position` (puis code),
     avec le nombre d'épreuves utilisant chaque valeur (`en_usage`). Les
     scopes retirés du référentiel (ex. « session ») sont exclus, même si
-    d'anciennes lignes traînent en base (revue 2026-09-18)."""
+    d'anciennes lignes traînent en base."""
     rows = (
         db.query(ReferentielOptionORM)
         .filter(ReferentielOptionORM.scope.in_(ref_store.SCOPES))

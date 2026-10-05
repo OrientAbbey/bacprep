@@ -164,7 +164,7 @@ def admin_get_epreuve(epreuve_id: str, db: Session = Depends(get_db), lock=Depen
 
     # Constitution du tableau `sujets` : un par index ayant au moins un
     # document (sujet ou corrigé). S'assure qu'au moins l'index 0 est
-    # présent pour les épreuves créées avant ce chantier.
+    # présent pour les épreuves créées avant le multi-sujets.
     indices = sorted({f.sujet_index for f in e.files_rel if f.format == "md"})
     if not indices:
         indices = [0]
@@ -293,8 +293,7 @@ def admin_update_epreuve(
     est fourni. Changer niveau/classe/année DÉPLACE les fichiers (clé de
     stockage recalculée).
 
-    Contrairement à une première version qui écrivait `statut` tel quel,
-    il est validé ; niveau/classe/évaluation passent par le référentiel
+    Le `statut` est validé ; niveau/classe/évaluation passent par le référentiel
     comme à la création (symétrie create/update)."""
     e = get_epreuve_or_404(db, epreuve_id)
 
@@ -347,7 +346,7 @@ def admin_update_epreuve(
         # en dicts bruts ; _replace_sujets attend des attributs (.index,
         # .contenu_markdown) → sans re-validation, AttributeError → 500
         # « échec de l'enregistrement » à chaque sauvegarde du formulaire
-        # (correction revue 2026-09-18, publication admin).
+        #.
         stale_documents = _replace_sujets(db, e, [SujetIn(**s) for s in sujets_payload])
     else:
         if contenu is not None:
@@ -388,9 +387,8 @@ def _replace_sujets(db: Session, e: EpreuveORM, sujets: list[SujetIn]) -> list[E
     corrigés) par ceux du tableau fourni : les documents absents du tableau
     sont supprimés (lignes en base), les présents sont réécrits à leur index
     exact — `write_document` fait un UPSERT qui PRÉSERVE leur id de fichier
-    (correction 2026-09 : la version précédente supprimait puis recréait tout
-    le stockage à chaque save, cassant la liste des documents de l'UI et les
-    références d'URL).
+    (sans supprimer puis recréer le stockage à chaque save, ce qui casserait la
+    liste des documents de l'UI et les références d'URL).
 
     Retourne les lignes retirées : l'appelant purge leurs objets du
     stockage APRÈS le commit (deux phases — un échec
@@ -426,9 +424,8 @@ def _relocate_files(db: Session, e: EpreuveORM) -> list[str]:
             new_key = epreuve_files.document_key(e, f.cible, f.sujet_index)
         else:
             # Relocalisation d'une image : retirer les préfixes `{cible}-`
-            # répétés des clés héritées (corrigé 2026-09 — l'ancienne
-            # version re-préfixait le basename déjà préfixé, produisant
-            # `sujet-sujet-…` qui se dégradait à chaque déplacement) puis
+            # répétés des clés héritées (sinon on re-préfixerait un
+            # basename déjà préfixé : `sujet-sujet-…`, dégradé à chaque déplacement) puis
             # reconstruire la clé canonique via image_key.
             basename = os.path.basename(f.storage_key)
             prefix = f"{f.cible}-"

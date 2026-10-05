@@ -1,4 +1,4 @@
-"""Durcissement 2026-09 (revue sécurité) : garde DEMO_MODE sur les
+"""Durcissement sécurité : garde DEMO_MODE sur les
 fonctionnalités de démo, headers de sécurité, expiration + hash des
 sessions, paywall des images de l'assistant, validation des images
 uploadées, rate limit des logins, bornes des entrées assistant."""

@@ -55,8 +55,8 @@ def test_seed_idempotent(client, admin):
 
 
 def test_scopes_retires_exclus_puis_purges(client, admin):
-    """D'anciennes lignes de scope(s) aujourd'hui retiré(s) (ex. « session »
-    supprimée le 2026-09-18, qui stockait des valeurs comme « Session
+    """D'anciennes lignes de scope(s) aujourd'hui retiré(s) (ex. « session »,
+    qui stockait des valeurs comme « Session
     normale » auto-ajoutées à l'épreuve) ne doivent plus ressortir dans les
     listes back-office : la route GET les exclut, et le seed (prochain
     démarrage) PURGE les lignes résiduelles."""

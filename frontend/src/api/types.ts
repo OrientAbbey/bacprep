@@ -280,7 +280,7 @@ export interface AdminStats {
 
 // ---------- Notifications ----------
 
-// Le `type` est une CHAÎNE LIBRE depuis la revue 2026-09-18 : l'admin peut
+// Le `type` est une CHAÎNE LIBRE : l'admin peut
 // en saisir d'autres (information, nouvelle_epreuve, modification,
 // maintenance restent les valeurs usuelles — la pub d'épreuve génère
 // `nouvelle_epreuve`).

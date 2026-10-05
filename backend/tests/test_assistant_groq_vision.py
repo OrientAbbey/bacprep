@@ -1,9 +1,8 @@
 """Images transmises à Groq Vision et suppression du mode démo en prod.
 
-Contexte (prod, 2026-09-22) : sans clé GEMINI, une épreuve avec images
+Contexte : sans clé GEMINI, une épreuve avec images
 retombait sur le mode démonstration — Gemini était le seul chemin
-multimodal. Or Groq possède des modèles VISION (qwen/qwen3.8-27b, vérifié
-en direct avec une image 64x64) : les images doivent être transmises en
+multimodal. Or Groq possède des modèles VISION (qwen/qwen3.8-27b, p. ex.) : les images doivent être transmises en
 `image_url` (data URI), et le CSS/format OpenAI est rejeté par les modèles
 texte seul ("content must be a string"). Deux correctifs :
   - `_groq_content` : liste de parts texte + images pour les modèles Vision,

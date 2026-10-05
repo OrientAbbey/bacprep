@@ -434,8 +434,8 @@ class SignalementORM(Base):
 
 
 class ReferentielOptionORM(Base):
-    """Option d'une liste énumérative du référentiel (chantier « paramètres
-    à valeurs discrètes reconfigurables ») : `scope` nomme la liste (niveau,
+    """Option d'une liste énumérative du référentiel (paramètres à valeurs
+    discrètes reconfigurables) : `scope` nomme la liste (niveau,
     classe, evaluation, matiere, session, serie), `code` est la valeur
     canonique stockée sur les épreuves et `label` le libellé affiché (repli
     sur `code` si absent). Seedée au démarrage depuis `core/referentiel.py`,

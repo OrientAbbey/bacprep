@@ -20,7 +20,7 @@ def anonyme():
 def test_acces_type_ouvert_anonyme_200(anonyme, epreuve_gratuite, epreuve_payante):
     """« Ouvert » = payantes DÉJÀ couvertes par un abonnement actif.
     Anonyme : rien n'est couvert — la route doit répondre 200 et une liste
-    vide (500 NameError avant correction de sql_false())."""
+    vide (et non une 500 NameError)."""
     r = anonyme.get("/api/epreuves?acces_type=ouvert")
     assert r.status_code == 200, r.text
     ids = [e["id"] for e in r.json()]

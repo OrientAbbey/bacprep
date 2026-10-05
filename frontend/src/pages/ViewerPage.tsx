@@ -99,8 +99,8 @@ export function ViewerPage() {
   const mobile = useIsMobile();
 
   // Sujet en cours d'affichage : procure les bonnes zones sujet/corrigé.
-  // Repli sur l'index 0 à plat pour les épreuves antérieures au chantier
-  // multi-sujets (pas de tableau `sujets` renvoyé par l'API). Mémoïsé pour
+  // Repli sur l'index 0 à plat pour les épreuves sans tableau
+  // `sujets` (pas de tableau `sujets` renvoyé par l'API). Mémoïsé pour
   // une identité stable entre rendus (dépendances des callbacks ci-dessous).
   const sujetActifData = useMemo(
     () =>
@@ -138,7 +138,7 @@ export function ViewerPage() {
         // Deep-link ?conv= (lien « Reprendre la conversation » du profil) :
         // le panneau assistant s'ouvre — `ouvrirConversationId` cible la
         // discussion désignée. Sans cette ouverture, le lien ne faisait
-        // qu'afficher l'épreuve (revue 2026-09, REVUE_FRONTEND.md F7).
+        // qu'afficher l'épreuve.
         if (convOuverte) setAssistantOpen(true);
       })
       .catch((err) => {
@@ -151,7 +151,7 @@ export function ViewerPage() {
     // `user` dans les dépendances : déconnexion / ban / kick-out (user →
     // null) ou reconnexion pendant la lecture relancent le contrôle
     // d'accès — une épreuve payante redevient une carte paywall au lieu
-    // de rester affichée à l'écran (revue 2026-09, REVUE_FRONTEND.md F6).
+    // de rester affichée à l'écran.
   }, [id, user, convOuverte]);
 
   // Garde-fou défensif : dès que le panneau se ferme (quelle que soit la
@@ -351,8 +351,7 @@ export function ViewerPage() {
 
   if (!epreuve) return <ViewerSkeleton />;
 
-  // Nombre de sujets de l'épreuve (1 par défaut — épreuves antérieures au
-  // chantier multi-sujets sans tableau `sujets`).
+  // Nombre de sujets de l'épreuve (1 par défaut — épreuves sans tableau `sujets`).
   const nbSujets = epreuve.sujets && epreuve.sujets.length > 0 ? epreuve.sujets.length : 1;
   const contenuActif =
     onglet === "sujet" ? sujetActifData?.contenu_markdown ?? "" : sujetActifData?.corrige_markdown ?? "";

@@ -48,8 +48,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
     // Démarrage à NEUF (restant === null) : partir de la durée saisie.
     // REPRISE après pause : garder le `restant` courant — la version
     // précédente réinitialisait toujours le compte depuis le début, le
-    // bouton « Reprendre » repartant à la durée initiale (revue 2026-09,
-    // REVUE_FRONTEND.md F8).
+    // bouton « Reprendre » repartant à la durée initiale.
     if (restant === null) {
       setRestant(Math.round(m * 60));
     }

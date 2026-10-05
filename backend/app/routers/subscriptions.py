@@ -34,8 +34,8 @@ def _pending_checkout_for(
 ) -> tuple[SubscriptionORM, PaymentORM]:
     """Réutilise un checkout déjà initié pour la MÊME sélection (souscription
     "annulee" + paiement "pending" jamais confirmé), plutôt que d'empiler des
-    lignes à chaque rafraîchissement de la page de paiement (revue 2026-09 :
-    un simple bouton « payer » re-cliqué ne devait pas gonfler les tables)."""
+    lignes à chaque rafraîchissement de la page de paiement (un bouton « payer »
+    re-cliqué ne doit pas gonfler les tables)."""
     subs = (
         db.query(SubscriptionORM)
         .filter(

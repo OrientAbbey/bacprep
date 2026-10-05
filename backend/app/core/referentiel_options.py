@@ -50,8 +50,8 @@ def _seed_entries() -> list[dict]:
 def seed_referentiel_options(db: Session) -> int:
     """Insère les options manquantes (idempotent — les options déjà
     présentes, y compris renommées par l'admin, ne sont pas touchées) puis
-    purge les options appartenant à un scope AUJOURD'HUI retiré (ex. le
-    scope « session » supprimé le 2026-09-18 : des valeurs comme
+    purge les options appartenant à un scope AUJOURD'HUI retiré (ex. l'ancien
+    scope « session » : des valeurs comme
     « Session normale » auto-ajoutées avant la suppression restaient en
     base et ressortaient dans les listes back-office). Renvoie le nombre
     total d'options après seed."""

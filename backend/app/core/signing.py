@@ -9,8 +9,8 @@ court (comme les presigned URLs S3, version maison pour le backend) :
 jeton est valide et récent — la vérification des droits proprement dite
 reste faite à la génération de l'URL (détail d'épreuve).
 
-Revue sécurité 2026-09 : le jeton signe désormais ``file_id + epreuve_id +
-statut`` (et non plus ``file_id`` seul) — une URL générée alors que
+Le jeton signe ``file_id + epreuve_id +
+statut`` (et non ``file_id`` seul) — une URL générée alors que
 l'épreuve était publiée est IMMÉDIATEMENT invalidée si l'épreuve est
 retirée (ou brouillon) : la dépublication révoque les URLs déjà répandues,
 au lieu de les laisser valables jusqu'à expiration.

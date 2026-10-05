@@ -114,7 +114,7 @@ class EpreuveIn(BaseModel):
     # Aucune valeur par défaut « inventée » : un brouillon enregistré sans
     # ses champs obligatoires (niveau, classe, évaluation…) garde des
     # valeurs VIDES — c'est l'interface qui bloque l'enregistrement tant
-    # qu'elles manquent (revue 2026-09-18).
+    # qu'elles manquent.
     niveau: str = ""
     classe: str = ""
     evaluation: str = ""

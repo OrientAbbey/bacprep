@@ -47,7 +47,7 @@ def test_publication_depuis_formulaire_persiste_puis_publie(admin):
     ENREGISTRE d'abord le formulaire (persister → POST puis PUT avec le
     tableau `sujets` et les `filieres` choisies), puis appelle /publish.
     Pavé la régression « publication refusée alors que sujets/séries
-    affichés dans le formulaire » (revue 2026-09-18)."""
+    affichés dans le formulaire »."""
     payload = {
         "niveau": "SECONDAIRE",
         "classe": "terminale",
@@ -181,7 +181,7 @@ def test_epreuve_brouillon_sans_matiere_ni_annee(admin):
 
 
 def test_epreuve_creation_sans_pre_remplissage(admin):
-    """Régression 2026-09-18 : sauvegarder un brouillon dont les champs
+    """Régression : sauvegarder un brouillon dont les champs
     obligatoires sont vides ne doit PAS les pré-remplir à la place (niveau
     → « SECONDAIRE », classe → « terminale », évaluation → « AUTRE »).
     Aucune valeur n'est inventée : les champs restent vides tels quels —
@@ -210,7 +210,7 @@ def test_epreuve_update_annee_vide(admin, epreuve_gratuite):
 
 
 def test_suppression_epreuve_en_retenue_ne_largit_jamais_l_acces(admin, eleve, epreuve_payante):
-    """Régression 2026-09 : la suppression d'une épreuve ayant un
+    """Régression : la suppression d'une épreuve ayant un
     abonnement PAYÉ actif doit (a) RÉUSSIR malgré la clé étrangère
     (subscriptions.epreuve_id), (b) garantir que l'abonnement devient
     « annulee » — jamais « active » avec un epreuve_id NULL, ce qui en

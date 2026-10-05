@@ -317,8 +317,7 @@ def sign_image_urls(markdown: str, epreuve: EpreuveORM) -> str:
     cookie de session en cross-origin, le jeton remplace donc la session pour
     ces requêtes — voir `core/signing.py`).
 
-    Le fragment ``#w=NNN`` (taille d'affichage de l'image, chantier
-    « images redimensionnables ») est PRÉSERVÉ : il est ré-accolé après
+    Le fragment ``#w=NNN`` (taille d'affichage de l'image) est PRÉSERVÉ : il est ré-accolé après
     l'URL signée pour que le lecteur continue d'appliquer la largeur
     demandée (sans lui, la taille disparaîtrait à l'envoi)."""
     from .signing import signed_file_url

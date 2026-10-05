@@ -65,10 +65,10 @@ def _provider_models(env: str, default: str) -> list[str]:
 # --- Modèles Groq Vision (images) ---------------------------------------
 
 # Les modèles Groq "texte seul" rejettent la forme `content` de l'API
-# compatible OpenAI (message "content must be a string", vérifié le
-# 2026-09-22 pour openai/gpt-oss-20b et openai/gpt-oss-120b). Les modèles
+# compatible OpenAI (message "content must be a string", p. ex.
+# openai/gpt-oss-20b et openai/gpt-oss-120b). Les modèles
 # Vision acceptent une LISTE de parts texte + image_url (data URI) :
-# qwen/qwen3.8-27b confirmé en direct (image 64x64, réponse correcte).
+# qwen/qwen3.8-27b est un exemple fonctionnel.
 # Surchargeable via GROQ_VISION_MODELS (CSV) — cf. backend/.env.example.
 _GROQ_VISION_MODELS: set[str] = {"qwen/qwen3.8-27b"}
 

@@ -258,7 +258,7 @@ def _admin_epreuves_par_statut(db: Session) -> dict:
 def _admin_nb_utilisateurs(db: Session) -> int:
     """La métrique « Utilisateurs » compte TOUS les comptes de la
     plateforme, administrateurs compris — un admin est aussi un utilisateur
-    (revue 2026-09-18, demande admin)."""
+."""
     return db.query(UserORM).count()
 
 
@@ -278,7 +278,7 @@ def _admin_revenus_par_mois(paiements: list[PaymentORM]) -> tuple[dict[str, int]
     volume de paiements reste faible à ce stade — ET la liste ordonnée des
     6 derniers mois calendaires (un mois vide vaut 0) : trier les seules
     clés présentes ferait disparaître d'un graphique un mois sans revenu et
-    n'afficherait pas 6 points stables (corrigé 2026-09)."""
+    n'afficherait pas 6 points stables."""
     revenus: dict[str, int] = {}
     for p in paiements:
         d = p.confirmed_at or p.created_at

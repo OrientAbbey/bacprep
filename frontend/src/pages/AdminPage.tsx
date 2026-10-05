@@ -362,7 +362,7 @@ export function AdminPage() {
             l'onglet : son état (formulaire en cours, brouillon, assistant
             admin ouvert) survit à la navigation. La version précédente le
             démontait et perdait TOUTE modification non sauvegardée au
-            changement d'onglet (revue 2026-09, REVUE_FRONTEND.md F2).
+            changement d'onglet.
             `display:none` masque aussi le bouton flottant fixe de
             l'assistant, qui n'apparaît que sur l'onglet Épreuves. */}
         <div hidden={tab !== "epreuves"}>
