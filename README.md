@@ -41,10 +41,9 @@ prompt d'amélioration : épreuves Markdown + images dans un stockage objet
 (niveau/classe/évaluation/séries multi-filières), navigation publique
 Accueil → Niveau → Classe → Catalogue avec recherche globale, abonnements
 scopés à la classe, import massif (CLI + upload zip admin), barre de
-défilement des onglets de l'assistant révélée au survol. Le backend et le
-frontend ont été testés en local (uvicorn + smoke tests API + `npm run
-build`) — re-tester le parcours de démonstration ci-dessous avant tout
-déploiement. La base de développement (`backend/data/bacprep.db`) a été
+défilement des onglets de l'assistant révélée au survol. Les suites de tests (backend sur SQLite et PostgreSQL, frontend, parcours
+navigateur Playwright, accessibilité axe-core) sont décrites dans
+`docs/TESTS.md` ; l'historique des changements est dans `CHANGELOG.md`. La base de développement (`backend/data/bacprep.db`) a été
 régénérée : les tables et le modèle de données changent profondément
 (`epreuve_files`, `import_jobs`, `subscriptions.classe`...).
 
@@ -71,9 +70,10 @@ Limitation connue : la recherche texte est insensible aux accents sous
 SQLite (dev) mais pas sous PostgreSQL (prod) — à traiter si nécessaire
 par une colonne normalisée à l'écriture.
 
-**Tests** : suite pytest `backend/tests/` (68 tests — `cd backend &&
-.venv/Scripts/python -m pytest tests -q`), tests frontend `npx vitest
-run`. Le back-office backend est découpé en `routers/admin_{misc,
+**Tests** : `cd backend && ENV=dev python -m pytest` (suite complète, SQLite ou
+PostgreSQL via `TEST_DATABASE_URL`), `cd frontend && npm test`, parcours navigateur
+`backend/scripts_dev/run_e2e.sh` — voir `docs/TESTS.md`. La CI GitHub Actions les
+exécute à chaque push. Le back-office backend est découpé en `routers/admin_{misc,
 epreuves,import}.py` ; la règle de couverture d'abonnement a une source
 unique (`store.covered_epreuves_condition`).
 

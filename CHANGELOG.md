@@ -53,7 +53,20 @@
 - Traduction FR/EN étendue : catalogue, filtres, consentement, notifications, dialogues, lecteur, signalement.
 - Assistant élève : consigne de périmètre (épreuve et matière uniquement).
 
+### Compléments (2e passe)
+- **Assistant élève** : le passage « contexte » est vérifié côté serveur (≥ 80 % de ses mots présents dans
+  l'épreuve, sinon 422) à la création/mise à jour d'une discussion et en voie éphémère.
+- **Traduction FR/EN complète** : élève et console admin (≈ 560 textes), dates et heures selon la langue,
+  messages d'erreur du serveur (`core/messages.py`, `Accept-Language`) ; tests de parité et de couverture.
+- **`render.yaml`** contient toutes les variables de `backend/.env.example` (test de dérive).
+- **Nettoyage** : code mort supprimé (classes/fonctions orphelines), scripts et rapports d'audit périmés
+  retirés, fichier de tests fourre-tout scindé par thème, commentaires d'historique supprimés, boucle de flux
+  des deux assistants mutualisée (`lib/streamWithRetry`, 10 tests), composants de chat partagés, lint élargi
+  (ruff B/SIM/UP/C4/PIE, `noUnusedLocals`) ; duplication de code 14 → 4 blocs.
+- Corrigés au passage : docstring de `ask()` masquée par une instruction, un badge de notifications faussé,
+  l'URL `GROQ_BASE_URL` vide qui cassait les appels.
+
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
-- Non traduits en anglais : console admin (outil d'exploitation, en français), reste du profil, panneau de
-  l'assistant élève, notes, chronomètre, listes déroulantes, messages d'erreur renvoyés par le serveur.
+- Non traduits : les contenus des épreuves (français), les noms de classes du système français (Terminale…),
+  et quelques détails techniques de la console admin (identifiants, exemples de code).
