@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, ApiError, BASE_URL } from "../api/client";
 import { useToast } from "../components/Toast";
+import { useT } from "../i18n/I18nProvider";
 
 export interface User {
   id: string;
@@ -47,6 +48,7 @@ export function detectPlatform(): "mobile" | "web" {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [kickoutMessage, setKickoutMessage] = useState<string | null>(null);
@@ -70,7 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const data = JSON.parse(event.data);
         if (data.type === "kicked_out") {
-          setKickoutMessage(data.message || "Votre session a été fermée.");
+          setKickoutMessage(data.message || t("authprovider.votre_session_a_ete_fermee"));
           intentionalClose.current = true; // plus de session à surveiller
           setUser(null);
         }
@@ -150,7 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     closeSocket(true);
     await api.post("/api/auth/logout");
     setUser(null);
-    showToast("Déconnexion réussie.", "info");
+    showToast(t("authprovider.deconnexion_reussie"), "info");
   };
 
   const refreshConsentement = useCallback(async (): Promise<User | null> => {

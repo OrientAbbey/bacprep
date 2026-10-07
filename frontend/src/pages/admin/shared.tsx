@@ -6,6 +6,8 @@ import { MarkdownContent } from "../../components/MarkdownContent";
 import { formatBytes } from "../../lib/format";
 import { foldText } from "../../lib/text";
 import { formatRelativeTime } from "../../lib/time";
+import { Rich } from "../../components/Rich";
+import { useT } from "../../i18n/I18nProvider";
 
 /** Échappe un texte pour l'insérer dans une regex (caractères spéciaux). */
 export function escapeRegExp(text: string): string {
@@ -194,35 +196,36 @@ export function Field({
  * accepté. Rédigée comme un prompt — un admin qui colle un document brut
  * comprend d'emblée ce que l'éditeur attend et ce qui sera filtré. */
 export function FormatAttendu() {
+  const t = useT();
   return (
     <details className="group rounded-lg border border-ink-soft/15 bg-paper/60 px-3 py-2">
       <summary className="cursor-pointer text-xs font-medium text-slate group-open:text-ink">
-        Format attendu — Markdown enrichi (titres, formules, tableaux, images)
+        {t("adm_shared.format_attendu_markdown_enrichi_titres")}
       </summary>
       <div className="mt-2 space-y-1.5 text-xs text-slate">
-        <p>Un sujet/corrigé est rédigé en Markdown : il peut utiliser :</p>
+        <p>{t("adm_shared.un_sujet_corrige_est_redige")}</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            les <strong>titres hiérarchisés</strong> <code>#</code>, <code>##</code>, <code>###</code> pour
+            les <strong>{t("adm_shared.titres_hierarchises")}</strong> <code>#</code>, <code>##</code>, <code>###</code> pour
             structurer les parties ;
           </li>
-          <li>les paragraphes, <strong>listes</strong> à puces ou numérotées et <strong>tableaux</strong> Markdown ;</li>
+          <li>les paragraphes, <strong>{t("adm_shared.listes")}</strong> à puces ou numérotées et <strong>{t("adm_shared.tableaux")}</strong> Markdown ;</li>
           <li>
-            les <strong>formules</strong> : <code>$…$</code> en ligne, <code>$$…$$</code> en bloc (environnements
-            LaTeX placés <em>dans</em> <code>$$…$$</code>) ;
+            les <strong>{t("adm_shared.formules")}</strong> : <code>$…$</code> en ligne, <code>$$…$$</code> en bloc (environnements
+            LaTeX placés <em>{t("adm_shared.dans")}</em> <code>$$…$$</code>) ;
           </li>
           <li>
-            les <strong>images</strong> <code>![légende](/api/files/…)</code>, avec une largeur d'affichage
+            les <strong>{t("adm_shared.images")}</strong> <code>{t("adm_shared.legende_api_files")}</code>, avec une largeur d'affichage
             optionnelle <code>#w=300</code> (le rendu du lecteur la respecte) ;
           </li>
           <li>
-            les <strong>ancres</strong> <code>{"{#id}"}</code> après un titre pour les renvois entre
+            les <strong>{t("adm_shared.ancres")}</strong> <code>{"{#id}"}</code> après un titre pour les renvois entre
             énoncés ;
           </li>
-          <li>le code court <code>`…`</code> ou en blocs <code>```</code>.</li>
+          <li><Rich text={t("adm_shared.le_code_court_c_c")} /></li>
         </ul>
         <p>
-          Le HTML brut est ignoré au rendu, et seuls les liens <code>http(s)</code>, <code>mailto:</code> et
+          Le HTML brut est ignoré au rendu, et seuls les liens <code>{t("adm_shared.http_s")}</code>, <code>{t("adm_shared.mailto")}</code> et
           internes sont conservés. Rien d'autre n'est nécessaire : pas d'en-tête, pas de style.
         </p>
       </div>
@@ -266,8 +269,9 @@ function ListeOptions({
   listboxId: string;
   label: string;
 }) {
+  const t = useT();
   if (options.length === 0) {
-    return <p className="px-3 py-3 text-sm text-slate">Aucun résultat</p>;
+    return <p className="px-3 py-3 text-sm text-slate">{t("combobox.aucun_resultat")}</p>;
   }
   return (
     <ul id={listboxId} role="listbox" aria-label={label} className="max-h-64 overflow-y-auto py-1">
@@ -640,6 +644,7 @@ export function ContentBlock({
   onResizeImage?: (asset: Asset, width: number) => void;
   onDeleteDocument: (doc: DocumentFile) => void;
 }) {
+  const t = useT();
   const textareaId = useId();
   const importRef = useRef<HTMLInputElement>(null);
   // La largeur affichée est LUE depuis le Markdown lui-même (jamais d'état
@@ -673,18 +678,18 @@ export function ContentBlock({
           <button
             type="button"
             onClick={() => importRef.current?.click()}
-            title="Importer un fichier Markdown (.md) dans cette zone de texte"
+            title={t("adm_shared.importer_un_fichier_markdown_md")}
             className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-3 text-xs"
           >
             <FileUp size={13} strokeWidth={1.75} aria-hidden="true" />
-            Importer un .md
+            {t("adm_shared.importer_un_md")}
           </button>
           <button
             type="button"
             onClick={onTogglePreview}
             className="min-h-[44px] rounded-full border border-ink-soft/25 px-3 text-xs"
           >
-            {preview ? "Texte" : "Rendu"}
+            {preview ? t("adm_shared.mode_text") : t("adm_shared.mode_render")}
           </button>
         </div>
       </div>
@@ -697,7 +702,7 @@ export function ContentBlock({
       ) : (
         <>
           <label htmlFor={textareaId} className="mb-1 block font-mono-tag text-[10px] text-ink-soft">
-            Contenu Markdown
+            {t("adm_shared.contenu_markdown")}
           </label>
           <textarea
             id={textareaId}
@@ -729,8 +734,8 @@ export function ContentBlock({
                 <button
                   type="button"
                   onClick={() => onDeleteDocument(d)}
-                  title="Supprimer ce document"
-                  aria-label={`Supprimer le document ${d.filename}`}
+                  title={t("adm_shared.supprimer_ce_document")}
+                  aria-label={t("adm_shared.supprimer_le_document_filename", { filename: d.filename })}
                   className="relative p-1 text-ink-soft hover:text-correction after:absolute after:-inset-[12px] after:rounded-full after:content-['']"
                 >
                   <X size={13} strokeWidth={2} aria-hidden="true" />
@@ -741,7 +746,7 @@ export function ContentBlock({
         )}
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm">
-            <span className="text-ink-soft">Image :</span>
+            <span className="text-ink-soft">{t("adm_shared.image")}</span>
             <input
               type="file"
               accept="image/*"
@@ -773,8 +778,8 @@ export function ContentBlock({
                 <button
                   type="button"
                   onClick={() => onDeleteImage(a)}
-                  title="Retirer cette image (supprime le fichier)"
-                  aria-label="Retirer cette image"
+                  title={t("adm_shared.retirer_cette_image_supprime_le")}
+                  aria-label={t("adm_shared.retirer_cette_image")}
                   className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-correction text-paper shadow"
                 >
                   <X size={12} strokeWidth={2.5} aria-hidden="true" />
@@ -786,8 +791,8 @@ export function ContentBlock({
                   <button
                     type="button"
                     onClick={() => onInsertImage(a, largeurs(a).largeur || undefined)}
-                    title="Insérer la balise Markdown de cette image dans le texte"
-                    aria-label="Insérer cette image dans le texte"
+                    title={t("adm_shared.inserer_la_balise_markdown_de")}
+                    aria-label={t("adm_shared.inserer_cette_image_dans_le")}
                     className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-valide text-paper shadow"
                   >
                     <Plus size={12} strokeWidth={2.5} aria-hidden="true" />
@@ -795,7 +800,7 @@ export function ContentBlock({
                 )}
                 {largeurs(a).presente && (
                   <span
-                    title="Image déjà insérée — modifier la taille ci-dessous"
+                    title={t("adm_shared.image_deja_inseree_modifier_la")}
                     className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/60 bg-ink/50 text-[8px] font-bold text-paper shadow"
                   >
                     #
@@ -814,7 +819,7 @@ export function ContentBlock({
                   {a.width && a.height ? ` · ${a.width}×${a.height} px` : ""}
                   {a.size_bytes ? ` · ${formatBytes(a.size_bytes)}` : ""}
                   <label className="flex items-center gap-1">
-                    <span className="sr-only">Taille d'affichage de {a.filename}</span>
+                    <span className="sr-only">{t("adm_shared.taille_d_affichage_de_filename", { filename: a.filename })}</span>
                     <select
                       value={largeurs(a).largeur}
                       onChange={(e) => {
@@ -823,11 +828,11 @@ export function ContentBlock({
                       }}
                       className="rounded-[2px] border border-ink-soft/25 bg-paper px-1.5 py-0.5 text-xs"
                     >
-                      <option value={0}>Pleine</option>
-                      <option value={240}>240 px</option>
-                      <option value={320}>320 px</option>
-                      <option value={480}>480 px</option>
-                      <option value={640}>640 px</option>
+                      <option value={0}>{t("adm_shared.pleine")}</option>
+                      <option value={240}>{t("adm_shared.240_px")}</option>
+                      <option value={320}>{t("adm_shared.320_px")}</option>
+                      <option value={480}>{t("adm_shared.480_px")}</option>
+                      <option value={640}>{t("adm_shared.640_px")}</option>
                     </select>
                   </label>
                 </p>

@@ -13,7 +13,7 @@ import { useToast } from "./Toast";
 /** Nom du produit assistant (en-tête du panneau, bouton lanceur) et
  * signature affichée sur chacune de ses réponses. */
 export const ASSISTANT_TITRE = "Tuteur IA Prep";
-export const ASSISTANT_SIGNATURE = "Assistant Pédagogique";
+export const assistantSignature = () => tStatic("assistant.signature");
 
 export interface Message {
   role: "user" | "assistant";
@@ -206,7 +206,7 @@ export function AssistantPanel({
             {
               id: "ephemere",
               epreuve_id: epreuveId,
-              label: pendingContext ? "Passage : " + resumeLabel(pendingContext) : "Discussion éphémère",
+              label: pendingContext ? "Passage : " + resumeLabel(pendingContext) : t("assistant.discussion_ephemere"),
               contexte: pendingContext ?? fullEpreuveContext,
               messages: [],
               created_at: new Date().toISOString(),
@@ -231,7 +231,7 @@ export function AssistantPanel({
         } else {
           // Aucune sélection préalable : le contexte par défaut est
           // l'épreuve entière (onglet actif), jamais une chaîne vide.
-          await createConversation(fullEpreuveContext, labelUnique("Discussion générale", convs));
+          await createConversation(fullEpreuveContext, labelUnique(t("assistant.discussion_generale"), convs));
         }
       } catch {
         // Avant : try/finally sans catch — un échec réseau laissait le
@@ -303,7 +303,7 @@ export function AssistantPanel({
 
   async function createConversation(contexte: string, label: string) {
     if (conversations.length >= MAX_CONVERSATIONS) {
-      showToast("Limite de discussions atteinte pour cette épreuve (5).", "error");
+      showToast(t("assistant.limite_de_discussions_atteinte_pour"), "error");
       return;
     }
     if (ephemere) {
@@ -334,11 +334,11 @@ export function AssistantPanel({
         // Refus de consentement enregistré pendant la session : bascule
         // silencieuse en éphémère au prochain rendu (l'utilisateur voit un
         // toast explicite).
-        showToast("Stockage des discussions refusé — mode éphémère (rien n'est enregistré).", "info");
+        showToast(t("assistant.stockage_des_discussions_refuse_mode"), "info");
         return;
       }
       if (err instanceof ApiError && err.status === 409) return;
-      showToast("La discussion n'a pas pu être créée — réessaie.", "error");
+      showToast(t("assistant.la_discussion_n_a_pas"), "error");
     }
   }
 
@@ -353,7 +353,7 @@ export function AssistantPanel({
       try {
         await api.del(`/api/epreuves/${epreuveId}/conversations/${id}`);
       } catch {
-        showToast("La discussion n'a pas pu être fermée — réessaie.", "error");
+        showToast(t("assistant.la_discussion_n_a_pas_2"), "error");
         return;
       }
       setConversations((prev) => prev.filter((c) => c.id !== id));
@@ -602,16 +602,16 @@ export function AssistantPanel({
             <div className="min-w-0">
               <h2 className="font-serif-brand text-sm leading-tight">{ASSISTANT_TITRE}</h2>
               <p className="font-mono-tag text-[10px] text-slate">
-                {ephemere ? `${ASSISTANT_SIGNATURE} · éphémère (non enregistré)` : ASSISTANT_SIGNATURE}
+                {ephemere ? t("assistant.signature_ephemere", { nom: assistantSignature() }) : assistantSignature()}
               </p>
             </div>
             <div className="flex shrink-0 items-center">
               <button
                 type="button"
                 disabled={conversations.length >= MAX_CONVERSATIONS}
-                onClick={() => createConversation(fullEpreuveContext, labelUnique("Discussion générale", conversations))}
-                title="Nouvelle discussion"
-                aria-label="Nouvelle discussion"
+                onClick={() => createConversation(fullEpreuveContext, labelUnique(t("assistant.discussion_generale"), conversations))}
+                title={t("assistant.nouvelle_discussion")}
+                aria-label={t("assistant.nouvelle_discussion")}
                 className="relative flex h-8 w-8 items-center justify-center rounded-full border border-ink-soft/25 text-ink-soft after:absolute after:-inset-1.5 after:rounded-full after:content-[''] disabled:opacity-40"
               >
                 <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -619,8 +619,8 @@ export function AssistantPanel({
               <button
                 type="button"
                 onClick={onClose}
-                title="Fermer l'assistant"
-                aria-label="Fermer l'assistant"
+                title={t("assistant.fermer_l_assistant")}
+                aria-label={t("assistant.fermer_l_assistant")}
                 className="relative p-1 text-ink-soft hover:text-ink after:absolute after:-inset-[9px] after:content-['']"
               >
                 <X size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -640,13 +640,13 @@ export function AssistantPanel({
         <div
           ref={scrollRef}
           role="log"
-          aria-label={`Discussion avec ${ASSISTANT_TITRE}`}
+          aria-label={t("assistant.discussion_avec_v0", { v0: ASSISTANT_TITRE })}
           className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4"
         >
-          {loading && <p className="text-sm text-slate">Chargement…</p>}
+          {loading && <p className="text-sm text-slate">{t("common.loading")}</p>}
           {erreurChargement && !loading && (
             <p className="rounded-lg border border-correction/30 bg-correction-soft p-3 text-sm text-correction">
-              Les discussions n'ont pas pu être chargées — ferme et rouvre le panneau.
+              {t("assistant.les_discussions_n_ont_pas")}
             </p>
           )}
 
@@ -663,7 +663,7 @@ export function AssistantPanel({
                 ) : (
                   <ChevronRight size={12} strokeWidth={2} aria-hidden="true" />
                 )}
-                {contexteEstLong ? "Contexte (épreuve entière)" : "Passage sélectionné"}
+                {contexteEstLong ? t("assistant.contexte_epreuve_entiere") : t("assistant.passage_selectionne")}
               </button>
               {/* Replié : une seule ligne d'aperçu, pour laisser le maximum
                   de place à la discussion ; déplié : contenu complet. */}
@@ -680,9 +680,9 @@ export function AssistantPanel({
           {active && active.messages.length === 0 && (
             <div className="pt-6 text-center">
               <Bot size={28} strokeWidth={1.5} aria-hidden="true" className="mx-auto text-slate" />
-              <p className="mt-2 text-sm font-medium">Pose ta première question</p>
+              <p className="mt-2 text-sm font-medium">{t("assistant.pose_ta_premiere_question")}</p>
               <p className="mt-1 text-xs text-slate">
-                Demande une explication, une méthode, ou la correction d'un exercice de cette épreuve.
+                {t("assistant.demande_une_explication_une_methode")}
               </p>
             </div>
           )}
@@ -716,17 +716,17 @@ export function AssistantPanel({
             active.messages[active.messages.length - 1]?.role === "assistant" &&
             active.messages[active.messages.length - 1]?.content === "" && (
               <div className="flex items-end gap-2">
-                <Avatar role="assistant" nom={ASSISTANT_SIGNATURE} />
+                <Avatar role="assistant" nom={assistantSignature()} />
                 <p className="text-sm text-slate">
                   {reconnectAttempt > 0
                     ? `Connexion instable — reconnexion (${reconnectAttempt}/3)…`
-                    : `${ASSISTANT_SIGNATURE} réfléchit…`}
+                    : t("assistant.thinking", { nom: assistantSignature() })}
                 </p>
               </div>
             )}
           {erreurStream && (
             <p role="status" className="rounded-lg border border-correction/30 bg-correction-soft px-3 py-2 text-sm text-correction">
-              {erreurStream} — relance ta question pour réessayer.
+              {t("assistant.erreurstream_relance_ta_question_pour", { erreurStream: erreurStream })}
             </p>
           )}
         </div>
@@ -762,6 +762,7 @@ function ConversationTabs({
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
 }) {
+  const t = useT();
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
@@ -793,7 +794,7 @@ function ConversationTabs({
   }
 
   return (
-    <div role="tablist" aria-label="Discussions ouvertes" className="scrollbar-hover flex gap-1.5 overflow-x-auto px-3 py-2">
+    <div role="tablist" aria-label={t("assistant.discussions_ouvertes")} className="scrollbar-hover flex gap-1.5 overflow-x-auto px-3 py-2">
       {conversations.map((c) => {
         const active = activeId === c.id;
         return (
@@ -819,7 +820,7 @@ function ConversationTabs({
             </button>
             <button
               type="button"
-              aria-label={`Fermer la discussion ${c.label}`}
+              aria-label={t("assistant.fermer_la_discussion_label", { label: c.label })}
               onClick={() => {
                 onClose(c.id);
                 requestAnimationFrame(() => focusTab(activeId ?? ""));
@@ -865,6 +866,7 @@ function ChatBubble({
   onEditer?: (contenu: string) => void;
   onRegenerer?: () => void;
 }) {
+  const t = useT();
   const isUser = m.role === "user";
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(m.content);
@@ -886,10 +888,10 @@ function ChatBubble({
 
   return (
     <div className={`flex items-end gap-2 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-      <Avatar role={m.role} nom={isUser ? userNom : ASSISTANT_SIGNATURE} />
+      <Avatar role={m.role} nom={isUser ? userNom : assistantSignature()} />
       <div className="min-w-0 max-w-[78%]">
         <p className={`mb-0.5 flex items-center gap-1.5 font-mono-tag text-[10px] text-slate ${isUser ? "flex-row-reverse" : ""}`}>
-          <span>{isUser ? userNom : ASSISTANT_SIGNATURE}</span>
+          <span>{isUser ? userNom : assistantSignature()}</span>
           {/* Horodatage : HH:MM à côté du nom, date complète au survol. */}
           {heure && (
             <span title={titreDate ?? undefined} className="text-slate/70">
@@ -903,7 +905,7 @@ function ChatBubble({
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}
               rows={3}
-              aria-label="Modifier ta question"
+              aria-label={t("assistant.modifier_ta_question")}
               className="w-full resize-y rounded-[2px] border border-ink-soft/20 bg-paper-raised px-3 py-2 text-sm text-ink outline-none"
             />
             <div className="mt-2 flex items-center gap-2">
@@ -914,14 +916,14 @@ function ChatBubble({
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-valide px-4 text-xs font-medium text-paper disabled:opacity-40"
               >
                 <Check size={12} strokeWidth={2.5} aria-hidden="true" />
-                Valider
+                {t("assistant.valider")}
               </button>
               <button
                 type="button"
                 onClick={() => setEditing(false)}
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-ink-soft/25 px-4 text-xs text-ink-soft hover:text-ink"
               >
-                Annuler
+                {t("common.cancel")}
               </button>
             </div>
           </div>
@@ -941,11 +943,11 @@ function ChatBubble({
               <button
                 type="button"
                 onClick={demarrerEdition}
-                title="Modifier ta question et régénérer la réponse"
+                title={t("assistant.modifier_ta_question_et_regenerer")}
                 className="relative inline-flex items-center gap-1 font-mono-tag text-[10px] text-slate hover:text-ink after:absolute after:-inset-[10px] after:content-['']"
               >
                 <Pencil size={11} strokeWidth={1.75} aria-hidden="true" />
-                Modifier
+                {t("profile.modifier")}
               </button>
             )}
             {/* Sauvegarde d'une réponse en note personnelle (uniquement les
@@ -955,11 +957,11 @@ function ChatBubble({
               <button
                 type="button"
                 onClick={() => onSaveAsNote(m.content, questionContexte)}
-                title="Sauvegarder cette réponse dans tes notes"
+                title={t("assistant.sauvegarder_cette_reponse_dans_tes")}
                 className="relative inline-flex items-center gap-1 font-mono-tag text-[10px] text-slate hover:text-ink after:absolute after:-inset-[10px] after:content-['']"
               >
                 <StickyNote size={11} strokeWidth={1.75} aria-hidden="true" />
-                Sauvegarder en note
+                {t("assistant.sauvegarder_en_note")}
               </button>
             )}
             {/* Relance de la dernière question (dernière bulle seulement). */}
@@ -967,11 +969,11 @@ function ChatBubble({
               <button
                 type="button"
                 onClick={onRegenerer}
-                title="Relancer la même question"
+                title={t("assistant.relancer_la_meme_question")}
                 className="relative inline-flex items-center gap-1 font-mono-tag text-[10px] text-slate hover:text-ink after:absolute after:-inset-[10px] after:content-['']"
               >
                 <RotateCcw size={11} strokeWidth={1.75} aria-hidden="true" />
-                Réessayer
+                {t("common.retry")}
               </button>
             )}
           </div>

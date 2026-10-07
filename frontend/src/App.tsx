@@ -13,6 +13,7 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { LegalPage } from "./pages/LegalPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { useT } from "./i18n/I18nProvider";
 
 // Découpage de code : le back-office (utilisé par une poignée de personnes)
 // est chargé dynamiquement plutôt que d'alourdir le paquet initial.
@@ -22,13 +23,14 @@ const SubscribePage = React.lazy(() => import("./pages/SubscribePage").then((m) 
 const AdminPage = React.lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 
 function KickoutBanner() {
+  const t = useT();
   const { kickoutMessage, clearKickoutMessage } = useAuth();
   if (!kickoutMessage) return null;
   return (
     <div className="fixed inset-x-0 top-0 z-50 flex items-center justify-between bg-correction px-4 py-2 text-sm text-paper">
       <span>{kickoutMessage}</span>
       <button onClick={clearKickoutMessage} className="underline">
-        Fermer
+        {t("common.close")}
       </button>
     </div>
   );
@@ -48,6 +50,7 @@ function KickoutBanner() {
  *   - `/admin` : réservé aux comptes de la liste blanche admin (RequireAdmin).
  */
 export default function App() {
+  const t = useT();
   return (
     <ThemeProvider>
       <ToastProvider>
@@ -80,7 +83,7 @@ export default function App() {
                 element={
                   <RequireAdmin>
                     <Layout>
-                      <Suspense fallback={<p className="text-sm text-slate">Chargement…</p>}>
+                      <Suspense fallback={<p className="text-sm text-slate">{t("common.loading")}</p>}>
                         <AdminPage />
                       </Suspense>
                     </Layout>

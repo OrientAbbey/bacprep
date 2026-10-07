@@ -2,6 +2,7 @@ import { useClickOutside } from "../lib/useClickOutside";
 import { ChevronDown } from "lucide-react";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { foldText } from "../lib/text";
+import { useT } from "../i18n/I18nProvider";
 
 export interface ComboOption {
   value: string;
@@ -26,7 +27,7 @@ export function Combobox({
   options,
   value,
   onChange,
-  placeholder = "Rechercher…",
+  placeholder,
 }: {
   label: string;
   options: ComboOption[];
@@ -34,6 +35,7 @@ export function Combobox({
   onChange: (value: string) => void;
   placeholder?: string;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
@@ -64,7 +66,7 @@ export function Combobox({
   }, [options, query]);
 
   const navigable: { value: string; label: string }[] = useMemo(
-    () => [{ value: "", label: "Tous" }, ...filtered],
+    () => [{ value: "", label: t("catalogue.all") }, ...filtered],
     [filtered]
   );
 
@@ -182,11 +184,11 @@ export function Combobox({
               setQuery(e.target.value);
               setHighlighted(0);
             }}
-            placeholder={placeholder}
+            placeholder={placeholder ?? t("nav.search_placeholder")}
             className="w-full border-b border-ink-soft/15 bg-transparent px-3 py-2 text-sm text-ink outline-none"
           />
           {listeVide ? (
-            <p className="px-3 py-3 text-sm text-slate">Aucun résultat</p>
+            <p className="px-3 py-3 text-sm text-slate">{t("combobox.aucun_resultat")}</p>
           ) : (
             <ul ref={listRef} id={listboxId} role="listbox" aria-label={label} className="max-h-64 overflow-y-auto py-1">
               {navigable.map((o, i) => (

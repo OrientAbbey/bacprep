@@ -9,6 +9,7 @@ import { CLASSES_SECONDAIRE, EVALUATIONS, NIVEAUX, SERIES_CONNUES, classeLabel }
 import { AdminAssistantPanel } from "./AdminAssistantPanel";
 import type { ModificationsEpreuve } from "../../lib/adminAssistant";
 import { authHeaders, Asset, ContentBlock, DocumentFile, EditableSelect, EMPTY_FORM, EpreuveForm, erreurDetail, escapeRegExp, extraireBaliseImage, Field, remplacerLargeur } from "./shared";
+import { useT } from "../../i18n/I18nProvider";
 
 interface AdminEpreuveSummary {
   id: string;
@@ -74,6 +75,7 @@ export function EpreuvesPanel({
   onDetailOuvert?: () => void;
   onEpreuvesChange?: () => void;
 }) {
+  const t = useT();
   const { showToast } = useToast();
   const [epreuves, setEpreuves] = useState<AdminEpreuveSummary[]>([]);
   const [search, setSearch] = useState("");
@@ -224,7 +226,7 @@ export function EpreuvesPanel({
       setStatutForm(detail.statut || "brouillon");
     } catch (err) {
       if (!handle401(err)) {
-        showToast("Le détail de l'épreuve n'a pas pu être chargé.", "error");
+        showToast(t("adm_exams.le_detail_de_l_epreuve"), "error");
       }
     } finally {
       if (!silencieux) setEnCours(null);
@@ -319,9 +321,9 @@ export function EpreuvesPanel({
     if (!form.niveau.trim()) manquants.push("Niveau");
     if (!form.classe.trim()) manquants.push("Classe");
     if (!form.evaluation.trim()) manquants.push("Évaluation");
-    if (!form.matiere.trim()) manquants.push("Matière");
-    if (!form.annee.trim()) manquants.push("Année");
-    if (form.filieres.length === 0) manquants.push("Séries / filières");
+    if (!form.matiere.trim()) manquants.push(t("catalogue.f_subject"));
+    if (!form.annee.trim()) manquants.push(t("catalogue.f_year"));
+    if (form.filieres.length === 0) manquants.push(t("adm_exams.series_filieres"));
     return manquants;
   }
 
@@ -334,13 +336,13 @@ export function EpreuvesPanel({
     setEnCours("save");
     try {
       const cree = await persister();
-      showToast(cree ? "Épreuve créée (brouillon)." : "Épreuve mise à jour.", "success");
+      showToast(cree ? t("adm_exams.epreuve_creee_brouillon") : t("adm_exams.epreuve_mise_a_jour"), "success");
     } catch (err) {
       // Le serveur sait souvent dire exactement ce qui coince (validation,
       // contenu manquant…) : on affiche son message au lieu du libellé
       // générique, qui laissait croire à un échec « aléatoire ».
       if (!handle401(err)) {
-        showToast(erreurDetail(err, "Échec de l'enregistrement — vérifie les champs."), "error");
+        showToast(erreurDetail(err, t("adm_exams.echec_de_l_enregistrement_verifie")), "error");
       }
     } finally {
       setEnCours(null);
@@ -370,12 +372,12 @@ export function EpreuvesPanel({
       await persister();
       await api.post(`/api/admin/epreuves/${form.id}/publish`, undefined, authHeaders(token));
       setStatutForm("publie");
-      showToast("Épreuve publiée.", "success");
+      showToast(t("adm_exams.epreuve_publiee"), "success");
       loadAll(token, search, statutFiltre);
       onEpreuvesChange?.();
     } catch (err) {
       if (!handle401(err)) {
-        showToast(erreurDetail(err, "Publication refusée — un sujet et au moins une série sont requis."), "error");
+        showToast(erreurDetail(err, t("adm_exams.publication_refusee_un_sujet_et")), "error");
       }
     } finally {
       setEnCours(null);
@@ -388,12 +390,12 @@ export function EpreuvesPanel({
     try {
       await api.post(`/api/admin/epreuves/${form.id}/unpublish`, undefined, authHeaders(token));
       setStatutForm("a_reviser");
-      showToast("Épreuve dépubliée.", "info");
+      showToast(t("adm_exams.epreuve_depubliee"), "info");
       loadAll(token, search, statutFiltre);
       onEpreuvesChange?.();
     } catch (err) {
       if (!handle401(err)) {
-        showToast("La dépublication a échoué — réessaie.", "error");
+        showToast(t("adm_exams.la_depublication_a_echoue_reessaie"), "error");
       }
     } finally {
       setEnCours(null);
@@ -402,19 +404,19 @@ export function EpreuvesPanel({
 
   async function remove(id: string) {
     setConfirmation({
-      titre: "Supprimer cette épreuve ?",
-      message: "Supprimer définitivement cette épreuve (et son corrigé, ses images) ?",
+      titre: t("adm_exams.supprimer_cette_epreuve"),
+      message: t("adm_exams.supprimer_definitivement_cette_epreuve_et"),
       action: async () => {
         try {
           await api.del(`/api/admin/epreuves/${id}`, authHeaders(token));
           setForm(EMPTY_FORM);
           setStatutForm("brouillon");
-          showToast("Épreuve supprimée.", "info");
+          showToast(t("adm_exams.epreuve_supprimee"), "info");
           loadAll(token, search, statutFiltre);
           onEpreuvesChange?.();
         } catch (err) {
           if (!handle401(err)) {
-            showToast("La suppression a échoué — réessaie.", "error");
+            showToast(t("adm_exams.la_suppression_a_echoue_reessaie"), "error");
           }
         }
       },
@@ -423,7 +425,7 @@ export function EpreuvesPanel({
 
   async function uploadImage(file: File, cible: "sujet" | "corrige") {
     if (!form.id) {
-      showToast("Enregistre d'abord l'épreuve avant d'ajouter des images.", "error");
+      showToast(t("adm_exams.enregistre_d_abord_l_epreuve"), "error");
       return;
     }
     const fd = new FormData();
@@ -432,7 +434,7 @@ export function EpreuvesPanel({
     try {
       const asset = await api.upload<Asset>(`/api/admin/epreuves/${form.id}/images`, fd, authHeaders(token));
       if (asset.doublon_de) {
-        showToast(`Image identique déjà présente sur l'épreuve ${asset.doublon_de}.`, "info");
+        showToast(t("adm_exams.image_identique_deja_presente_sur", { doublon_de: asset.doublon_de }), "info");
       }
       const tag = `![légende](${asset.url})`;
       setForm((f) => ({
@@ -448,9 +450,9 @@ export function EpreuvesPanel({
             : s
         ),
       }));
-      showToast("Image téléversée et insérée.", "success");
+      showToast(t("adm_exams.image_televersee_et_inseree"), "success");
     } catch {
-      showToast("Échec de l'upload d'image.", "error");
+      showToast(t("adm_exams.echec_de_l_upload_d"), "error");
     }
   }
 
@@ -459,8 +461,8 @@ export function EpreuvesPanel({
    * laisser un lien mort dans le sujet/corrigé. */
   async function deleteImage(asset: Asset) {
     setConfirmation({
-      titre: "Retirer cette image ?",
-      message: "Retirer cette image des fichiers de l'épreuve ?",
+      titre: t("adm_exams.retirer_cette_image"),
+      message: t("adm_exams.retirer_cette_image_des_fichiers"),
       action: async () => {
         try {
           await api.del(`/api/admin/files/${asset.id}`, authHeaders(token));
@@ -478,9 +480,9 @@ export function EpreuvesPanel({
                 asset.cible === "corrige" ? removeImageTag(s.corrige_markdown, asset.url) : s.corrige_markdown,
             })),
           }));
-          showToast("Image retirée.", "success");
+          showToast(t("adm_exams.image_retiree"), "success");
         } catch {
-          showToast("Échec de la suppression de l'image.", "error");
+          showToast(t("adm_exams.echec_de_la_suppression_de"), "error");
         }
       },
     });
@@ -490,15 +492,15 @@ export function EpreuvesPanel({
    * de la cible est perdu, confirmation explicite. */
   async function deleteDocument(doc: DocumentFile) {
     setConfirmation({
-      titre: "Supprimer ce document ?",
-      message: `Supprimer le document « ${doc.filename} » (${doc.cible}) ? Le contenu correspondant sera perdu.`,
+      titre: t("adm_exams.supprimer_ce_document"),
+      message: t("adm_exams.supprimer_le_document_filename_cible", { filename: doc.filename, cible: doc.cible }),
       action: async () => {
         try {
           await api.del(`/api/admin/files/${doc.id}`, authHeaders(token));
           setForm((f) => ({ ...f, documents: f.documents.filter((d) => d.id !== doc.id) }));
-          showToast("Document supprimé.", "success");
+          showToast(t("adm_exams.document_supprime"), "success");
         } catch {
-          showToast("Échec de la suppression du document.", "error");
+          showToast(t("adm_exams.echec_de_la_suppression_du"), "error");
         }
       },
     });
@@ -515,7 +517,7 @@ export function EpreuvesPanel({
     if (!sujet) return;
     const zone = asset.cible === "sujet" ? sujet.contenu_markdown : sujet.corrige_markdown;
     if (extraireBaliseImage(zone, asset.url).presente) {
-      showToast("Cette image est déjà dans le texte — utilise la taille ci-dessous.", "info");
+      showToast(t("adm_exams.cette_image_est_deja_dans"), "info");
       return;
     }
     const taille = width && width > 0 ? `#w=${width}` : "";
@@ -532,7 +534,7 @@ export function EpreuvesPanel({
           : s
       ),
     }));
-    showToast("Balise image insérée dans le texte.", "success");
+    showToast(t("adm_exams.balise_image_inseree_dans_le"), "success");
   }
 
   /** Sélecteur « Taille d'affichage » : réécrit la largeur `#w=NNN` de la
@@ -590,20 +592,20 @@ export function EpreuvesPanel({
    * sujet (une épreuve garde au moins un sujet). */
   function removeSujet(index: number) {
     if (form.sujets.length <= 1) {
-      showToast("Une épreuve garde au moins un sujet.", "info");
+      showToast(t("adm_exams.une_epreuve_garde_au_moins"), "info");
       return;
     }
     const rang = form.sujets.findIndex((s) => s.index === index) + 1;
     setConfirmation({
-      titre: "Supprimer ce sujet ?",
-      message: `Le sujet n°${rang} — et son corrigé éventuel — sera retiré de cette épreuve.`,
+      titre: t("adm_exams.supprimer_ce_sujet"),
+      message: t("adm_exams.le_sujet_n_rang_et", { rang: rang }),
       action: async () => {
         const restants = form.sujets.filter((s) => s.index !== index);
         setForm((f) => ({ ...f, sujets: restants }));
         if (sujetActif === index) {
           setSujetActif(restants[0]?.index ?? 0);
         }
-        showToast("Sujet retiré.", "info");
+        showToast(t("adm_exams.sujet_retire"), "info");
       },
     });
   }
@@ -628,12 +630,12 @@ export function EpreuvesPanel({
             : s
         ),
       }));
-      showToast("Fichier importé dans la zone de texte.", "success");
+      showToast(t("adm_exams.fichier_importe_dans_la_zone"), "success");
     };
     if (current.trim()) {
       setConfirmation({
-        titre: "Remplacer le contenu ?",
-        message: `Le ${cible === "sujet" ? "sujet" : "corrigé"} contient déjà du texte — il sera remplacé par le contenu du fichier importé.`,
+        titre: t("adm_exams.remplacer_le_contenu"),
+        message: t(cible === "sujet" ? "adm_exams.replace_paper_text" : "adm_exams.replace_solution_text"),
         action: appliquer,
       });
     } else {
@@ -683,7 +685,7 @@ export function EpreuvesPanel({
     if (modifForm?.statut && STATUTS_FORM.includes(modifForm.statut)) {
       setStatutForm(modifForm.statut);
     }
-    showToast("Modification de l'assistant appliquée au formulaire.", "success");
+    showToast(t("adm_exams.modification_de_l_assistant_appliquee"), "success");
   }
 
   // Sujet actuellement affiché dans les zones d'édition (onglet actif).
@@ -703,7 +705,7 @@ export function EpreuvesPanel({
             disabled={enCours !== null}
             className="min-h-[44px] w-full rounded-full border border-ink-soft/25 text-sm disabled:opacity-60"
           >
-            + Nouvelle épreuve
+            {t("adm_exams.nouvelle_epreuve")}
           </button>
 
           {/* Puces de statut avec compteurs : cadrent la liste sans tout
@@ -713,8 +715,8 @@ export function EpreuvesPanel({
               {(
                 [
                   ["", "Tous", counts.tous],
-                  ["publie", "Publiées", counts.publie],
-                  ["a_reviser", "À réviser", counts.a_reviser],
+                  ["publie", t("adm_exams.publiees"), counts.publie],
+                  ["a_reviser", t("adm_exams.a_reviser"), counts.a_reviser],
                   ["brouillon", "Brouillons", counts.brouillon],
                 ] as [string, string, number][]
               ).map(([value, label, count]) => (
@@ -745,15 +747,15 @@ export function EpreuvesPanel({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher une épreuve…"
-              aria-label="Rechercher une épreuve par matière ou année"
+              placeholder={t("nav.search_exam_placeholder")}
+              aria-label={t("adm_exams.rechercher_une_epreuve_par_matiere")}
               className="min-h-[44px] w-full rounded-full border border-ink-soft/25 bg-paper-raised pl-9 pr-3 text-sm"
             />
           </div>
 
           <div className="max-h-[45vh] min-h-0 space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:flex-1">
           {listeChargement && epreuves.length === 0 ? (
-            <div role="status" aria-label="Chargement de la liste des épreuves" className="space-y-2">
+            <div role="status" aria-label={t("adm_exams.chargement_de_la_liste_des")} className="space-y-2">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full rounded-lg" />
               ))}
@@ -763,13 +765,13 @@ export function EpreuvesPanel({
               role="alert"
               className="rounded-lg border border-correction/30 bg-correction-soft p-4 text-sm text-correction"
             >
-              <p>La liste des épreuves n'a pas pu être chargée.</p>
+              <p>{t("adm_exams.la_liste_des_epreuves_n")}</p>
               <button type="button" onClick={() => loadAll(token, search, statutFiltre)} className="mt-2 underline">
-                Réessayer
+                {t("common.retry")}
               </button>
             </div>
           ) : epreuves.length === 0 ? (
-            <p className="px-1 text-sm text-slate">Aucune épreuve publiée.</p>
+            <p className="px-1 text-sm text-slate">{t("adm_exams.aucune_epreuve_publiee")}</p>
           ) : (
             groupesParMatiere(epreuves).map(([matiere, items]) => (
               // Une rubrique repliable par matière : 180 épreuves deviennent
@@ -810,8 +812,7 @@ export function EpreuvesPanel({
           )}
           {epreuves.length === SIDEBAR_LIMIT && (
             <p className="px-1 text-xs text-slate">
-              Affichage limité aux {SIDEBAR_LIMIT} épreuves les plus récentes — affine la recherche pour en
-              trouver d'autres.
+              {t("adm_exams.affichage_limite_aux_v1_epreuves", { v1: SIDEBAR_LIMIT })}
             </p>
           )}
           </div>
@@ -820,11 +821,11 @@ export function EpreuvesPanel({
         {enCours === "detail" ? (
           <div
             role="status"
-            aria-label="Chargement de l'épreuve en cours d'édition"
+            aria-label={t("adm_exams.chargement_de_l_epreuve_en")}
             className="flex min-h-[280px] items-center justify-center gap-2 rounded-lg border border-ink-soft/15 bg-paper-raised p-5 text-sm text-ink-soft"
           >
             <Loader2 size={16} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-            Chargement de l'épreuve…
+            {t("adm_exams.chargement_de_l_epreuve")}
           </div>
         ) : (
           <form
@@ -833,35 +834,35 @@ export function EpreuvesPanel({
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <EditableSelect
-                label="Niveau"
+                label={t("profile.niveau")}
                 obligatoire
                 value={form.niveau}
                 onChange={(v) => setForm((f) => ({ ...f, niveau: v }))}
                 options={scopeOptions("niveau")}
-                placeholder="ex. Secondaire"
+                placeholder={t("adm_exams.ex_secondaire")}
               />
               <EditableSelect
-                label="Classe"
+                label={t("profile.classe")}
                 obligatoire
                 value={form.classe}
                 onChange={(v) => setForm((f) => ({ ...f, classe: v }))}
                 options={scopeOptions("classe")}
-                placeholder="ex. Terminale"
+                placeholder={t("adm_exams.ex_terminale")}
               />
               <EditableSelect
-                label="Évaluation"
+                label={t("catalogue.f_eval")}
                 obligatoire
                 value={form.evaluation}
                 onChange={(v) => setForm((f) => ({ ...f, evaluation: v }))}
                 options={scopeOptions("evaluation")}
-                placeholder="ex. Baccalauréat"
+                placeholder={t("adm_exams.ex_baccalaureat")}
               />
               <EditableSelect
-                label="Année"
+                label={t("catalogue.f_year")}
                 obligatoire
                 value={form.annee}
                 onChange={(v) => setForm((f) => ({ ...f, annee: v }))}
-                placeholder="ex. 2024"
+                placeholder={t("adm_exams.ex_2024")}
                 options={anneesProposees().map((a) => ({ value: a, label: a }))}
               />
               {/* Matière : saisie libre (champ + liste de suggestions),
@@ -869,24 +870,24 @@ export function EpreuvesPanel({
                   valeur hors liste est mémorisée par le serveur à
                   l'enregistrement. */}
               <EditableSelect
-                label="Matière"
+                label={t("catalogue.f_subject")}
                 obligatoire
                 value={form.matiere}
                 onChange={(v) => setForm((f) => ({ ...f, matiere: v }))}
-                placeholder="ex. Mathématiques"
+                placeholder={t("adm_exams.ex_mathematiques")}
                 options={(referentiel?.matiere ?? []).map((o) => ({ value: o.label || o.code, label: o.label || o.code }))}
               />
               <Field
-                label="Durée"
+                label={t("adm_exams.duree")}
                 value={form.duree}
                 onChange={(v) => setForm((f) => ({ ...f, duree: v }))}
-                placeholder="ex. 4h"
+                placeholder={t("adm_exams.ex_4h")}
               />
               <Field
-                label="Coefficient"
+                label={t("adm_exams.coefficient")}
                 value={form.coefficient}
                 onChange={(v) => setForm((f) => ({ ...f, coefficient: v }))}
-                placeholder="ex. 5"
+                placeholder={t("adm_exams.ex_5")}
               />
             </div>
 
@@ -897,7 +898,7 @@ export function EpreuvesPanel({
               (best-effort). */}
           <div>
             <p className="mb-1 font-mono-tag text-[10px] text-ink-soft">
-              Séries / filières <span className="text-correction">*</span>
+              {t("adm_exams.series_filieres")} <span className="text-correction">*</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
               {scopeOptions("serie").map(({ value: s, label }) => {
@@ -957,7 +958,7 @@ export function EpreuvesPanel({
                   setNouvelleSerie("");
                 }
               }}
-              placeholder="Ajouter une série hors référentiel puis Entrée…"
+              placeholder={t("adm_exams.ajouter_une_serie_hors_referentiel")}
               className="mt-2 min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 text-xs"
             />
           </div>
@@ -968,14 +969,14 @@ export function EpreuvesPanel({
               checked={form.gratuit}
               onChange={(e) => setForm((f) => ({ ...f, gratuit: e.target.checked }))}
             />
-            Contenu gratuit de découverte
+            {t("catalogue.free_tip")}
           </label>
 
           {/* Rangée d'onglets des sujets : un onglet par sujet (Sujet 1,
               Sujet 2…) + bouton « + » pour en ajouter. Le sujet affiché
               ci-dessous suit l'onglet actif — chaque sujet garde son
               corrigé optionnel. */}
-          <div role="group" aria-label="Sujets de l'épreuve" className="flex flex-wrap items-center gap-1.5">
+          <div role="group" aria-label={t("viewer.subjects_aria")} className="flex flex-wrap items-center gap-1.5">
             {form.sujets.map((s, i) => {
               const actif = s.index === sujetActifData.index;
               const label = `Sujet ${i + 1}`;
@@ -1024,18 +1025,18 @@ export function EpreuvesPanel({
             <button
               type="button"
               onClick={addSujet}
-              title="Ajouter un sujet à cette épreuve"
-              aria-label="Ajouter un sujet"
+              title={t("adm_exams.ajouter_un_sujet_a_cette")}
+              aria-label={t("adm_exams.ajouter_un_sujet")}
               className="flex min-h-[44px] items-center gap-1 rounded-full border border-ink-soft/20 px-3 text-sm text-ink-soft transition-colors hover:border-highlight/50"
             >
               <Plus size={13} strokeWidth={2.5} aria-hidden="true" />
-              Sujet
+              {t("viewer.subject")}
             </button>
           </div>
 
           <div role="group" id="panel-sujets" aria-labelledby={`sujet-tab-${sujetActifData.index}`} className="space-y-4">
             <ContentBlock
-              title={rangSujetActif === 1 ? "Sujet" : `Sujet n°${rangSujetActif}`}
+              title={rangSujetActif === 1 ? t("viewer.subject") : t("adm_exams.paper_n", { n: rangSujetActif })}
               required={sujetActifData.index === 0}
               markdown={sujetActifData.contenu_markdown}
               preview={Boolean(previewSujet[sujetActifData.index])}
@@ -1052,7 +1053,7 @@ export function EpreuvesPanel({
             />
 
             <ContentBlock
-              title={rangSujetActif === 1 ? "Corrigé (optionnel)" : `Corrigé n°${rangSujetActif} (optionnel)`}
+              title={rangSujetActif === 1 ? t("adm_exams.corrige_optionnel") : t("adm_exams.corrige_n_rangsujetactif_optionnel", { rangSujetActif: rangSujetActif })}
               required={false}
               markdown={sujetActifData.corrige_markdown}
               preview={Boolean(previewCorrige[sujetActifData.index])}
@@ -1080,7 +1081,7 @@ export function EpreuvesPanel({
               {enCours === "save" && (
                 <Loader2 size={14} strokeWidth={2} className="mr-2 inline animate-spin" aria-hidden="true" />
               )}
-              {enCours === "save" ? "Enregistrement…" : "Enregistrer"}
+              {enCours === "save" ? t("common.saving") : t("common.save")}
             </button>
             {form.id && (
               <>
@@ -1093,7 +1094,7 @@ export function EpreuvesPanel({
                   {enCours === "publish" && (
                     <Loader2 size={14} strokeWidth={2} className="mr-2 inline animate-spin" aria-hidden="true" />
                   )}
-                  {enCours === "publish" ? "Publication…" : "Publier"}
+                  {enCours === "publish" ? t("adm_exams.publishing") : t("adm_exams.publish")}
                 </button>
                 <button
                   type="button"
@@ -1104,7 +1105,7 @@ export function EpreuvesPanel({
                   {enCours === "unpublish" && (
                     <Loader2 size={14} strokeWidth={2} className="mr-2 inline animate-spin" aria-hidden="true" />
                   )}
-                  {enCours === "unpublish" ? "Dépublication…" : "Dépublier"}
+                  {enCours === "unpublish" ? t("adm_exams.depublication") : t("adm_exams.depublier")}
                 </button>
                 <button
                   type="button"
@@ -1112,7 +1113,7 @@ export function EpreuvesPanel({
                   disabled={enCours !== null}
                   className="min-h-[44px] rounded-full border border-correction/40 px-5 text-sm text-correction disabled:opacity-60"
                 >
-                  Supprimer
+                  {t("profile.supprimer")}
                 </button>
               </>
             )}
@@ -1127,12 +1128,12 @@ export function EpreuvesPanel({
       <button
         type="button"
         onClick={() => setAssistantOuvert(true)}
-        title="Poser une question à l'assistant admin"
-        aria-label="Ouvrir l'assistant admin"
+        title={t("adm_exams.poser_une_question_a_l")}
+        aria-label={t("adm_exams.ouvrir_l_assistant_admin")}
         className="fixed bottom-6 right-6 z-30 flex min-h-[48px] items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-paper shadow-lg"
       >
         <Bot size={18} strokeWidth={1.75} aria-hidden="true" />
-        Assistant épreuve
+        {t("adm_exams.assistant_epreuve")}
       </button>
 
       {/* Tiroir assistant admin : conversation persistée si l'épreuve est

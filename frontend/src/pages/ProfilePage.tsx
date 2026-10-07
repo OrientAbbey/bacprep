@@ -25,10 +25,10 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { NoteEditor } from "../components/NoteEditor";
 import { Skeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { useT } from "../i18n/I18nProvider";
 import { CLASSES_SECONDAIRE, NIVEAUX, classeLabel } from "../lib/referentiel";
 import { formatRelativeTime } from "../lib/time";
 import { getInitials } from "../lib/initials";
+import { tStatic, useT, currentLocale } from "../i18n/I18nProvider";
 
 interface Profil {
   email: string;
@@ -52,14 +52,15 @@ const ICONE_ACTIVITE: Record<string, typeof Activity> = {
 
 type OngletProfil = "abonnements" | "notes" | "activite" | "donnees";
 
-const ONGLETS_PROFIL: [OngletProfil, string][] = [
-  ["abonnements", "Abonnements"],
-  ["notes", "Mes notes"],
-  ["activite", "Activité"],
-  ["donnees", "Confidentialité"],
+const onglets = (): [OngletProfil, string][] => [
+  ["abonnements", tStatic("profile.tab_subscriptions")],
+  ["notes", tStatic("profile.tab_notes")],
+  ["activite", tStatic("profile.tab_activity")],
+  ["donnees", tStatic("profile.tab_privacy")],
 ];
 
 export function ProfilePage() {
+  const t = useT();
   const [profil, setProfil] = useState<Profil | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [activite, setActivite] = useState<ActiviteItem[]>([]);
@@ -93,15 +94,15 @@ export function ProfilePage() {
 
   // Navigation clavier des onglets (WAI-ARIA) : flèches, Home/End.
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
-    const index = ONGLETS_PROFIL.findIndex(([v]) => v === onglet);
+    const index = onglets().findIndex(([v]) => v === onglet);
     let nextIndex: number;
-    if (e.key === "ArrowRight") nextIndex = (index + 1) % ONGLETS_PROFIL.length;
-    else if (e.key === "ArrowLeft") nextIndex = (index - 1 + ONGLETS_PROFIL.length) % ONGLETS_PROFIL.length;
+    if (e.key === "ArrowRight") nextIndex = (index + 1) % onglets().length;
+    else if (e.key === "ArrowLeft") nextIndex = (index - 1 + onglets().length) % onglets().length;
     else if (e.key === "Home") nextIndex = 0;
-    else if (e.key === "End") nextIndex = ONGLETS_PROFIL.length - 1;
+    else if (e.key === "End") nextIndex = onglets().length - 1;
     else return;
     e.preventDefault();
-    const [valeur] = ONGLETS_PROFIL[nextIndex];
+    const [valeur] = onglets()[nextIndex];
     setOnglet(valeur);
     tabRefs.current.get(valeur)?.focus();
   }
@@ -176,7 +177,7 @@ export function ProfilePage() {
     } catch {
       // Avant : try/finally sans catch — un échec laissait la modale
       // ouverte sans aucun retour.
-      showToast("Le profil n'a pas pu être enregistré — réessaie.", "error");
+      showToast(t("profile.le_profil_n_a_pas"), "error");
     } finally {
       setSavingProfil(false);
     }
@@ -184,15 +185,15 @@ export function ProfilePage() {
 
   function cancel(subId: string) {
     setConfirmation({
-      titre: "Annuler cet abonnement ?",
-      message: "L'accès sera révoqué immédiatement.",
+      titre: t("profile.annuler_cet_abonnement_2"),
+      message: t("profile.l_acces_sera_revoque_immediatement"),
       tone: "danger",
       action: async () => {
         try {
           await api.post(`/api/subscriptions/${subId}/cancel`);
           await refresh();
         } catch {
-          showToast("L'annulation a échoué — réessaie.", "error");
+          showToast(t("profile.l_annulation_a_echoue_reessaie"), "error");
         }
       },
     });
@@ -200,15 +201,15 @@ export function ProfilePage() {
 
   function deleteNote(id: string) {
     setConfirmation({
-      titre: "Supprimer cette note ?",
-      message: "Supprimer définitivement cette note ?",
+      titre: t("profile.supprimer_cette_note"),
+      message: t("profile.supprimer_definitivement_cette_note"),
       tone: "danger",
       action: async () => {
         try {
           await api.del(`/api/me/notes/${id}`);
           setNotes((prev) => prev.filter((n) => n.id !== id));
         } catch {
-          showToast("La note n'a pas pu être supprimée — réessaie.", "error");
+          showToast(t("profile.la_note_n_a_pas"), "error");
         }
       },
     });
@@ -219,9 +220,9 @@ export function ProfilePage() {
     try {
       await api.put("/api/me/consentement", { partage_conversations_ia: ia, partage_notes: notesOk });
       await refreshConsentement();
-      showToast("Choix de confidentialité mis à jour.", "success");
+      showToast(t("profile.choix_de_confidentialite_mis_a"), "success");
     } catch {
-      showToast("Le choix n'a pas pu être enregistré — réessaie.", "error");
+      showToast(t("profile.le_choix_n_a_pas"), "error");
     } finally {
       setSavingConsent(false);
     }
@@ -279,10 +280,10 @@ export function ProfilePage() {
           </span>
         ) : null}
         <p className="mt-3 text-sm text-slate">
-          Membre depuis le {new Date(profil.membre_depuis).toLocaleDateString("fr-FR")}
+          {t("profile.membre_depuis_le_tolocaledatestring", { toLocaleDateString: new Date(profil.membre_depuis).toLocaleDateString(currentLocale()) })}
         </p>
         <p className="mt-1 text-sm text-slate">
-          Total dépensé : {profil.total_depense_fcfa} FCFA
+          {t("profile.total_depense_total_depense_fcfa", { total_depense_fcfa: profil.total_depense_fcfa })}
         </p>
 
         {/* Infos étendues (optionnelles) : niveau, classe, établissement. */}
@@ -295,7 +296,7 @@ export function ProfilePage() {
             className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
           >
             <label className="block">
-              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">Nom</span>
+              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("login.name")}</span>
               <input
                 value={form.nom}
                 onChange={(e) => setForm((f) => ({ ...f, nom: e.target.value }))}
@@ -303,16 +304,16 @@ export function ProfilePage() {
               />
             </label>
             <label className="block">
-              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">Établissement</span>
+              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("profile.etablissement")}</span>
               <input
                 value={form.etablissement}
                 onChange={(e) => setForm((f) => ({ ...f, etablissement: e.target.value }))}
-                placeholder="ex. Collège/CUSS de Yaoundé"
+                placeholder={t("profile.ex_college_cuss_de_yaounde")}
                 className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 text-sm"
               />
             </label>
             <label className="block">
-              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">Niveau</span>
+              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("profile.niveau")}</span>
               <select
                 value={form.niveau}
                 onChange={(e) => setForm((f) => ({ ...f, niveau: e.target.value }))}
@@ -327,7 +328,7 @@ export function ProfilePage() {
               </select>
             </label>
             <label className="block">
-              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">Classe</span>
+              <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{t("profile.classe")}</span>
               <select
                 value={form.classe}
                 onChange={(e) => setForm((f) => ({ ...f, classe: e.target.value }))}
@@ -347,20 +348,20 @@ export function ProfilePage() {
                 disabled={savingProfil}
                 className="min-h-[44px] rounded-full bg-ink px-5 text-sm font-medium text-paper disabled:opacity-50"
               >
-                {savingProfil ? "Enregistrement…" : "Enregistrer"}
+                {savingProfil ? t("common.saving") : t("common.save")}
               </button>
               <button
                 type="button"
                 onClick={() => setFormOuvert(false)}
                 className="min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm text-ink-soft"
               >
-                Annuler
+                {t("common.cancel")}
               </button>
             </div>
           </form>
         ) : (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            {profil.niveau && <span className="font-mono-tag text-[10px] text-slate">NIVEAU {profil.niveau}</span>}
+            {profil.niveau && <span className="font-mono-tag text-[10px] text-slate">{t("profile.niveau_niveau", { niveau: profil.niveau })}</span>}
             {profil.classe && (
               <span className="rounded-full border border-ink-soft/25 px-2.5 py-1 text-xs">
                 {classeLabel(profil.classe)}
@@ -373,7 +374,7 @@ export function ProfilePage() {
               className="ml-auto flex min-h-[44px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-3 text-xs text-ink-soft hover:border-highlight/50"
             >
               <Pencil size={12} strokeWidth={1.75} aria-hidden="true" />
-              {profil.classe || profil.etablissement ? "Modifier" : "Compléter mes infos"}
+              {profil.classe || profil.etablissement ? "Modifier" : t("profile.completer_mes_infos")}
             </button>
           </div>
         )}
@@ -382,7 +383,7 @@ export function ProfilePage() {
           onClick={logout}
           className="mt-4 min-h-[44px] rounded-full border border-correction/40 px-5 text-sm font-medium text-correction"
         >
-          Se déconnecter
+          {t("profile.se_deconnecter")}
         </button>
       </div>
       </aside>
@@ -394,10 +395,10 @@ export function ProfilePage() {
       {erreurChargement && <ErreurChargement onReessayer={refresh} />}
       <div
         role="tablist"
-        aria-label="Sections du profil"
+        aria-label={t("profile.sections_du_profil")}
         className="flex w-fit flex-wrap gap-1 rounded-full border border-ink-soft/20 p-1 font-mono-tag text-[10px]"
       >
-        {ONGLETS_PROFIL.map(([v, label]) => (
+        {onglets().map(([v, label]) => (
           <button
             key={v}
             id={`onglet-${v}`}
@@ -499,19 +500,20 @@ function PuceAbonnement({
 
 /** Bandeau d'erreur de chargement, avec bouton Réessayer. */
 function ErreurChargement({ onReessayer }: { onReessayer: () => void }) {
+  const t = useT();
   return (
     <div
       role="alert"
       className="rounded-lg border border-correction/30 bg-correction-soft/40 p-4 text-sm"
     >
-      <p className="font-medium text-ink">Le chargement a échoué.</p>
-      <p className="mt-1 text-ink-soft">Vérifie ta connexion puis réessaie.</p>
+      <p className="font-medium text-ink">{t("profile.le_chargement_a_echoue")}</p>
+      <p className="mt-1 text-ink-soft">{t("profile.verifie_ta_connexion_puis_reessaie")}</p>
       <button
         type="button"
         onClick={onReessayer}
         className="mt-3 min-h-[44px] rounded-full border border-correction/40 px-5 text-sm font-medium text-correction hover:bg-correction-soft/40"
       >
-        Réessayer
+        {t("common.retry")}
       </button>
     </div>
   );
@@ -528,15 +530,16 @@ function PanneauAbonnements({
   abonnements: SubscriptionOut[];
   onAnnuler: (id: string) => void;
 }) {
+  const t = useT();
   if (abonnements.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-ink-soft/25 bg-paper-raised p-6 text-center">
-        <p className="text-sm text-ink-soft">Aucun abonnement actif pour l'instant.</p>
+        <p className="text-sm text-ink-soft">{t("profile.aucun_abonnement_actif_pour_l")}</p>
         <Link
           to="/abonnement"
           className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-ink px-5 text-sm font-medium text-paper hover:opacity-90"
         >
-          Découvrir les forfaits
+          {t("profile.decouvrir_les_forfaits")}
         </Link>
       </div>
     );
@@ -556,12 +559,12 @@ function PanneauAbonnements({
             {/* Bandeau : portée + statut */}
             <div className="flex flex-wrap items-center justify-between gap-2 bg-highlight-soft/60 px-4 py-3">
               <div className="min-w-0">
-                <p className="font-mono-tag text-[10px] text-ink-soft">ABONNEMENT ACTIF</p>
+                <p className="font-mono-tag text-[10px] text-ink-soft">{t("profile.abonnement_actif")}</p>
                 <p className="truncate font-serif-brand text-lg leading-tight">{s.scope_label}</p>
               </div>
               <span className="flex shrink-0 items-center gap-1 rounded-full bg-valide px-2.5 py-1 font-mono-tag text-[10px] text-paper">
                 <CheckCircle2 size={11} strokeWidth={2} aria-hidden="true" />
-                Active
+                {t("profile.active")}
               </span>
             </div>
 
@@ -570,9 +573,9 @@ function PanneauAbonnements({
               <div>
                 <div className="flex items-baseline justify-between text-xs">
                   <span className={expireBientot ? "font-medium text-correction" : "font-medium text-ink"}>
-                    {joursRestants > 0 ? `${joursRestants} jour${joursRestants > 1 ? "s" : ""} restant${joursRestants > 1 ? "s" : ""}` : "Expire aujourd'hui"}
+                    {joursRestants > 0 ? t("profile.days_left_one", { n: joursRestants }) : t("profile.expires_today")}
                   </span>
-                  <span className="text-slate">jusqu'au {new Date(s.end_date).toLocaleDateString("fr-FR")}</span>
+                  <span className="text-slate">{t("profile.jusqu_au_tolocaledatestring", { toLocaleDateString: new Date(s.end_date).toLocaleDateString(currentLocale()) })}</span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-soft/15" role="presentation">
                   <div
@@ -585,13 +588,13 @@ function PanneauAbonnements({
               {/* Portée en pastilles : chaque dimension couverte, lisible d'un coup d'œil */}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {s.epreuve_label ? (
-                  <PuceAbonnement icone={FileText} label="Épreuve" valeur={s.epreuve_label} />
+                  <PuceAbonnement icone={FileText} label={t("profile.epreuve")} valeur={s.epreuve_label} />
                 ) : (
                   <>
-                    <PuceAbonnement icone={GraduationCap} label="Classe" valeur={classeLabel(s.classe)} />
-                    <PuceAbonnement icone={GraduationCap} label="Série" valeur={s.filiere} />
-                    {s.matiere !== "ALL" && <PuceAbonnement icone={BookOpen} label="Matière" valeur={s.matiere} />}
-                    {s.annee !== "ALL" && <PuceAbonnement icone={Calendar} label="Année" valeur={s.annee} />}
+                    <PuceAbonnement icone={GraduationCap} label={t("profile.classe")} valeur={classeLabel(s.classe)} />
+                    <PuceAbonnement icone={GraduationCap} label={t("catalogue.f_series")} valeur={s.filiere} />
+                    {s.matiere !== "ALL" && <PuceAbonnement icone={BookOpen} label={t("catalogue.f_subject")} valeur={s.matiere} />}
+                    {s.annee !== "ALL" && <PuceAbonnement icone={Calendar} label={t("catalogue.f_year")} valeur={s.annee} />}
                   </>
                 )}
               </div>
@@ -607,13 +610,13 @@ function PanneauAbonnements({
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-ink-soft/20 pt-3">
                 <p className="font-mono-tag text-[10px] text-slate">
-                  Souscrite le {new Date(s.start_date).toLocaleDateString("fr-FR")}
+                  {t("profile.souscrite_le_tolocaledatestring", { toLocaleDateString: new Date(s.start_date).toLocaleDateString(currentLocale()) })}
                 </p>
                 <button
                   onClick={() => onAnnuler(s.id)}
                   className="min-h-[44px] rounded-full border border-correction/40 px-4 text-xs font-medium text-correction hover:bg-correction-soft/40"
                 >
-                  Annuler cet abonnement
+                  {t("profile.annuler_cet_abonnement")}
                 </button>
               </div>
             </div>
@@ -636,10 +639,11 @@ function PanneauNotes({
   onEditer: (n: Note) => void;
   onSupprimer: (id: string) => void;
 }) {
+  const t = useT();
   if (notes.length === 0) {
     return (
       <p className="text-sm text-slate">
-        Aucune note pour l'instant — sélectionne un passage dans une épreuve et clique « Prendre une note ».
+        {t("profile.aucune_note_pour_l_instant")}
       </p>
     );
   }
@@ -649,14 +653,14 @@ function PanneauNotes({
         <div key={n.id} className="rounded-lg border border-ink-soft/15 bg-paper-raised p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="font-serif-brand text-base">
-              {n.matiere ? `${n.matiere} — ${n.evaluation} ${n.annee}` : "Note personnelle"}
+              {n.matiere ? `${n.matiere} — ${n.evaluation} ${n.annee}` : t("profile.note_personnelle")}
             </p>
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => onEditer(n)}
-                aria-label="Modifier la note"
-                title="Modifier"
+                aria-label={t("profile.modifier_la_note")}
+                title={t("profile.modifier")}
                 className="relative p-1.5 text-ink-soft hover:text-ink after:absolute after:-inset-[9px] after:rounded-full after:content-['']"
               >
                 <Edit3 size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -664,8 +668,8 @@ function PanneauNotes({
               <button
                 type="button"
                 onClick={() => onSupprimer(n.id)}
-                aria-label="Supprimer la note"
-                title="Supprimer"
+                aria-label={t("profile.supprimer_la_note")}
+                title={t("profile.supprimer")}
                 className="relative p-1.5 text-ink-soft hover:text-correction after:absolute after:-inset-[9px] after:rounded-full after:content-['']"
               >
                 <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -684,7 +688,7 @@ function PanneauNotes({
               <>
                 {" · "}
                 <Link to={`/epreuve/${n.epreuve_id}`} className="underline hover:text-ink">
-                  ouvrir l'épreuve
+                  {t("profile.ouvrir_l_epreuve")}
                 </Link>
               </>
             )}
@@ -700,8 +704,9 @@ function PanneauNotes({
  * lecteur (et l'onglet de discussion le cas échéant). Extrait de
  * ProfilePage (É20). */
 function PanneauActivite({ activite }: { activite: ActiviteItem[] }) {
+  const t = useT();
   if (activite.length === 0) {
-    return <p className="text-sm text-slate">Aucune activité enregistrée.</p>;
+    return <p className="text-sm text-slate">{t("profile.aucune_activite_enregistree")}</p>;
   }
   return (
     <div className="space-y-1">
@@ -757,6 +762,7 @@ function PanneauDonnees({
   savingConsent: boolean;
   onSauver: () => void;
 }) {
+  const t = useT();
   const choixModifies =
     consentIa !== (user.consent_ia !== false) || consentNotes !== (user.consent_notes !== false);
   return (
@@ -764,11 +770,10 @@ function PanneauDonnees({
       <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-4">
         <p className="flex items-center gap-2 font-serif-brand text-base">
           <Database size={16} strokeWidth={1.75} aria-hidden="true" className="text-highlight-text" />
-          Mes données et confidentialité
+          {t("profile.mes_donnees_et_confidentialite")}
         </p>
         <p className="mt-1 text-xs text-ink-soft">
-          Tu décides de ce qui est conservé sur nos serveurs. Un refus est effectif
-          immédiatement ; tu peux changer d'avis ici à tout moment.
+          {t("profile.tu_decides_de_ce_qui")}
         </p>
         <div className="mt-3 space-y-2">
           <label className="flex cursor-pointer items-center gap-3 text-sm">
@@ -778,7 +783,7 @@ function PanneauDonnees({
               onChange={(e) => onConsentIa(e.target.checked)}
               className="h-4 w-4 accent-[var(--color-highlight)]"
             />
-            Stocker mes conversations IA (refus = discussions éphémères, rien n'est enregistré)
+            {t("profile.stocker_mes_conversations_ia_refus")}
           </label>
           <label className="flex cursor-pointer items-center gap-3 text-sm">
             <input
@@ -787,7 +792,7 @@ function PanneauDonnees({
               onChange={(e) => onConsentNotes(e.target.checked)}
               className="h-4 w-4 accent-[var(--color-highlight)]"
             />
-            Stocker mes notes personnelles (refus = la prise de note est masquée)
+            {t("profile.stocker_mes_notes_personnelles_refus")}
           </label>
         </div>
         {choixModifies && (
@@ -797,7 +802,7 @@ function PanneauDonnees({
             onClick={onSauver}
             className="mt-3 min-h-[44px] rounded-full bg-ink px-4 text-xs font-medium text-paper disabled:opacity-50"
           >
-            {savingConsent ? "Enregistrement…" : "Enregistrer mes choix"}
+            {savingConsent ? t("common.saving") : t("profile.save_choices")}
           </button>
         )}
       </div>

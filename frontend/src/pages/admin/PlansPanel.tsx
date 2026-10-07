@@ -5,6 +5,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Skeleton } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { authHeaders, Field, purgerSessionExpiree } from "./shared";
+import { tStatic, useT } from "../../i18n/I18nProvider";
 
 export interface PlanAdmin {
   id: string;
@@ -21,14 +22,14 @@ export interface PlanAdmin {
 }
 
 /** Portées possibles (non modifiables après création). */
-const SCOPES: { value: string; label: string }[] = [
-  { value: "epreuve", label: "Épreuve précise" },
-  { value: "matiere_annee", label: "Matière, année précise" },
-  { value: "matiere", label: "Matière (toutes années)" },
-  { value: "annee", label: "Année (toutes matières)" },
-  { value: "filiere", label: "Série complète" },
+const scopes = () => [
+  { value: "epreuve", label: tStatic("adm_plans.scope_epreuve") },
+  { value: "matiere_annee", label: tStatic("adm_plans.scope_matiere_annee") },
+  { value: "matiere", label: tStatic("adm_plans.scope_matiere") },
+  { value: "annee", label: tStatic("adm_plans.scope_annee") },
+  { value: "filiere", label: tStatic("adm_plans.scope_filiere") },
 ];
-const SCOPE_LABEL = Object.fromEntries(SCOPES.map((s) => [s.value, s.label])) as Record<string, string>;
+const scopeLabel = (value: string) => scopes().find((s) => s.value === value)?.label ?? value;
 
 interface Formulaire {
   scope: string;
@@ -63,6 +64,7 @@ function versFormulaire(p: PlanAdmin): Formulaire {
  *  supprimée) pour conserver l'historique. Le prix et la durée sont copiés à
  *  l'achat : modifier une formule n'affecte pas les abonnements existants. */
 export function PlansPanel({ token }: { token: string }) {
+  const t = useT();
   const { showToast } = useToast();
   const [plans, setPlans] = useState<PlanAdmin[] | null>(null);
   const [erreur, setErreur] = useState(false);
@@ -86,7 +88,7 @@ export function PlansPanel({ token }: { token: string }) {
     const prix = Number(f.prix);
     const duree = Number(f.duree_jours);
     if (!f.nom_fr.trim() || !Number.isInteger(prix) || prix < 1 || !Number.isInteger(duree) || duree < 1) {
-      showToast("Nom, prix (≥ 1) et durée (≥ 1 jour) sont obligatoires.", "error");
+      showToast(t("adm_plans.nom_prix_1_et_duree"), "error");
       return;
     }
     const corps = {
@@ -102,11 +104,11 @@ export function PlansPanel({ token }: { token: string }) {
     try {
       if (edition.id === null) await api.post("/api/admin/plans", { ...corps, scope: f.scope }, authHeaders(token));
       else await api.put(`/api/admin/plans/${edition.id}`, corps, authHeaders(token));
-      showToast(edition.id === null ? "Formule créée." : "Formule mise à jour.", "success");
+      showToast(edition.id === null ? t("adm_plans.formule_creee") : t("adm_plans.formule_mise_a_jour"), "success");
       setEdition(null);
       load();
     } catch (err) {
-      if (!purgerSessionExpiree(err)) showToast(err instanceof ApiError ? "Formule refusée par le serveur." : "Échec de l'enregistrement.", "error");
+      if (!purgerSessionExpiree(err)) showToast(err instanceof ApiError ? t("adm_plans.formule_refusee_par_le_serveur") : t("adm_plans.echec_de_l_enregistrement"), "error");
     }
   }
 
@@ -115,27 +117,27 @@ export function PlansPanel({ token }: { token: string }) {
       await api.put(`/api/admin/plans/${p.id}`, { actif: !p.actif }, authHeaders(token));
       load();
     } catch (err) {
-      if (!purgerSessionExpiree(err)) showToast("Échec du changement d'état.", "error");
+      if (!purgerSessionExpiree(err)) showToast(t("adm_plans.echec_du_changement_d_etat"), "error");
     }
   }
 
   async function supprimer(p: PlanAdmin) {
     try {
       const r = await api.del<{ archived: boolean }>(`/api/admin/plans/${p.id}`, authHeaders(token));
-      showToast(r?.archived ? "Formule archivée (déjà achetée)." : "Formule supprimée.", "success");
+      showToast(r?.archived ? t("adm_plans.formule_archivee_deja_achetee") : t("adm_plans.formule_supprimee"), "success");
       setASupprimer(null);
       load();
     } catch (err) {
-      if (!purgerSessionExpiree(err)) showToast("Échec de la suppression.", "error");
+      if (!purgerSessionExpiree(err)) showToast(t("adm_plans.echec_de_la_suppression"), "error");
     }
   }
 
   if (erreur)
     return (
       <div role="alert" className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction">
-        <p>Les formules n'ont pas pu être chargées.</p>
+        <p>{t("adm_plans.les_formules_n_ont_pas")}</p>
         <button type="button" onClick={load} className="mt-2 underline">
-          Réessayer
+          {t("common.retry")}
         </button>
       </div>
     );
@@ -153,14 +155,14 @@ export function PlansPanel({ token }: { token: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-serif-brand text-lg">Formules d'abonnement</h2>
+        <h2 className="font-serif-brand text-lg">{t("adm_plans.formules_d_abonnement")}</h2>
         <button
           type="button"
           onClick={() => setEdition(edition === null ? { id: null, form: VIDE } : null)}
           className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-4 text-sm"
         >
           {edition === null ? <Plus size={15} strokeWidth={1.75} aria-hidden="true" /> : <X size={15} strokeWidth={1.75} aria-hidden="true" />}
-          {edition === null ? "Nouvelle formule" : "Annuler"}
+          {edition === null ? t("adm_plans.nouvelle_formule") : "Annuler"}
         </button>
       </div>
 
@@ -183,27 +185,27 @@ export function PlansPanel({ token }: { token: string }) {
               onChange={(e) => set({ scope: e.target.value })}
               className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 text-sm disabled:opacity-60"
             >
-              {SCOPES.map((s) => (
+              {scopes().map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>
               ))}
             </select>
           </div>
-          <Field label="Prix (FCFA)" value={edition.form.prix} onChange={(v) => set({ prix: v.replace(/\D/g, "") })} obligatoire />
-          <Field label="Nom (français)" value={edition.form.nom_fr} onChange={(v) => set({ nom_fr: v })} obligatoire />
-          <Field label="Nom (anglais)" value={edition.form.nom_en} onChange={(v) => set({ nom_en: v })} placeholder="Repli : nom français" />
-          <Field label="Description (français)" value={edition.form.description_fr} onChange={(v) => set({ description_fr: v })} />
-          <Field label="Description (anglais)" value={edition.form.description_en} onChange={(v) => set({ description_en: v })} />
-          <Field label="Durée (jours)" value={edition.form.duree_jours} onChange={(v) => set({ duree_jours: v.replace(/\D/g, "") })} obligatoire />
-          <Field label="Ordre d'affichage" value={edition.form.ordre} onChange={(v) => set({ ordre: v.replace(/\D/g, "") })} />
+          <Field label={t("adm_plans.prix_fcfa")} value={edition.form.prix} onChange={(v) => set({ prix: v.replace(/\D/g, "") })} obligatoire />
+          <Field label={t("adm_plans.nom_francais")} value={edition.form.nom_fr} onChange={(v) => set({ nom_fr: v })} obligatoire />
+          <Field label={t("adm_plans.nom_anglais")} value={edition.form.nom_en} onChange={(v) => set({ nom_en: v })} placeholder={t("adm_plans.repli_nom_francais")} />
+          <Field label={t("adm_plans.description_francais")} value={edition.form.description_fr} onChange={(v) => set({ description_fr: v })} />
+          <Field label={t("adm_plans.description_anglais")} value={edition.form.description_en} onChange={(v) => set({ description_en: v })} />
+          <Field label={t("adm_plans.duree_jours")} value={edition.form.duree_jours} onChange={(v) => set({ duree_jours: v.replace(/\D/g, "") })} obligatoire />
+          <Field label={t("adm_plans.ordre_d_affichage")} value={edition.form.ordre} onChange={(v) => set({ ordre: v.replace(/\D/g, "") })} />
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" checked={edition.form.actif} onChange={(e) => set({ actif: e.target.checked })} />
-            Visible par les élèves
+            {t("adm_plans.visible_par_les_eleves")}
           </label>
           <div className="sm:col-span-2">
             <button type="submit" className="min-h-[44px] rounded-full bg-ink px-6 text-sm font-medium text-paper">
-              {edition.id === null ? "Créer la formule" : "Enregistrer"}
+              {edition.id === null ? t("adm_plans.creer_la_formule") : "Enregistrer"}
             </button>
           </div>
         </form>
@@ -215,28 +217,28 @@ export function PlansPanel({ token }: { token: string }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-serif-brand text-base">
-                  {p.nom_fr} <span className="font-mono-tag text-xs text-slate">· {SCOPE_LABEL[p.scope] ?? p.scope}</span>
+                  {p.nom_fr} <span className="font-mono-tag text-xs text-slate">· {scopeLabel(p.scope)}</span>
                 </p>
                 <p className="mt-0.5 font-mono-tag text-sm">
                   {p.prix} FCFA <span className="text-[10px] text-slate">/ {p.duree_jours} j</span>
                 </p>
                 {p.description_fr && <p className="mt-1 text-xs text-ink-soft">{p.description_fr}</p>}
                 <p className="mt-1 text-[11px] text-slate">
-                  {p.nb_abonnements} abonnement(s) · {p.actif ? "visible" : "masquée"}
-                  {!p.nom_en && " · pas de traduction anglaise"}
+                  {p.nb_abonnements} abonnement(s) · {p.actif ? "visible" : t("adm_plans.masquee")}
+                  {!p.nom_en && t("adm_plans.pas_de_traduction_anglaise")}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <button type="button" onClick={() => setEdition({ id: p.id, form: versFormulaire(p) })} className="min-h-[36px] rounded-full border border-ink-soft/25 px-3 text-xs">
-                  Modifier
+                  {t("profile.modifier")}
                 </button>
                 <button type="button" onClick={() => void basculer(p)} className="min-h-[36px] rounded-full border border-ink-soft/25 px-3 text-xs">
-                  {p.actif ? "Masquer" : "Afficher"}
+                  {p.actif ? t("adm_plans.hide") : t("adm_plans.show")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setASupprimer(p)}
-                  aria-label={`Supprimer la formule ${p.nom_fr}`}
+                  aria-label={t("adm_plans.supprimer_la_formule_nom_fr", { nom_fr: p.nom_fr })}
                   className="flex h-9 w-9 items-center justify-center rounded-full text-correction hover:bg-correction-soft"
                 >
                   <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -249,13 +251,13 @@ export function PlansPanel({ token }: { token: string }) {
 
       {aSupprimer && (
         <ConfirmDialog
-          title="Supprimer la formule ?"
+          title={t("adm_plans.supprimer_la_formule")}
           message={
             aSupprimer.nb_abonnements > 0
-              ? `« ${aSupprimer.nom_fr} » a déjà été achetée ${aSupprimer.nb_abonnements} fois : elle sera archivée (masquée), pas supprimée.`
-              : `« ${aSupprimer.nom_fr} » sera définitivement supprimée.`
+              ? t("adm_plans.nom_fr_a_deja_ete", { nom_fr: aSupprimer.nom_fr, nb_abonnements: aSupprimer.nb_abonnements })
+              : t("adm_plans.nom_fr_sera_definitivement_supprimee", { nom_fr: aSupprimer.nom_fr })
           }
-          confirmLabel={aSupprimer.nb_abonnements > 0 ? "Archiver" : "Supprimer"}
+          confirmLabel={aSupprimer.nb_abonnements > 0 ? t("adm_plans.archive") : t("profile.supprimer")}
           tone="danger"
           onConfirm={() => supprimer(aSupprimer)}
           onClose={() => setASupprimer(null)}

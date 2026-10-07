@@ -1,4 +1,3 @@
-import { useT } from "../i18n/I18nProvider";
 import { ArrowLeft, BookOpen, ChevronRight, GraduationCap, Lock, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -8,6 +7,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { classeLabel } from "../lib/referentiel";
 import { formatRelativeTime } from "../lib/time";
 import { Logo } from "../components/Logo";
+import { useT } from "../i18n/I18nProvider";
 
 /**
  * Accueil public, organisé en DECK séquentiel (pas tout en même temps) :
@@ -140,7 +140,7 @@ export function HomePage() {
       <section>
         <div className="mb-4 flex items-center justify-between gap-3">
           {niveauActif ? (
-            <nav aria-label="Fil d'Ariane" className="flex min-w-0 items-center gap-1 font-mono-tag text-xs">
+            <nav aria-label={t("homepage.fil_d_ariane")} className="flex min-w-0 items-center gap-1 font-mono-tag text-xs">
               <button
                 type="button"
                 onClick={() => setNiveauActif(null)}

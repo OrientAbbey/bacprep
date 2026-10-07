@@ -3,6 +3,7 @@ import { Bot, Send, X } from "lucide-react";
 import { api, ApiError } from "../../api/client";
 import { useToast } from "../../components/Toast";
 import { authHeaders, purgerSessionExpiree } from "./shared";
+import { useT } from "../../i18n/I18nProvider";
 
 interface Action {
   token: string;
@@ -36,6 +37,7 @@ export function AdminAgentDock({
   onNaviguer: (onglet: string) => void;
   onActionFaite: () => void;
 }) {
+  const t = useT();
   const { showToast } = useToast();
   const [ouvert, setOuvert] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -60,7 +62,7 @@ export function AdminAgentDock({
       if (r.navigation) onNaviguer(r.navigation);
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
-      const detail = err instanceof ApiError && err.status === 429 ? "Limite d'utilisation atteinte — réessaie plus tard." : "L'assistant est momentanément indisponible.";
+      const detail = err instanceof ApiError && err.status === 429 ? t("adm_dock.limite_d_utilisation_atteinte_reessaie") : t("adm_dock.l_assistant_est_momentanement_indisponible");
       setMessages((m) => [...m, { role: "assistant", content: detail }]);
     } finally {
       setAttente(false);
@@ -79,7 +81,7 @@ export function AdminAgentDock({
       onActionFaite();
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
-      showToast(err instanceof ApiError && err.status === 409 ? "Cette action a déjà été exécutée." : "L'action a échoué ou a expiré.", "error");
+      showToast(err instanceof ApiError && err.status === 409 ? t("adm_dock.cette_action_a_deja_ete") : t("adm_dock.l_action_a_echoue_ou"), "error");
       marquer(index, a.token);
     }
   }
@@ -89,25 +91,25 @@ export function AdminAgentDock({
       <button
         type="button"
         onClick={() => setOuvert(true)}
-        aria-label="Ouvrir l'assistant de la console"
+        aria-label={t("adm_dock.ouvrir_l_assistant_de_la")}
         className="fixed bottom-4 left-4 z-40 flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper shadow-lg"
       >
         <Bot size={16} strokeWidth={1.75} aria-hidden="true" />
-        Assistant console
+        {t("adm_dock.assistant_console")}
       </button>
     );
 
   return (
     <section
       role="dialog"
-      aria-label="Assistant de la console"
+      aria-label={t("adm_dock.assistant_de_la_console")}
       className="fixed bottom-4 left-4 z-40 flex h-[min(34rem,calc(100vh-2rem))] w-[min(24rem,calc(100vw-2rem))] flex-col rounded-lg border border-ink-soft/20 bg-paper-raised shadow-xl"
     >
       <header className="flex items-center justify-between border-b border-ink-soft/15 px-3 py-2">
         <p className="flex items-center gap-2 font-serif-brand text-sm">
-          <Bot size={15} strokeWidth={1.75} aria-hidden="true" /> Assistant de la console
+          <Bot size={15} strokeWidth={1.75} aria-hidden="true" /> {t("adm_dock.assistant_de_la_console")}
         </p>
-        <button type="button" onClick={() => setOuvert(false)} aria-label="Fermer l'assistant" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-highlight-soft">
+        <button type="button" onClick={() => setOuvert(false)} aria-label={t("assistant.fermer_l_assistant")} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-highlight-soft">
           <X size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </header>
@@ -115,8 +117,7 @@ export function AdminAgentDock({
       <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm" aria-live="polite">
         {messages.length === 0 && (
           <p className="text-xs text-ink-soft">
-            Pose une question (« combien de signalements ouverts ? », « montre les utilisateurs récents ») ou demande une action
-            (« passe la formule Série à 5000 FCFA »). Les modifications te sont d'abord proposées : rien n'est fait sans ta confirmation.
+            {t("adm_dock.pose_une_question_combien_de")}
           </p>
         )}
         {messages.map((m, i) => (
@@ -126,21 +127,21 @@ export function AdminAgentDock({
             </p>
             {m.actions?.filter((a) => !m.traitees?.includes(a.token)).map((a) => (
               <div key={a.token} className="mt-2 rounded-lg border border-highlight/50 bg-highlight-soft p-2 text-left text-xs">
-                <p className="font-medium">Action proposée</p>
+                <p className="font-medium">{t("adm_dock.action_proposee")}</p>
                 <p className="mt-0.5">{a.resume}</p>
                 <div className="mt-2 flex gap-2">
                   <button type="button" onClick={() => void confirmer(i, a)} className="min-h-[36px] rounded-full bg-ink px-4 text-paper">
-                    Confirmer
+                    {t("common.confirm")}
                   </button>
                   <button type="button" onClick={() => marquer(i, a.token)} className="min-h-[36px] rounded-full border border-ink-soft/30 px-4">
-                    Ignorer
+                    {t("adm_dock.ignorer")}
                   </button>
                 </div>
               </div>
             ))}
           </div>
         ))}
-        {attente && <p className="text-xs text-slate">L'assistant réfléchit…</p>}
+        {attente && <p className="text-xs text-slate">{t("adm_dock.l_assistant_reflechit")}</p>}
         <div ref={bas} />
       </div>
 
@@ -155,11 +156,11 @@ export function AdminAgentDock({
           value={saisie}
           onChange={(e) => setSaisie(e.target.value)}
           maxLength={2000}
-          placeholder="Ta question ou ta demande…"
-          aria-label="Message à l'assistant"
+          placeholder={t("adm_dock.ta_question_ou_ta_demande")}
+          aria-label={t("adm_dock.message_a_l_assistant")}
           className="min-h-[44px] min-w-0 flex-1 rounded-full border border-ink-soft/25 bg-paper px-3 text-sm"
         />
-        <button type="submit" disabled={attente || !saisie.trim()} aria-label="Envoyer" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-paper disabled:opacity-50">
+        <button type="submit" disabled={attente || !saisie.trim()} aria-label={t("common.send")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-paper disabled:opacity-50">
           <Send size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </form>

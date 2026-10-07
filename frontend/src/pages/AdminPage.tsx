@@ -16,6 +16,7 @@ import { SignalementsPanel } from "./admin/SignalementsPanel";
 import { StatsPanel } from "./admin/StatsPanel";
 import { UtilisateursPanel } from "./admin/UtilisateursPanel";
 import { authHeaders } from "./admin/shared";
+import { useT } from "../i18n/I18nProvider";
 
 type Onglet =
   | "epreuves"
@@ -35,6 +36,7 @@ const ONGLETS: readonly Onglet[] = ["epreuves", "import", "sauvegardes", "utilis
  * battement de cœur du verrou. Chaque onglet vit dans son propre panneau
  * (pages/admin/*) — ce fichier ne fait que le routage interne. */
 export function AdminPage() {
+  const t = useT();
   const { showToast } = useToast();
   const { user } = useAuth();
   const email = user?.email ?? "";
@@ -105,13 +107,13 @@ export function AdminPage() {
   // Même purge, sans valeur de retour — à passer aux panneaux qui n'ont pas
   // accès à setToken (EpreuvesPanel gère ses 401 localement).
   function onSessionExpiree() {
-    handle401(new ApiError(401, "expirée"));
+    handle401(new ApiError(401, t("adm.expiree")));
   }
 
   // 401 signalé par un panneau distant (purgerSessionExpiree) : le shell
   // purge sa session — la page repasse par le formulaire SANS rechargement.
   useEffect(() => {
-    const handler = () => handle401(new ApiError(401, "expirée"));
+    const handler = () => handle401(new ApiError(401, t("adm.expiree")));
     window.addEventListener("admin:session-expiree", handler);
     return () => window.removeEventListener("admin:session-expiree", handler);
   }, []);
@@ -188,12 +190,12 @@ export function AdminPage() {
       // Le cookie est déjà posé : charge les stats immédiatement au lieu de
       // laisser le tableau de bord sans compteurs jusqu'à un rafraîchissement.
       void loadStats("actif");
-      showToast(`Connecté en tant que ${email}.`, "success");
+      showToast(t("adm.connecte_en_tant_que_email", { email: email }), "success");
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setBlocker(err.detail as { message: string; active_email: string });
       } else {
-        setError("Connexion refusée — vérifie le jeton d'accès.");
+        setError(t("adm.connexion_refusee_verifie_le_jeton"));
       }
     }
   }
@@ -213,7 +215,7 @@ export function AdminPage() {
       // déconnexion alors que la session est toujours active — le prochain
       // appel du navigateur repartirait avec le cookie. Prévenir l'admin et
       // le laisser réessayer.
-      setError("Déconnexion impossible — la session reste active côté serveur. Réessaie.");
+      setError(t("adm.deconnexion_impossible_la_session_reste"));
       return;
     }
     // Reset complet du formulaire : sans lui, les identifiants de la
@@ -223,7 +225,7 @@ export function AdminPage() {
     setLoginToken("");
     setError(null);
     setBlocker(null);
-    showToast("Déconnexion admin réussie.", "info");
+    showToast(t("adm.deconnexion_admin_reussie"), "info");
   }
 
   if (verification) {
@@ -233,7 +235,7 @@ export function AdminPage() {
           aria-hidden="true"
           className="h-4 w-4 animate-spin rounded-full border-2 border-ink-soft/25 border-t-ink motion-reduce:animate-none"
         />
-        Vérification de la session administrateur…
+        {t("adm.verification_de_la_session_administrateur")}
       </div>
     );
   }
@@ -244,19 +246,19 @@ export function AdminPage() {
         onSubmit={onLoginSubmit}
         className="mx-auto max-w-sm space-y-4 rounded-lg border border-ink-soft/15 bg-paper-raised p-6"
       >
-        <h1 className="font-serif-brand text-xl">Connexion administrateur</h1>
+        <h1 className="font-serif-brand text-xl">{t("adm.connexion_administrateur")}</h1>
         <p className="text-sm text-ink-soft">
-          Compte : <span className="font-medium text-ink">{email}</span>
+          {t("adm.compte")} <span className="font-medium text-ink">{email}</span>
         </p>
         <div>
           <label htmlFor="admin-login-token" className="mb-1 block font-mono-tag text-[10px] text-ink-soft">
-            Jeton d'accès
+            {t("adm.jeton_d_acces")}
           </label>
           <div className="relative">
             <input
               id="admin-login-token"
               type={showToken ? "text" : "password"}
-              placeholder="Jeton d'accès (voir ADMIN_TOKEN)"
+              placeholder={t("adm.jeton_d_acces_voir_admin")}
               value={loginToken}
               onChange={(e) => setLoginToken(e.target.value)}
               autoComplete="current-password"
@@ -268,7 +270,7 @@ export function AdminPage() {
             <button
               type="button"
               onClick={() => setShowToken((v) => !v)}
-              aria-label={showToken ? "Masquer le jeton" : "Afficher le jeton"}
+              aria-label={showToken ? t("adm.masquer_le_jeton") : t("adm.afficher_le_jeton")}
               className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full hover:bg-highlight-soft after:absolute after:-inset-1.5 after:rounded-full after:content-['']"
             >
               {showToken ? (
@@ -292,12 +294,12 @@ export function AdminPage() {
               onClick={() => login(true)}
               className="min-h-[44px] rounded-full bg-correction px-4 text-xs font-medium text-paper"
             >
-              Forcer la connexion
+              {t("adm.forcer_la_connexion")}
             </button>
           </div>
         )}
         <button type="submit" className="min-h-[44px] w-full rounded-full bg-ink text-sm font-medium text-paper">
-          Se connecter
+          {t("login.submit")}
         </button>
       </form>
     );
@@ -306,39 +308,39 @@ export function AdminPage() {
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
-        <h1 className="font-serif-brand text-2xl">Back-office</h1>
+        <h1 className="font-serif-brand text-2xl">{t("adm.back_office")}</h1>
         <button
           onClick={logoutAdmin}
           className="min-h-[40px] rounded-full border border-correction/40 px-4 text-sm text-correction"
         >
-          Déconnexion admin
+          {t("adm.deconnexion_admin")}
         </button>
       </div>
 
       {stats?.demo_en_production && (
         <div role="alert" className="rounded-lg border border-correction/40 bg-correction-soft p-3 text-sm text-correction">
-          <strong>DEMO_MODE actif en production</strong> : n'importe quel compte peut s'accorder un abonnement
-          gratuit. Mets <code>DEMO_MODE=false</code> sur Render.
+          <strong>{t("adm.demo_mode_actif_en_production")}</strong> : n'importe quel compte peut s'accorder un abonnement
+          gratuit. Mets <code>{t("adm.demo_mode_false")}</code> sur Render.
         </div>
       )}
       {stats && <StatsPanel stats={stats} />}
 
       <div
         role="tablist"
-        aria-label="Sections du back-office"
+        aria-label={t("adm.sections_du_back_office")}
         className="flex flex-wrap gap-1 rounded-full border border-ink-soft/20 p-1 font-mono-tag text-[10px] w-fit"
       >
         {(
           [
-            ["epreuves", "Épreuves"],
-            ["import", "Import massif"],
-            ["sauvegardes", "Sauvegardes"],
-            ["utilisateurs", `Utilisateurs${stats?.utilisateurs ? ` (${stats.utilisateurs})` : ""}`],
-            ["formules", "Formules"],
-            ["parametres", "Paramètres"],
-            ["notifications", "Notifications"],
-            ["signalements", `Signalements${stats?.signalements_ouverts ? ` (${stats.signalements_ouverts})` : ""}`],
-            ["journal", "Journal"],
+            ["epreuves", t("adm.tab_exams")],
+            ["import", t("adm.tab_import")],
+            ["sauvegardes", t("adm_backup.sauvegardes")],
+            ["utilisateurs", `${t("adm_users.utilisateurs")}${stats?.utilisateurs ? ` (${stats.utilisateurs})` : ""}`],
+            ["formules", t("adm.tab_plans")],
+            ["parametres", t("adm.parametres")],
+            ["notifications", t("nav.notifications")],
+            ["signalements", `${t("adm_reports.signalements")}${stats?.signalements_ouverts ? ` (${stats.signalements_ouverts})` : ""}`],
+            ["journal", t("adm.tab_log")],
           ] as [Onglet, string][]
         ).map(([v, label]) => (
           <button

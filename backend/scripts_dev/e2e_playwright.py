@@ -243,6 +243,12 @@ def t_anglais(page: Page) -> None:
     check("modale de signalement en anglais", page.get_by_text("What is the problem?").is_visible() and page.get_by_text("Broken or missing image").is_visible())
     page.get_by_role("button", name="Cancel").click()
     page.screenshot(path=f"{SHOTS}/09-lecteur-en.png")
+    page.goto(f"{BASE}/profil")
+    page.wait_for_selector("[role=tablist]")
+    for attendu in ("Subscriptions", "My notes", "Activity", "Privacy", "Log out"):
+        check(f"profil EN : « {attendu} »", attendu.lower() in page.locator("body").inner_text().lower(), "absent")
+    for interdit in ("Abonnements", "Mes notes", "Activité", "Se déconnecter", "Membre depuis"):
+        check(f"profil EN : plus de « {interdit} »", interdit.lower() not in page.locator("body").inner_text().lower(), "encore en français")
     page.evaluate("localStorage.setItem('lang', 'fr')")
 
 
@@ -318,6 +324,21 @@ def t_admin(page: Page) -> None:
     page.goto(f"{BASE}/abonnement")
     page.wait_for_selector("text=FCFA")
     check("après confirmation : formule passée à 5000 FCFA", page.get_by_text("5000 FCFA").first.is_visible())
+
+    # Console admin entièrement en anglais : aucune chaîne française d'interface ne doit subsister.
+    page.evaluate("localStorage.setItem('lang', 'en')")
+    page.goto(f"{BASE}/admin")
+    page.wait_for_selector("[role=tablist]")
+    francais = ("utilisateurs", "paramètres", "signalements", "sauvegardes", "enregistrer", "supprimer", "statistiques",
+                "déconnexion", "journal d'audit", "aucun ", "nouvelle formule", "créer la formule", "chargement")
+    for onglet in ("Exams", "Bulk import", "Backups", "Users", "Plans", "Settings", "Notifications", "Reports", "Log"):
+        page.get_by_role("tab", name=re.compile(f"^{onglet}")).first.click()
+        page.wait_for_timeout(500)
+        corps = page.locator("body").inner_text().lower()
+        restes = [m for m in francais if m in corps]
+        check(f"admin EN · onglet {onglet} sans français résiduel", not restes, f"trouvé : {restes}")
+    page.screenshot(path=f"{SHOTS}/10-admin-en.png")
+    page.evaluate("localStorage.setItem('lang', 'fr')")
     page.screenshot(path=f"{SHOTS}/07-admin-assistant.png")
 
 

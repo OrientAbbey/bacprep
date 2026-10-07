@@ -2,7 +2,7 @@ import { Avatar, INPUT_MAX_HEIGHT_PX, MessageComposer } from "../../components/c
 import { Bot, Check, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
-import { ASSISTANT_SIGNATURE, ASSISTANT_TITRE, type Message } from "../../components/AssistantPanel";
+import { assistantSignature, ASSISTANT_TITRE, type Message } from "../../components/AssistantPanel";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import { dateLongue, heureCourte } from "../../lib/dates";
 import { streamAdminAsk, type AdminConversation, type AdminStreamEvent } from "../../lib/streaming";
@@ -14,6 +14,7 @@ import {
   type AdminEpreuveSnapshot,
   type ModificationsEpreuve,
 } from "../../lib/adminAssistant";
+import { useT } from "../../i18n/I18nProvider";
 
 
 /**
@@ -57,6 +58,7 @@ export function AdminAssistantPanel({
    * `modification-form`). */
   onAppliquer: (modifications: ModificationsEpreuve) => void;
 }) {
+  const t = useT();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -294,7 +296,7 @@ export function AdminAssistantPanel({
             <div className="min-w-0">
               <h2 className="font-serif-brand text-sm leading-tight">{ASSISTANT_TITRE}</h2>
               <p className="font-mono-tag text-[10px] text-slate">
-                {ASSISTANT_SIGNATURE} · back-office · {epreuveId ? "discussion enregistrée" : "éphémère (rien n'est enregistré)"}
+                {assistantSignature()} · back-office · {epreuveId ? t("adm_ai.discussion_enregistree") : t("adm_ai.ephemere_rien_n_est_enregistre")}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -302,17 +304,17 @@ export function AdminAssistantPanel({
                 type="button"
                 onClick={nouvelleConversation}
                 disabled={messages.length === 0 || sending}
-                title="Nouvelle conversation (efface l'échange courant)"
+                title={t("adm_ai.nouvelle_conversation_efface_l_echange")}
                 className="relative flex h-8 items-center gap-1 rounded-full border border-ink-soft/25 px-2.5 font-mono-tag text-[10px] text-ink-soft after:absolute after:-inset-1.5 after:rounded-full after:content-[''] disabled:opacity-40"
               >
                 <Plus size={12} strokeWidth={2} aria-hidden="true" />
-                Nouvelle conversation
+                {t("adm_ai.nouvelle_conversation")}
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                title="Fermer l'assistant"
-                aria-label="Fermer l'assistant"
+                title={t("assistant.fermer_l_assistant")}
+                aria-label={t("assistant.fermer_l_assistant")}
                 className="relative p-1 text-ink-soft hover:text-ink after:absolute after:-inset-[9px] after:content-['']"
               >
                 <X size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -322,28 +324,28 @@ export function AdminAssistantPanel({
           {/* Bandeau contexte : rappelle QUELLE épreuve est snapshottée
               (le contenu réel est renvoyé à chaque envoi, jamais figé). */}
           <p className="mt-1.5 pb-2 font-mono-tag text-[10px] text-ink-soft">
-            Contexte : épreuve en cours — {resumeEpreuveName({ ...form, statut })}
+            {t("adm_ai.contexte_epreuve_en_cours_resumeepreuvename", { resumeEpreuveName: resumeEpreuveName({ ...form, statut }) })}
           </p>
         </div>
 
         <div
           ref={scrollRef}
           role="log"
-          aria-label={`Discussion avec ${ASSISTANT_TITRE}`}
+          aria-label={t("assistant.discussion_avec_v0", { v0: ASSISTANT_TITRE })}
           className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4"
         >
           {enChargement && (
             <div className="pt-6 text-center">
-              <p className="text-sm text-slate">Chargement de la discussion…</p>
+              <p className="text-sm text-slate">{t("adm_ai.chargement_de_la_discussion")}</p>
             </div>
           )}
 
           {messages.length === 0 && !sending && !enChargement && (
             <div className="pt-6 text-center">
               <Bot size={28} strokeWidth={1.5} aria-hidden="true" className="mx-auto text-slate" />
-              <p className="mt-2 text-sm font-medium">Pose ta première question</p>
+              <p className="mt-2 text-sm font-medium">{t("assistant.pose_ta_premiere_question")}</p>
               <p className="mt-1 text-xs text-slate">
-                Reprends un exercice, vérifie le Markdown, ou demande une piste de corrigé pour cette épreuve.
+                {t("adm_ai.reprends_un_exercice_verifie_le")}
               </p>
             </div>
           )}
@@ -376,11 +378,11 @@ export function AdminAssistantPanel({
             messages[messages.length - 1]?.role === "assistant" &&
             messages[messages.length - 1]?.content === "" && (
               <div className="flex items-end gap-2">
-                <Avatar role="assistant" nom={ASSISTANT_SIGNATURE} />
+                <Avatar role="assistant" nom={assistantSignature()} />
                 <p className="text-sm text-slate">
                   {reconnectAttempt > 0
                     ? `Connexion instable — reconnexion (${reconnectAttempt}/3)…`
-                    : `${ASSISTANT_SIGNATURE} génère…`}
+                    : t("adm_ai.generating", { nom: assistantSignature() })}
                 </p>
               </div>
             )}
@@ -402,8 +404,8 @@ export function AdminAssistantPanel({
           onKeyDown={onInputKeyDown}
           onSend={submitQuestion}
           queueCount={queue.length}
-          placeholder="Pose ta question sur l'épreuve… (Maj+Entrée pour une nouvelle ligne)"
-          ariaLabel={`Question à ${ASSISTANT_TITRE}`}
+          placeholder={t("adm_ai.pose_ta_question_sur_l")}
+          ariaLabel={t("adm_ai.question_a_v0", { v0: ASSISTANT_TITRE })}
         />
       </div>
     </>
@@ -433,6 +435,7 @@ function ChatBubble({
   onEditer?: (contenu: string) => void;
   onRegenerer?: () => void;
 }) {
+  const t = useT();
   const isUser = m.role === "user";
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(m.content);
@@ -460,10 +463,10 @@ function ChatBubble({
 
   return (
     <div className={`flex items-end gap-2 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-      <Avatar role={m.role} nom={isUser ? "Admin" : ASSISTANT_SIGNATURE} />
+      <Avatar role={m.role} nom={isUser ? "Admin" : assistantSignature()} />
       <div className="min-w-0 max-w-[78%]">
         <p className={`mb-0.5 flex items-center gap-1.5 font-mono-tag text-[10px] text-slate ${isUser ? "flex-row-reverse" : ""}`}>
-          <span>{isUser ? "Admin" : ASSISTANT_SIGNATURE}</span>
+          <span>{isUser ? "Admin" : assistantSignature()}</span>
           {heure && (
             <span title={titreDate ?? undefined} className="text-slate/70">
               {heure}
@@ -476,7 +479,7 @@ function ChatBubble({
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}
               rows={3}
-              aria-label="Modifier ta question"
+              aria-label={t("assistant.modifier_ta_question")}
               className="w-full resize-y rounded-[2px] border border-ink-soft/20 bg-paper-raised px-3 py-2 text-sm text-ink outline-none"
             />
             <div className="mt-2 flex items-center gap-2">
@@ -487,14 +490,14 @@ function ChatBubble({
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-valide px-4 text-xs font-medium text-paper disabled:opacity-40"
               >
                 <Check size={12} strokeWidth={2.5} aria-hidden="true" />
-                Valider
+                {t("assistant.valider")}
               </button>
               <button
                 type="button"
                 onClick={() => setEditing(false)}
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-ink-soft/25 px-4 text-xs text-ink-soft hover:text-ink"
               >
-                Annuler
+                {t("common.cancel")}
               </button>
             </div>
           </div>
@@ -516,7 +519,7 @@ function ChatBubble({
                 className="flex min-h-[44px] items-center gap-1 rounded-full bg-valide px-3 text-xs font-medium text-paper"
               >
                 <Check size={12} strokeWidth={2.5} aria-hidden="true" />
-                Appliquer au sujet
+                {t("adm_ai.appliquer_au_sujet")}
               </button>
             )}
             {modifs.corrige !== undefined && (
@@ -526,7 +529,7 @@ function ChatBubble({
                 className="flex min-h-[44px] items-center gap-1 rounded-full bg-valide px-3 text-xs font-medium text-paper"
               >
                 <Check size={12} strokeWidth={2.5} aria-hidden="true" />
-                Appliquer au corrigé
+                {t("adm_ai.appliquer_au_corrige")}
               </button>
             )}
             {modifs.form !== undefined && (
@@ -536,7 +539,7 @@ function ChatBubble({
                 className="flex min-h-[44px] items-center gap-1 rounded-full bg-valide px-3 text-xs font-medium text-paper"
               >
                 <Check size={12} strokeWidth={2.5} aria-hidden="true" />
-                Appliquer au formulaire
+                {t("adm_ai.appliquer_au_formulaire")}
               </button>
             )}
           </div>
@@ -547,22 +550,22 @@ function ChatBubble({
               <button
                 type="button"
                 onClick={demarrerEdition}
-                title="Modifier ta question et régénérer la réponse"
+                title={t("assistant.modifier_ta_question_et_regenerer")}
                 className="relative inline-flex items-center gap-1 font-mono-tag text-[10px] text-slate hover:text-ink after:absolute after:-inset-[10px] after:content-['']"
               >
                 <Pencil size={11} strokeWidth={1.75} aria-hidden="true" />
-                Modifier
+                {t("profile.modifier")}
               </button>
             )}
             {!isUser && estDernier && onRegenerer && !enCours && (
               <button
                 type="button"
                 onClick={onRegenerer}
-                title="Relancer la même question"
+                title={t("assistant.relancer_la_meme_question")}
                 className="relative inline-flex items-center gap-1 font-mono-tag text-[10px] text-slate hover:text-ink after:absolute after:-inset-[10px] after:content-['']"
               >
                 <RotateCcw size={11} strokeWidth={1.75} aria-hidden="true" />
-                Réessayer
+                {t("common.retry")}
               </button>
             )}
           </div>

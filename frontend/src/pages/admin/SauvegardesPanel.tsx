@@ -6,6 +6,8 @@ import { useToast } from "../../components/Toast";
 import { formatBytes } from "../../lib/format";
 import { ecritureAutorisee, essaiConcerne, nombreAnomalies, pourcentage } from "../../lib/sauvegardes";
 import { authHeaders, erreurDetail, purgerSessionExpiree } from "./shared";
+import { tStatic, useT, currentLocale } from "../../i18n/I18nProvider";
+import { Rich } from "../../components/Rich";
 
 /** Deux modes de restauration, dans l'ordre où l'admin doit les rencontrer.
  *
@@ -16,19 +18,9 @@ import { authHeaders, erreurDetail, purgerSessionExpiree } from "./shared";
  *    serveur le REFUSE si la base contient déjà des épreuves, parce que
  *    recréer des lignes par-dessus un catalogue peuplé le corromprait.
  */
-const MODES: { valeur: "bucket" | "disaster"; titre: string; explication: string }[] = [
-  {
-    valeur: "bucket",
-    titre: "Recharge du stockage",
-    explication:
-      "Réécrit les fichiers manquants à leur clé d'origine. La base n'est pas touchée — c'est le mode à privilégier pour réparer un stockage dégradé.",
-  },
-  {
-    valeur: "disaster",
-    titre: "Restauration complète",
-    explication:
-      "Recrée les épreuves ET leurs fichiers, en préservant les identifiants. Réservé à une base vide : le serveur refuse si des épreuves existent déjà.",
-  },
+const modes = (): { valeur: "bucket" | "disaster"; titre: string; explication: string }[] => [
+  { valeur: "bucket", titre: tStatic("adm_backup.mode_bucket_title"), explication: tStatic("adm_backup.mode_bucket_text") },
+  { valeur: "disaster", titre: tStatic("adm_backup.mode_disaster_title"), explication: tStatic("adm_backup.mode_disaster_text") },
 ];
 
 type Statut = "idle" | "chargement" | "pret" | "erreur";
@@ -49,7 +41,7 @@ type Phase =
 function libelleStatut(status: string): string {
   if (status === "pending") return "En attente…";
   if (status === "running") return "En cours…";
-  if (status === "done") return "Terminé";
+  if (status === "done") return tStatic("adm_import.termine");
   if (status === "error") return "Échec";
   return status;
 }
@@ -74,7 +66,7 @@ function Progression({ fait, total, libelle }: { fait: number; total: number; li
         />
       </div>
       <p className="mt-1 font-mono-tag text-[10px] text-slate">
-        {pct} % — {fait.toLocaleString("fr-FR")} / {total.toLocaleString("fr-FR")} {libelle}
+        {pct} % — {fait.toLocaleString(currentLocale())} / {total.toLocaleString(currentLocale())} {libelle}
       </p>
     </div>
   );
@@ -84,6 +76,7 @@ function Progression({ fait, total, libelle }: { fait: number; total: number; li
  *  de côté n'est PAS une restauration : l'écran doit nommer ce qui a été
  *  laissé, pas seulement dire « échec ». */
 function Anomalies({ job }: { job: SauvegardeJob }) {
+  const t = useT();
   const r = job.report;
   const introuvables = r.introuvables ?? [];
   const incoherences = r.incoherences ?? [];
@@ -99,23 +92,22 @@ function Anomalies({ job }: { job: SauvegardeJob }) {
     <div className="mt-3 rounded-md border border-correction/30 bg-correction-soft p-3 text-sm text-correction">
       <p className="flex items-center gap-2 font-medium">
         <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" />
-        {total} anomalie{total > 1 ? "s" : ""} — la restauration n'est PAS complète
+        {t("adm_backup.anomalies_incomplete", { n: total })}
       </p>
       <ul className="mt-2 max-h-40 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs">
         {introuvables.map((c) => (
           <li key={`i-${c}`}>
-            <code>{c}</code> — absent de la sauvegarde
+            <Rich text={t("adm_backup.c_c_c_absent_de", { c: c })} />
           </li>
         ))}
         {incoherences.map((c, i) => (
           <li key={`h-${c.fichier}-${i}`}>
-            <code>{c.fichier}</code> — empreinte {c.calcule.slice(0, 12)}… au lieu de{" "}
-            {c.annonce.slice(0, 12)}…
+            <Rich text={t("adm_backup.c_fichier_c_empreinte_slice", { fichier: c.fichier, slice: c.calcule.slice(0, 12), slice2: c.annonce.slice(0, 12) })} />
           </li>
         ))}
         {corrompues.map((c) => (
           <li key={`c-${c}`}>
-            <code>{c}</code> — archive corrompue
+            <Rich text={t("adm_backup.c_c_c_archive_corrompue", { c: c })} />
           </li>
         ))}
         {absents.map((a, i) => (
@@ -150,6 +142,7 @@ function Anomalies({ job }: { job: SauvegardeJob }) {
  *     c'est volontaire (voir `PLAN_SAUVEGARDES.md`).
  */
 export function SauvegardesPanel({ token }: { token: string }) {
+  const t = useT();
   const { showToast } = useToast();
   const [inventaire, setInventaire] = useState<SauvegardeInventaire | null>(null);
   const [statut, setStatut] = useState<Statut>("chargement");
@@ -186,7 +179,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
       setStatut("erreur");
-      showToast(erreurDetail(err, "Inventaire des sauvegardes illisible."), "error");
+      showToast(erreurDetail(err, t("adm_backup.inventaire_des_sauvegardes_illisible")), "error");
     }
   }, [token, showToast]);
 
@@ -268,7 +261,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
         setSuiviFige(false);
         setNonceSuivi((n) => n + 1);
         setPhase({ etape: "essai", job: frais });
-        showToast("Le job tourne toujours — suivi relancé.", "info");
+        showToast(t("adm_backup.le_job_tourne_toujours_suivi"), "info");
       }
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
@@ -282,10 +275,10 @@ export function SauvegardesPanel({ token }: { token: string }) {
       const job = await api.post<SauvegardeJob>("/api/admin/sauvegardes/export", {}, authHeaders(token));
       setPhase({ etape: "essai", job });
       setLu(false);
-      showToast("Sauvegarde en cours…", "success");
+      showToast(t("adm_backup.sauvegarde_en_cours"), "success");
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
-      showToast(erreurDetail(err, "Export refusé."), "error");
+      showToast(erreurDetail(err, t("adm_backup.export_refuse")), "error");
     } finally {
       setExportEnCours(false);
     }
@@ -301,10 +294,10 @@ export function SauvegardesPanel({ token }: { token: string }) {
       );
       setPhase({ etape: "essai", job });
       setLu(false);
-      showToast("Essai à blanc lancé — rien n'est écrit pour l'instant.", "info");
+      showToast(t("adm_backup.essai_a_blanc_lance_rien"), "info");
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
-      showToast(erreurDetail(err, "Essai à blanc refusé."), "error");
+      showToast(erreurDetail(err, t("adm_backup.essai_a_blanc_refuse")), "error");
     }
   }
 
@@ -318,10 +311,10 @@ export function SauvegardesPanel({ token }: { token: string }) {
       );
       setPhase({ etape: "essai", job });
       setLu(false);
-      showToast("Restauration lancée.", "success");
+      showToast(t("adm_backup.restauration_lancee"), "success");
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
-      showToast(erreurDetail(err, "Restauration refusée."), "error");
+      showToast(erreurDetail(err, t("adm_backup.restauration_refusee")), "error");
     }
   }
 
@@ -333,11 +326,11 @@ export function SauvegardesPanel({ token }: { token: string }) {
         setSelection("");
         setPhase({ etape: "repos" });
       }
-      showToast("Sauvegarde supprimée.", "success");
+      showToast(t("adm_backup.sauvegarde_supprimee"), "success");
       void chargerInventaire();
     } catch (err) {
       if (purgerSessionExpiree(err)) return;
-      showToast(erreurDetail(err, "Suppression impossible."), "error");
+      showToast(erreurDetail(err, t("adm_backup.suppression_impossible")), "error");
     }
   }
 
@@ -396,12 +389,11 @@ export function SauvegardesPanel({ token }: { token: string }) {
           <div className="min-w-0">
             <p className="font-mono-tag text-xs">{s.nom}</p>
             <p className="mt-0.5 text-sm text-ink-soft">
-              {s.epreuves} épreuve{s.epreuves > 1 ? "s" : ""} · {s.fichiers} fichier
-              {s.fichiers > 1 ? "s" : ""} · {formatBytes(s.taille_octets)}
+              {t("home.exam_count", { n: s.epreuves })} · {t("adm_backup.n_files", { n: s.fichiers })} · {formatBytes(s.taille_octets)}
             </p>
             {s.modifie_le && (
               <p className="text-xs text-slate">
-                {new Date(s.modifie_le).toLocaleString("fr-FR")} · {s.parties.length} partie
+                {new Date(s.modifie_le).toLocaleString(currentLocale())} · {s.parties.length} partie
                 {s.parties.length > 1 ? "s" : ""}
               </p>
             )}
@@ -417,12 +409,12 @@ export function SauvegardesPanel({ token }: { token: string }) {
                   : "border-ink-soft/25 hover:border-highlight/50"
               }`}
             >
-              {selection === s.cle ? "Sélectionnée" : "Restaurer celle-ci"}
+              {selection === s.cle ? t("adm_backup.selectionnee") : "Restaurer celle-ci"}
             </button>
             <button
               type="button"
               onClick={() => setASupprimer(s.cle)}
-              aria-label={`Supprimer la sauvegarde ${s.nom}`}
+              aria-label={t("adm_backup.supprimer_la_sauvegarde_nom", { nom: s.nom })}
               className="flex min-h-[44px] w-11 items-center justify-center rounded-full border border-correction/40 text-correction"
             >
               <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -442,9 +434,9 @@ export function SauvegardesPanel({ token }: { token: string }) {
               contient du HTML. En production (même origine) la fonction
               renvoie le chemin inchangé. */}
           {[
-            ["LISEZMOI.txt", "Procédure de restauration"],
+            ["LISEZMOI.txt", t("adm_backup.procedure_de_restauration")],
             ["manifest.json", "Inventaire complet"],
-            ["index.json", "Empreintes des parties"],
+            ["index.json", t("adm_backup.empreintes_des_parties")],
           ].map(([fichier, libelle]) => (
             <li key={fichier}>
               <a
@@ -475,10 +467,10 @@ export function SauvegardesPanel({ token }: { token: string }) {
               <span>{formatBytes(p.octets)}</span>
               {/* L'empreinte EST la preuve d'intégrité : elle est affichée en
                   clair (tronquée) et copiable en entier via l'info-bulle. */}
-              <span title={p.sha256 ?? "aucune empreinte"} className="font-mono-tag text-[10px]">
+              <span title={p.sha256 ?? t("adm_backup.aucune_empreinte")} className="font-mono-tag text-[10px]">
                 sha256 {p.sha256 ? `${p.sha256.slice(0, 12)}…` : "—"}
               </span>
-              <span>{p.nb_fichiers} fichier{p.nb_fichiers > 1 ? "s" : ""}</span>
+              <span>{t("adm_backup.n_files", { n: p.nb_fichiers })}</span>
             </li>
           ))}
         </ul>
@@ -489,16 +481,12 @@ export function SauvegardesPanel({ token }: { token: string }) {
   return (
     <div className="space-y-6">
       <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
-        <h2 className="font-serif-brand text-lg">Sauvegardes</h2>
+        <h2 className="font-serif-brand text-lg">{t("adm_backup.sauvegardes")}</h2>
         <p className="mt-1 text-sm text-ink-soft">
-          Une sauvegarde contient le catalogue ENTIER : épreuves, sujets, corrigés, images et
-          identifiants. Rien n'est filtré — une sauvegarde partielle semble rassurante et protège mal,
-          puisqu'il faut alors se souvenir de ce qui n'y est pas.
+          {t("adm_backup.une_sauvegarde_contient_le_catalogue")}
         </p>
         <p className="mt-2 text-sm text-ink-soft">
-          L'export est déclenché à la main. Il n'y a ni planification, ni rotation, ni purge
-          automatique : une politique de rétention finit toujours par effacer la bonne sauvegarde au
-          mauvais moment.
+          {t("adm_backup.l_export_est_declenche_a")}
         </p>
         <button
           type="button"
@@ -507,12 +495,11 @@ export function SauvegardesPanel({ token }: { token: string }) {
           className="mt-4 flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-5 text-sm text-paper disabled:opacity-50"
         >
           <HardDriveDownload size={16} strokeWidth={1.75} aria-hidden="true" />
-          {exportEnCours ? "Lancement…" : "Créer une sauvegarde maintenant"}
+          {exportEnCours ? "Lancement…" : t("adm_backup.creer_une_sauvegarde_maintenant")}
         </button>
         {inventaire && (
           <p className="mt-2 text-xs text-slate">
-            {sauvegardes.length} sauvegarde{sauvegardes.length > 1 ? "s" : ""} ·{" "}
-            {formatBytes(inventaire.total_octets)} occupés
+            {t("adm_backup.inventory_line", { n: sauvegardes.length, taille: formatBytes(inventaire.total_octets) })}
           </p>
         )}
       </div>
@@ -523,7 +510,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-serif-brand text-lg">
                 Job <span className="font-mono-tag text-xs">{job.id.slice(0, 8)}</span> —{" "}
-                {job.kind === "export" ? "export" : "restauration"}
+                {job.kind === "export" ? t("adm_backup.kind_export") : t("adm_backup.kind_restore")}
               </h3>
               <span
                 className={`rounded-full px-3 py-1 font-mono-tag text-[10px] ${
@@ -548,7 +535,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
                 lignes de log est une barre qu'on ne peut pas lire. */}
             {enCours && !suiviFige && job.total_fichiers > 0 && (
               <div className="mt-3">
-                <Progression fait={job.fichiers_faits} total={job.total_fichiers} libelle="fichiers" />
+                <Progression fait={job.fichiers_faits} total={job.total_fichiers} libelle={t("adm_backup.files_word")} />
               </div>
             )}
 
@@ -561,19 +548,19 @@ export function SauvegardesPanel({ token }: { token: string }) {
               <div className="mt-3 rounded-md border border-correction/30 bg-correction-soft p-3 text-sm text-correction">
                 <p className="flex items-center gap-2 font-medium">
                   <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" />
-                  Suivi arrêté après 30 minutes
+                  {t("adm_backup.suivi_arrete_apres_30_minutes")}
                 </p>
                 <p className="mt-1 text-xs">
                   {job.total_fichiers > 0
-                    ? `Dernier état connu : ${job.fichiers_faits} / ${job.total_fichiers} fichiers, ${libelleStatut(job.status)}. Le service a peut-être redémarré pendant l'opération — le job reste alors en attente, sans qu'aucun processus ne le prenne en charge.`
-                    : "Le job n'a jamais signalé de fichier à traiter. Il est probablement resté en attente, le service ayant redémarré entre le lancement et son exécution."}
+                    ? t("adm_backup.dernier_etat_connu_fichiers_faits", { fichiers_faits: job.fichiers_faits, total_fichiers: job.total_fichiers, libelleStatut: libelleStatut(job.status) })
+                    : t("adm_backup.le_job_n_a_jamais")}
                 </p>
                 <button
                   type="button"
                   onClick={() => void relireJob()}
                   className="mt-2 min-h-[44px] rounded-full border border-correction/40 px-3 text-xs hover:border-correction"
                 >
-                  Vérifier l'état du job
+                  {t("adm_backup.verifier_l_etat_du_job")}
                 </button>
               </div>
             )}
@@ -587,30 +574,30 @@ export function SauvegardesPanel({ token }: { token: string }) {
                     posé par le serveur à la création du job, il ne bouge pas. */}
                 {job.kind === "export" ? (
                   <>
-                    <Compteur libelle="Fichiers écrits" valeur={String(rapport.nb_fichiers ?? 0)} />
-                    <Compteur libelle="Octets" valeur={formatBytes(rapport.octets ?? 0)} />
+                    <Compteur libelle={t("adm_backup.fichiers_ecrits")} valeur={String(rapport.nb_fichiers ?? 0)} />
+                    <Compteur libelle={t("adm_backup.bytes")} valeur={formatBytes(rapport.octets ?? 0)} />
                     <Compteur
                       libelle="Parties"
                       valeur={String((rapport.parties as unknown[] | undefined)?.length ?? 0)}
                     />
                     <Compteur
-                      libelle="Absent du stockage"
+                      libelle={t("adm_backup.absent_du_stockage")}
                       valeur={String((rapport.absents as unknown[] | undefined)?.length ?? 0)}
                     />
                   </>
                 ) : rapport.dry_run === true ? (
                   <>
-                    <Compteur libelle="Épreuves" valeur={String(rapport.epreuves ?? 0)} />
-                    <Compteur libelle="Fichiers annoncés" valeur={String(rapport.fichiers ?? 0)} />
-                    <Compteur libelle="Serait écrit" valeur={String(rapport.ecrits ?? 0)} />
-                    <Compteur libelle="Déjà présents" valeur={String(rapport.deja_presents ?? 0)} />
+                    <Compteur libelle={t("adm.tab_exams")} valeur={String(rapport.epreuves ?? 0)} />
+                    <Compteur libelle={t("adm_backup.fichiers_annonces")} valeur={String(rapport.fichiers ?? 0)} />
+                    <Compteur libelle={t("adm_backup.serait_ecrit")} valeur={String(rapport.ecrits ?? 0)} />
+                    <Compteur libelle={t("adm_backup.deja_presents")} valeur={String(rapport.deja_presents ?? 0)} />
                   </>
                 ) : (
                   <>
-                    <Compteur libelle="Fichiers écrits" valeur={String(rapport.ecrits ?? 0)} />
-                    <Compteur libelle="Déjà présents" valeur={String(rapport.deja_presents ?? 0)} />
-                    <Compteur libelle="Épreuves" valeur={String(rapport.epreuves ?? 0)} />
-                    <Compteur libelle="Octets" valeur={formatBytes(rapport.octets ?? 0)} />
+                    <Compteur libelle={t("adm_backup.fichiers_ecrits")} valeur={String(rapport.ecrits ?? 0)} />
+                    <Compteur libelle={t("adm_backup.deja_presents")} valeur={String(rapport.deja_presents ?? 0)} />
+                    <Compteur libelle={t("adm.tab_exams")} valeur={String(rapport.epreuves ?? 0)} />
+                    <Compteur libelle={t("adm_backup.bytes")} valeur={formatBytes(rapport.octets ?? 0)} />
                   </>
                 )}
               </dl>
@@ -618,15 +605,12 @@ export function SauvegardesPanel({ token }: { token: string }) {
 
             {rapport && job.status === "done" && rapport.dry_run === true && (
               <p className="mt-3 rounded-md border border-valide/30 bg-valide-soft p-3 text-sm text-valide">
-                Essai terminé : rien n'a été écrit. Les chiffres ci-dessus décrivent ce que la
-                restauration<u> ferait</u>.
+                {t("adm_backup.dry_run_done")}
               </p>
             )}
             {job.status === "error" && (
               <p className="mt-3 rounded-md border border-correction/30 bg-correction-soft p-3 text-sm text-correction">
-                Échec.{" "}
-                {job.kind === "export" ? "La sauvegarde est incomplète" : "La restauration est incomplète"}{" "}
-                — les détails ci-dessous nomment ce qui a été laissé de côté.
+                {t("adm_backup.failure_line", { message: job.kind === "export" ? t("adm_backup.la_sauvegarde_est_incomplete") : t("adm_backup.la_restauration_est_incomplete") })}
               </p>
             )}
 
@@ -640,11 +624,9 @@ export function SauvegardesPanel({ token }: { token: string }) {
           confirmation repart à zéro dès qu'on change de sauvegarde ou de mode. */}
       {phase.etape === "repos" && choisie && (
         <div className="rounded-lg border border-ink-soft/20 bg-paper-raised p-5">
-          <h3 className="font-serif-brand text-lg">Restaurer {choisie.nom}</h3>
+          <h3 className="font-serif-brand text-lg">{t("adm_backup.restaurer_nom", { nom: choisie.nom })}</h3>
           <p className="mt-1 text-sm text-ink-soft">
-            Choisis le mode, puis lance un <strong>essai à blanc</strong> : il vérifie
-            l&apos;intégrité de la sauvegarde et dit ce qu&apos;il écrirait, sans rien écrire. L&apos;écriture
-            réelle ne sera proposée qu&apos;ensuite.
+            <Rich text={t("adm_backup.mode_intro")} />
           </p>
           <ChoisirMode mode={mode} onChange={changerMode} />
         </div>
@@ -652,10 +634,9 @@ export function SauvegardesPanel({ token }: { token: string }) {
 
       {accordVautPourEssai && choisie && (
         <div className="rounded-lg border border-ink-soft/20 bg-paper-raised p-5">
-          <h3 className="font-serif-brand text-lg">Restaurer {choisie.nom}</h3>
+          <h3 className="font-serif-brand text-lg">{t("adm_backup.restaurer_nom", { nom: choisie.nom })}</h3>
             <p className="mt-1 text-sm text-ink-soft">
-              Essai à blanc terminé. Change le mode si besoin : changer de mode
-              annule cet accord, et imposera un nouvel essai.
+              {t("adm_backup.essai_a_blanc_termine_change")}
             </p>
           <ChoisirMode mode={mode} onChange={changerMode} />
 
@@ -666,11 +647,10 @@ export function SauvegardesPanel({ token }: { token: string }) {
             <div className="mt-4 space-y-3 rounded-md border border-correction/30 bg-correction-soft p-3">
               <p className="flex items-center gap-2 text-sm font-medium text-correction">
                 <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
-                Dernière étape : écrire pour de vrai
+                {t("adm_backup.derniere_etape_ecrire_pour_de")}
               </p>
               <p className="text-xs text-correction">
-                L&apos;essai à blanc s&apos;est terminé sans anomalie. L&apos;écriture n&apos;est possible
-                qu&apos;avec ta confirmation explicite.
+                {t("adm_backup.l_essai_a_blanc_s")}
               </p>
               <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-correction">
                 <input
@@ -679,7 +659,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
                   onChange={(e) => setLu(e.target.checked)}
                   className="h-4 w-4"
                 />
-                J&apos;ai lu le rapport d&apos;essai et je confirme l&apos;écriture
+                {t("adm_backup.j_ai_lu_le_rapport")}
               </label>
               <button
                 type="button"
@@ -687,14 +667,12 @@ export function SauvegardesPanel({ token }: { token: string }) {
                 disabled={!lu}
                 className="min-h-[44px] w-full rounded-full bg-correction px-4 text-sm text-paper disabled:opacity-50 sm:w-auto"
               >
-                Restaurer {choisie.nom} ({formatBytes(rapport?.octets ?? 0)})
+                {t("adm_backup.restaurer_nom_formatbytes", { nom: choisie.nom, formatBytes: formatBytes(rapport?.octets ?? 0) })}
               </button>
             </div>
           ) : (
             <p className="mt-4 rounded-md border border-correction/30 bg-correction-soft p-3 text-sm text-correction">
-              L&apos;essai a relevé {anomaliees} anomalie{anomaliees > 1 ? "s" : ""} : l&apos;écriture
-              est bloquée tant qu&apos;elle n&apos;est pas corrigée. Corrige la sauvegarde, ou
-              choisis-en une autre.
+              {t("adm_backup.dry_run_anomalies", { n: anomaliees })}
             </p>
           )}
 
@@ -707,42 +685,42 @@ export function SauvegardesPanel({ token }: { token: string }) {
             }}
             className="mt-4 min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm"
           >
-            Fermer
+            {t("common.close")}
           </button>
         </div>
       )}
 
       <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
-        <h2 className="font-serif-brand text-lg">Inventaire</h2>
+        <h2 className="font-serif-brand text-lg">{t("adm_backup.inventaire")}</h2>
         {statut === "chargement" && (
           <p role="status" aria-live="polite" className="mt-2 text-sm text-ink-soft">
-            Lecture des sauvegardes…
+            {t("adm_backup.lecture_des_sauvegardes")}
           </p>
         )}
         {statut === "erreur" && (
           <div className="mt-2">
             <p role="alert" className="text-sm text-correction">
-              Inventaire illisible.
+              {t("adm_backup.inventaire_illisible")}
             </p>
             <button
               type="button"
               onClick={() => void chargerInventaire()}
               className="mt-2 min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm"
             >
-              Réessayer
+              {t("common.retry")}
             </button>
           </div>
         )}
         {statut === "pret" && sauvegardes.length === 0 && (
           <p className="mt-2 text-sm text-ink-soft">
-            Aucune sauvegarde pour l&apos;instant. Crée la première ci-dessus.
+            {t("adm_backup.aucune_sauvegarde_pour_l_instant")}
           </p>
         )}
         {statut === "pret" && sauvegardes.length > 0 && (
           <>
               <div className="mt-3 flex flex-wrap items-center gap-2">
             <label htmlFor="sauvegarde-source" className="font-mono-tag text-[10px] text-ink-soft">
-              Sauvegarde à restaurer
+              {t("adm_backup.sauvegarde_a_restaurer")}
             </label>
             <select
               id="sauvegarde-source"
@@ -750,11 +728,10 @@ export function SauvegardesPanel({ token }: { token: string }) {
               onChange={(e) => choisir(e.target.value)}
               className="min-h-[44px] rounded-[2px] border border-ink-soft/25 bg-paper px-2 text-sm"
             >
-              <option value="">— choisir —</option>
+              <option value="">{t("adm_backup.choisir")}</option>
               {sauvegardes.map((s) => (
                 <option key={s.cle} value={s.cle}>
-                  {s.nom} ({s.epreuves} épreuve{s.epreuves > 1 ? "s" : ""},{" "}
-                  {formatBytes(s.taille_octets)})
+                  {s.nom} ({t("home.exam_count", { n: s.epreuves })}, {formatBytes(s.taille_octets)})
                 </option>
               ))}
             </select>
@@ -764,7 +741,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
               disabled={!selection || enCours}
               className="min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm disabled:opacity-50"
             >
-              Lancer un essai à blanc
+              {t("adm_backup.lancer_un_essai_a_blanc")}
             </button>
           </div>
             <ul className="mt-4 space-y-3">{sauvegardes.map(ficheResume)}</ul>
@@ -790,11 +767,10 @@ export function SauvegardesPanel({ token }: { token: string }) {
         className="m-auto w-full max-w-md space-y-4 rounded-lg border border-ink-soft/20 bg-paper-raised p-5 backdrop:bg-ink/40"
       >
         <h3 id="supprimer-titre" className="font-serif-brand text-lg">
-          Supprimer cette sauvegarde ?
+          {t("adm_backup.supprimer_cette_sauvegarde")}
         </h3>
         <p className="text-sm text-ink-soft">
-          <code className="break-all">{aSupprimer}</code> et toutes ses parties seront
-              définitivement supprimées du stockage. Cette action est irréversible.
+          <Rich text={t("adm_backup.c_asupprimer_c_et_toutes", { aSupprimer: aSupprimer })} />
             </p>
         <div className="flex justify-end gap-2">
           <button
@@ -802,14 +778,14 @@ export function SauvegardesPanel({ token }: { token: string }) {
             onClick={() => setASupprimer("")}
             className="min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm"
           >
-            Annuler
+            {t("common.cancel")}
           </button>
           <button
             type="button"
             onClick={() => void supprimer(aSupprimer)}
             className="min-h-[44px] rounded-full bg-correction px-4 text-sm text-paper"
           >
-            Supprimer définitivement
+            {t("adm_backup.supprimer_definitivement")}
           </button>
         </div>
       </dialog>
@@ -827,10 +803,11 @@ function ChoisirMode({
   mode: "bucket" | "disaster";
   onChange: (m: "bucket" | "disaster") => void;
 }) {
+  const t = useT();
   return (
     <fieldset className="mt-3 space-y-2">
-      <legend className="font-mono-tag text-[10px] text-ink-soft">Mode de restauration</legend>
-      {MODES.map((m) => (
+      <legend className="font-mono-tag text-[10px] text-ink-soft">{t("adm_backup.mode_de_restauration")}</legend>
+      {modes().map((m) => (
         <label key={m.valeur} className="flex min-h-[44px] cursor-pointer items-start gap-2">
           <input
             type="radio"

@@ -8,6 +8,7 @@ import { useToast } from "../../components/Toast";
 import { classeLabel } from "../../lib/referentiel";
 import { formatRelativeTime } from "../../lib/time";
 import { authHeaders, purgerSessionExpiree } from "./shared";
+import { useT, currentLocale } from "../../i18n/I18nProvider";
 
 /** Table « Utilisateurs » : une ligne par compte (élèves ET admins — les
  * comptes admin portent le badge Admin/racine et échappent à la modération
@@ -18,6 +19,7 @@ import { authHeaders, purgerSessionExpiree } from "./shared";
  * (connexion Google/mock, paiement par référence d'agrégateur), et la table
  * ne présente que ce que l'utilisateur a accepté de partager. */
 export function UtilisateursPanel({ token }: { token: string }) {
+  const t = useT();
   const { showToast } = useToast();
   const [rows, setRows] = useState<AdminUtilisateur[] | null>(null);
   const [erreur, setErreur] = useState(false);
@@ -55,10 +57,10 @@ export function UtilisateursPanel({ token }: { token: string }) {
     const motif = window.prompt(`Motif du bannissement de ${u.email} (optionnel) :`) ?? "";
     try {
       await api.post(`/api/admin/utilisateurs/${u.id}/bannir`, { motif }, authHeaders(token));
-      showToast(`${u.email} banni — sa session est fermée immédiatement.`, "success");
+      showToast(t("adm_users.email_banni_sa_session_est", { email: u.email }), "success");
       load();
     } catch (err) {
-      if (!purgerSessionExpiree(err)) showToast("Le bannissement a échoué — réessaie.", "error");
+      if (!purgerSessionExpiree(err)) showToast(t("adm_users.le_bannissement_a_echoue_reessaie"), "error");
     }
   }
 
@@ -68,7 +70,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
       showToast(`${u.email} peut se reconnecter.`, "success");
       load();
     } catch (err) {
-      if (!purgerSessionExpiree(err)) showToast("Le débannissement a échoué — réessaie.", "error");
+      if (!purgerSessionExpiree(err)) showToast(t("adm_users.le_debannissement_a_echoue_reessaie"), "error");
     }
   }
 
@@ -80,11 +82,11 @@ export function UtilisateursPanel({ token }: { token: string }) {
     if (!aSupprimer) return;
     try {
       await api.del(`/api/admin/utilisateurs/${aSupprimer.id}`, authHeaders(token));
-      showToast(`${aSupprimer.email} et ses données ont été supprimés.`, "info");
+      showToast(t("adm_users.email_et_ses_donnees_ont", { email: aSupprimer.email }), "info");
       setASupprimer(null);
       load();
     } catch (err) {
-      if (!purgerSessionExpiree(err)) showToast("La suppression a échoué — réessaie.", "error");
+      if (!purgerSessionExpiree(err)) showToast(t("adm_exams.la_suppression_a_echoue_reessaie"), "error");
     }
   }
 
@@ -93,22 +95,22 @@ export function UtilisateursPanel({ token }: { token: string }) {
   async function promouvoir(u: AdminUtilisateur) {
     try {
       await api.post(`/api/admin/utilisateurs/${u.id}/promouvoir`, undefined, authHeaders(token));
-      showToast(`${u.email} est maintenant administrateur délégué.`, "success");
+      showToast(t("adm_users.email_est_maintenant_administrateur_delegue", { email: u.email }), "success");
       load();
     } catch (err) {
       if (!purgerSessionExpiree(err))
-        showToast(messageErreur(err, "La promotion a échoué — réessaie."), "error");
+        showToast(messageErreur(err, t("adm_users.la_promotion_a_echoue_reessaie")), "error");
     }
   }
 
   async function demouvoir(u: AdminUtilisateur) {
     try {
       await api.post(`/api/admin/utilisateurs/${u.id}/demouvoir`, undefined, authHeaders(token));
-      showToast(`${u.email} a récupéré un rôle d'élève.`, "info");
+      showToast(t("adm_users.email_a_recupere_un_role", { email: u.email }), "info");
       load();
     } catch (err) {
       if (!purgerSessionExpiree(err))
-        showToast(messageErreur(err, "La révocation a échoué — réessaie."), "error");
+        showToast(messageErreur(err, t("adm_users.la_revocation_a_echoue_reessaie")), "error");
     }
   }
 
@@ -118,9 +120,9 @@ export function UtilisateursPanel({ token }: { token: string }) {
         role="alert"
         className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction"
       >
-        <p>La liste des utilisateurs n'a pas pu être chargée.</p>
+        <p>{t("adm_users.la_liste_des_utilisateurs_n")}</p>
         <button type="button" onClick={load} className="mt-2 underline">
-          Réessayer
+          {t("common.retry")}
         </button>
       </div>
     );
@@ -135,7 +137,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
   if (rows.length === 0)
     return (
       <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5 text-sm text-slate">
-        Aucun utilisateur inscrit pour l'instant.
+        {t("adm_users.aucun_utilisateur_inscrit_pour_l")}
       </div>
     );
 
@@ -143,25 +145,25 @@ export function UtilisateursPanel({ token }: { token: string }) {
     <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
       <div className="mb-3 flex items-center gap-2">
         <ShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" className="text-highlight-text" />
-        <h2 className="font-serif-brand text-lg">Utilisateurs</h2>
+        <h2 className="font-serif-brand text-lg">{t("adm_users.utilisateurs")}</h2>
         <span className="font-mono-tag text-[10px] text-slate">
-          informations de compte et compteurs d'usage — aucune donnée secrète
+          {t("adm_users.informations_de_compte_et_compteurs")}
         </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[860px] text-left text-sm">
           <thead>
             <tr className="border-b border-ink-soft/20 font-mono-tag text-[10px] text-ink-soft">
-              <th className="py-2 pr-3">Utilisateur</th>
-              <th className="py-2 pr-3">Profil</th>
-              <th className="py-2 pr-3">Consentements</th>
-              <th className="py-2 pr-3 text-right">Notes</th>
-              <th className="py-2 pr-3 text-right">Discut. IA</th>
-              <th className="py-2 pr-3 text-right">Consult.</th>
-              <th className="py-2 pr-3 text-right">Abo. actifs</th>
-              <th className="py-2 pr-3 text-right">Dépensé (FCFA)</th>
-              <th className="py-2 pr-3">Dernière connexion</th>
-              <th className="py-2">Actions</th>
+              <th className="py-2 pr-3">{t("adm_users.utilisateur")}</th>
+              <th className="py-2 pr-3">{t("adm_users.profil")}</th>
+              <th className="py-2 pr-3">{t("adm_users.consentements")}</th>
+              <th className="py-2 pr-3 text-right">{t("adm_users.notes")}</th>
+              <th className="py-2 pr-3 text-right">{t("adm_users.discut_ia")}</th>
+              <th className="py-2 pr-3 text-right">{t("adm_users.consult")}</th>
+              <th className="py-2 pr-3 text-right">{t("adm_users.abo_actifs")}</th>
+              <th className="py-2 pr-3 text-right">{t("adm_users.depense_fcfa")}</th>
+              <th className="py-2 pr-3">{t("adm_users.derniere_connexion")}</th>
+              <th className="py-2">{t("adm_users.actions")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-ink-soft/10">
@@ -177,7 +179,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
                       }`}
                     >
                       <ShieldCheck size={10} strokeWidth={2} aria-hidden="true" />
-                      {u.racine ? "Admin racine" : "Admin délégué"}
+                      {u.racine ? "Admin racine" : t("adm_users.admin_delegue")}
                     </span>
                   )}
                   {u.banni && (
@@ -199,7 +201,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
                       ) : null}
                     </>
                   ) : (
-                    <span className="text-slate">Non renseigné</span>
+                    <span className="text-slate">{t("adm_users.non_renseigne")}</span>
                   )}
                 </td>
                 <td className="py-2 pr-3 text-xs">
@@ -215,7 +217,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
                 <td className="py-2 pr-3 text-right">{u.discussions_ia}</td>
                 <td className="py-2 pr-3 text-right">{u.consultations}</td>
                 <td className="py-2 pr-3 text-right">{u.abonnements_actifs}</td>
-                <td className="py-2 pr-3 text-right">{u.total_depense_fcfa.toLocaleString("fr-FR")}</td>
+                <td className="py-2 pr-3 text-right">{u.total_depense_fcfa.toLocaleString(currentLocale())}</td>
                 <td className="py-2 pr-3 font-mono-tag text-[10px] text-slate">
                   {u.derniere_connexion ? formatRelativeTime(u.derniere_connexion) : "—"}
                 </td>
@@ -227,15 +229,15 @@ export function UtilisateursPanel({ token }: { token: string }) {
                         courant est ROOT). */}
                     {u.is_admin ? (
                       u.racine ? (
-                        <span className="font-mono-tag text-[10px] text-slate">Compte racine — non modifiable</span>
+                        <span className="font-mono-tag text-[10px] text-slate">{t("adm_users.compte_racine_non_modifiable")}</span>
                       ) : (
                         <button
                           type="button"
                           onClick={() => demouvoir(u)}
-                          title="Révocation réservée à l'admin root (colonne users.role)"
+                          title={t("adm_users.revocation_reservee_a_l_admin")}
                           className="min-h-[44px] rounded-full border border-correction/40 px-3 text-xs font-medium text-correction hover:bg-correction-soft/40"
                         >
-                          Démouvoir
+                          {t("adm_users.demouvoir")}
                         </button>
                       )
                     ) : (
@@ -247,7 +249,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
                             className="flex min-h-[44px] items-center gap-1 rounded-full border border-valide/40 px-3 text-xs font-medium text-valide hover:bg-valide-soft/40"
                           >
                             <ShieldCheck size={12} strokeWidth={2} aria-hidden="true" />
-                            Débannir
+                            {t("adm_users.debannir")}
                           </button>
                         ) : (
                           <button
@@ -256,7 +258,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
                             className="flex min-h-[44px] items-center gap-1 rounded-full border border-ink-soft/25 px-3 text-xs font-medium text-ink-soft hover:border-correction/50 hover:text-correction"
                           >
                             <Ban size={12} strokeWidth={2} aria-hidden="true" />
-                            Bannir
+                            {t("adm_users.bannir")}
                           </button>
                         )}
                         <button
@@ -264,15 +266,15 @@ export function UtilisateursPanel({ token }: { token: string }) {
                           onClick={() => supprimer(u)}
                           className="min-h-[44px] rounded-full border border-correction/40 px-3 text-xs font-medium text-correction hover:bg-correction-soft/40"
                         >
-                          Supprimer
+                          {t("profile.supprimer")}
                         </button>
                         <button
                           type="button"
                           onClick={() => promouvoir(u)}
-                          title="Promotion réservée à l'admin root"
+                          title={t("adm_users.promotion_reservee_a_l_admin")}
                           className="min-h-[44px] rounded-full border border-ink-soft/25 px-3 text-xs font-medium text-ink-soft hover:border-highlight/50 hover:text-highlight-text"
                         >
-                          Promouvoir
+                          {t("adm_users.promouvoir")}
                         </button>
                       </>
                     )}
@@ -286,8 +288,8 @@ export function UtilisateursPanel({ token }: { token: string }) {
       {aSupprimer && (
         <ConfirmDialog
           tone="danger"
-          title="Supprimer ce compte utilisateur ?"
-          message={`Supprimer définitivement ${aSupprimer.email} et TOUTES ses données (notes, discussions, abonnements, paiements) ? Action irréversible.`}
+          title={t("adm_users.supprimer_ce_compte_utilisateur")}
+          message={t("adm_users.supprimer_definitivement_email_et_toutes", { email: aSupprimer.email })}
           onConfirm={confirmerSuppression}
           onClose={() => setASupprimer(null)}
         />

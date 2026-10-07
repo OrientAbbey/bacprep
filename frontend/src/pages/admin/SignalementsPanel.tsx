@@ -9,10 +9,12 @@ import { MOTIF_LABELS } from "../../lib/motifs";
 import { classeLabel } from "../../lib/referentiel";
 import { formatRelativeTime } from "../../lib/time";
 import { authHeaders, purgerSessionExpiree } from "./shared";
+import { useT } from "../../i18n/I18nProvider";
 
 /** Signalements d'épreuves : liste avec auteur, motif, message, et action
  *  « marquer résolu ». */
 export function SignalementsPanel({ token }: { token: string }) {
+  const t = useT();
   const { showToast } = useToast();
   const [signalements, setSignalements] = useState<Signalement[] | null>(null);
   const [erreur, setErreur] = useState(false);
@@ -35,10 +37,10 @@ export function SignalementsPanel({ token }: { token: string }) {
   async function resoudre(id: string) {
     try {
       await api.post(`/api/admin/signalements/${id}/resoudre`, undefined, authHeaders(token));
-      showToast("Signalement marqué résolu.", "success");
+      showToast(t("adm_reports.signalement_marque_resolu"), "success");
       load();
     } catch {
-      showToast("Échec de la mise à jour du signalement.", "error");
+      showToast(t("adm_reports.echec_de_la_mise_a"), "error");
     }
   }
 
@@ -48,9 +50,9 @@ export function SignalementsPanel({ token }: { token: string }) {
         role="alert"
         className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction"
       >
-        <p>Les signalements n'ont pas pu être chargés.</p>
+        <p>{t("adm_reports.les_signalements_n_ont_pas")}</p>
         <button type="button" onClick={load} className="mt-2 underline">
-          Réessayer
+          {t("common.retry")}
         </button>
       </div>
     );
@@ -65,13 +67,13 @@ export function SignalementsPanel({ token }: { token: string }) {
   if (signalements.length === 0)
     return (
       <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5 text-sm text-slate">
-        Aucun signalement — rien à traiter pour l'instant.
+        {t("adm_reports.aucun_signalement_rien_a_traiter")}
       </div>
     );
 
   return (
     <div className="space-y-3">
-      <h2 className="sr-only">Signalements</h2>
+      <h2 className="sr-only">{t("adm_reports.signalements")}</h2>
       {signalements.map((s) => (
         <div
           key={s.id}
@@ -89,14 +91,14 @@ export function SignalementsPanel({ token }: { token: string }) {
                 s.statut === "ouvert" ? "bg-correction-soft text-correction" : "bg-valide-soft text-valide"
               }`}
             >
-              {s.statut === "ouvert" ? "Ouvert" : "Résolu"}
+              {s.statut === "ouvert" ? t("adm_reports.open") : t("adm_reports.resolved")}
             </span>
           </div>
           {s.message && <p className="mt-2 text-sm text-ink-soft">« {s.message} »</p>}
           <p className="mt-2 font-mono-tag text-[10px] text-slate">
             {s.auteur_email} · {formatRelativeTime(s.created_at)} ·{" "}
             <Link to={`/epreuve/${s.epreuve_id}`} className="underline hover:text-ink">
-              ouvrir l'épreuve
+              {t("profile.ouvrir_l_epreuve")}
             </Link>
           </p>
           {s.statut === "ouvert" && (
@@ -105,7 +107,7 @@ export function SignalementsPanel({ token }: { token: string }) {
               onClick={() => resoudre(s.id)}
               className="mt-3 min-h-[44px] rounded-full border border-valide/40 px-4 text-xs font-medium text-valide hover:bg-valide-soft/40"
             >
-              Marquer résolu
+              {t("adm_reports.marquer_resolu")}
             </button>
           )}
         </div>

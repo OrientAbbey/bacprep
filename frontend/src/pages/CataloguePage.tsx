@@ -1,5 +1,4 @@
 import { CatalogueGroupes } from "../components/CatalogueGroupes";
-import { useT } from "../i18n/I18nProvider";
 import { ArrowLeft, Check, Lock, LockOpen, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -10,6 +9,7 @@ import { MetaBadge } from "../components/MetaBadge";
 import { CatalogueSkeleton } from "../components/Skeleton";
 import { classeLabel } from "../lib/referentiel";
 import { formatRelativeTime } from "../lib/time";
+import { useT } from "../i18n/I18nProvider";
 
 type CorrigeFiltre = "tous" | "avec" | "sans";
 type AccesFiltre = "tous" | "gratuit" | "ouvert" | "payant";
@@ -268,7 +268,7 @@ export function CataloguePage() {
           />
         </div>
         <button type="submit" className="min-h-[44px] rounded-full bg-ink px-5 text-sm font-medium text-paper">
-          Rechercher
+          {t("home.search_button")}
         </button>
       </form>
 
@@ -447,7 +447,7 @@ export function CataloguePage() {
 
               {historiqueMap.has(e.id) && (
                 <span className="block text-xs text-slate">
-                  Consulté {formatRelativeTime(historiqueMap.get(e.id)!.consulted_at)}
+                  {t("cataloguepage.consulte_v2", { v2: formatRelativeTime(historiqueMap.get(e.id)!.consulted_at) })}
                 </span>
               )}
             </button>
@@ -484,7 +484,7 @@ export function CataloguePage() {
             disabled={loadingMore}
             className="min-h-[40px] rounded-full border border-ink-soft/25 px-6 text-sm disabled:opacity-50"
           >
-            {loadingMore ? "Chargement…" : "Voir plus"}
+            {loadingMore ? t("common.loading") : t("catalogue.see_more")}
           </button>
         </div>
       )}

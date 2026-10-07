@@ -53,6 +53,9 @@ export function translate(dict: Dictionary, key: TranslationKey, vars: Vars | un
 let activeDict: Dictionary = fr;
 let activeLocale = "fr-FR";
 
+/** Locale Intl de la langue active (dates, nombres) — lisible hors composants React. */
+export const currentLocale = () => activeLocale;
+
 /** Traduction hors hooks : même résultat que `t()` dans la langue courante. */
 export function tStatic(key: TranslationKey, vars?: Vars): string {
   return translate(activeDict, key, vars, activeLocale);

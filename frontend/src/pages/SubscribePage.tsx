@@ -1,4 +1,3 @@
-import { useT } from "../i18n/I18nProvider";
 import { BookOpen, Calendar, CheckCircle2, GraduationCap, Layers } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -10,6 +9,7 @@ import { Combobox } from "../components/Combobox";
 import { Skeleton } from "../components/Skeleton";
 import { CLASSES_SECONDAIRE, classeLabel } from "../lib/referentiel";
 import { foldText } from "../lib/text";
+import { useT } from "../i18n/I18nProvider";
 
 /** Fait défiler doucement un élément nouvellement apparu dans le champ de
  * vision (respecte prefers-reduced-motion : déplacement instantané). */
@@ -256,19 +256,22 @@ export function SubscribePage() {
    * tuiles ci-dessous. */
   function summarySentence(): string {
     if (scope === "epreuve" && selectedEpreuve) {
-      return `Débloque le sujet${selectedEpreuve.corrige_disponible ? " et le corrigé" : ""} de ${selectedEpreuve.matiere} — ${selectedEpreuve.annee}.`;
+      return t(selectedEpreuve.corrige_disponible ? "subscribepage.sum_exam_solution" : "subscribepage.sum_exam", {
+        matiere: selectedEpreuve.matiere,
+        annee: selectedEpreuve.annee,
+      });
     }
-    const ctx = classe ? ` (classe de ${classeLabel(classe)})` : "";
+    const ctx = classe ? t("subscribepage.sum_ctx", { classe: classeLabel(classe) }) : "";
     if (scope === "matiere_annee") {
-      return `Débloque toutes les épreuves de ${matiere || "…"} pour l'année ${annee || "…"}, série ${filiere || "…"}${ctx}.`;
+      return t("subscribepage.sum_subject_year", { matiere: matiere || "…", annee: annee || "…", serie: filiere || "…", ctx });
     }
     if (scope === "matiere") {
-      return `Débloque toutes les épreuves de ${matiere || "…"} (toutes années), série ${filiere || "…"}${ctx}.`;
+      return t("subscribepage.sum_subject", { matiere: matiere || "…", serie: filiere || "…", ctx });
     }
     if (scope === "annee") {
-      return `Débloque toutes les épreuves de l'année ${annee || "…"} (toutes matières), série ${filiere || "…"}${ctx}.`;
+      return t("subscribepage.sum_year", { annee: annee || "…", serie: filiere || "…", ctx });
     }
-    return `Débloque tout le contenu de la série ${filiere || "…"} en ${classe ? classeLabel(classe) : "…"} — toutes matières, toutes années.`;
+    return t("subscribepage.sum_series", { serie: filiere || "…", classe: classe ? classeLabel(classe) : "…" });
   }
 
   /** Lance le paiement simulé pour la sélection courante. Le backend
@@ -289,7 +292,7 @@ export function SubscribePage() {
       setReference(res.reference_agregateur);
       setStep("pending");
     } catch {
-      setErreur("Cette sélection est déjà accessible, ou une erreur est survenue — réessaie.");
+      setErreur(t("subscribepage.cette_selection_est_deja_accessible"));
     }
   }
 
@@ -299,7 +302,7 @@ export function SubscribePage() {
       await api.post("/api/payments/simulate-webhook", { reference_agregateur: reference });
       setStep("confirmed");
     } catch {
-      setErreur("La confirmation du paiement a échoué — réessaie.");
+      setErreur(t("subscribepage.la_confirmation_du_paiement_a"));
     }
   }
 
@@ -311,7 +314,7 @@ export function SubscribePage() {
       >
         La grille tarifaire n'a pas pu être chargée.{" "}
         <button type="button" onClick={chargerTarifs} className="underline">
-          Réessayer
+          {t("common.retry")}
         </button>
       </div>
     );
@@ -340,7 +343,7 @@ export function SubscribePage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-serif-brand text-2xl">S'abonner</h1>
+      <h1 className="font-serif-brand text-2xl">{t("subscribepage.s_abonner")}</h1>
 
       {step === "confirmed" ? (
         <div
@@ -348,28 +351,28 @@ export function SubscribePage() {
           tabIndex={-1}
           className="space-y-4 rounded-lg border border-valide/30 bg-valide-soft p-6 text-valide"
         >
-          <p className="font-medium">Paiement confirmé — ton abonnement est actif.</p>
+          <p className="font-medium">{t("subscribepage.paiement_confirme_ton_abonnement_est")}</p>
           <div className="flex flex-wrap gap-2">
             {scope === "epreuve" && epreuveId ? (
               <Link
                 to={`/epreuve/${epreuveId}`}
                 className="min-h-[44px] rounded-full bg-valide px-4 py-2 text-sm font-medium text-paper"
               >
-                Ouvrir l'épreuve
+                {t("subscribepage.ouvrir_l_epreuve")}
               </Link>
             ) : (
               <Link
                 to="/catalogue"
                 className="min-h-[44px] rounded-full bg-valide px-4 py-2 text-sm font-medium text-paper"
               >
-                Voir le catalogue
+                {t("subscribepage.voir_le_catalogue")}
               </Link>
             )}
             <Link
               to="/profil"
               className="min-h-[44px] rounded-full border border-valide/40 px-4 py-2 text-sm font-medium text-valide"
             >
-              Aller à mon profil
+              {t("subscribepage.aller_a_mon_profil")}
             </Link>
           </div>
         </div>
@@ -405,7 +408,7 @@ export function SubscribePage() {
           <div
             ref={scopeGroupRef}
             role="radiogroup"
-            aria-label="Type d'abonnement"
+            aria-label={t("subscribepage.type_d_abonnement")}
             onKeyDown={handleScopeKeyDown}
             className="grid grid-cols-1 gap-3 sm:grid-cols-2"
           >
@@ -441,7 +444,7 @@ export function SubscribePage() {
 
           {scope === "epreuve" ? (
             <Combobox
-              label="Épreuve"
+              label={t("profile.epreuve")}
               value={epreuveId}
               onChange={setEpreuveId}
               options={epreuvesFiltrees.map((e) => ({
@@ -452,20 +455,20 @@ export function SubscribePage() {
           ) : (
             <div className="flex flex-wrap gap-4">
               <Combobox
-                label="Classe"
+                label={t("profile.classe")}
                 value={classe}
                 onChange={setClasse}
                 options={CLASSES_SECONDAIRE.map((c) => ({ value: c.code, label: c.label }))}
               />
               <Combobox
-                label="Série"
+                label={t("catalogue.f_series")}
                 value={filiere}
                 onChange={setFiliere}
                 options={filtres.filieres.map((f) => ({ value: f, label: f }))}
               />
               {["matiere_annee", "matiere"].includes(scope) && (
                 <Combobox
-                  label="Matière"
+                  label={t("catalogue.f_subject")}
                   value={matiere}
                   onChange={setMatiere}
                   options={filtres.matieres.map((m) => ({ value: m, label: m }))}
@@ -473,7 +476,7 @@ export function SubscribePage() {
               )}
               {["matiere_annee", "annee"].includes(scope) && (
                 <Combobox
-                  label="Année"
+                  label={t("catalogue.f_year")}
                   value={annee}
                   onChange={setAnnee}
                   options={filtres.annees.map((a) => ({ value: a, label: a }))}
@@ -494,7 +497,7 @@ export function SubscribePage() {
               <div className="bg-highlight-soft px-6 py-5 text-center">
                 <p className="font-mono-tag text-[10px] text-ink-soft">{t("subscribe.price_label")}</p>
                 <p className="font-serif-brand text-4xl text-ink">
-                  {plan?.prix} <span className="text-lg font-sans font-normal text-ink-soft">FCFA</span>
+                  {plan?.prix} <span className="text-lg font-sans font-normal text-ink-soft">{t("subscribepage.fcfa")}</span>
                 </p>
                 <p className="text-xs text-ink-soft">{t("subscribe.valid_days", { n: plan?.duree_jours ?? 0 })}</p>
                 {/* Description lisible de la portée choisie (2 lignes max),
@@ -508,24 +511,24 @@ export function SubscribePage() {
                 <p className="text-sm text-ink-soft">{summarySentence()}</p>
 
                 <div className="grid grid-cols-2 gap-3">
-                  {scope !== "epreuve" && <InfoTile icon={GraduationCap} label="Classe" value={classe ? classeLabel(classe) : "—"} />}
-                  {scope !== "epreuve" && <InfoTile icon={GraduationCap} label="Série" value={filiere || "—"} />}
+                  {scope !== "epreuve" && <InfoTile icon={GraduationCap} label={t("profile.classe")} value={classe ? classeLabel(classe) : "—"} />}
+                  {scope !== "epreuve" && <InfoTile icon={GraduationCap} label={t("catalogue.f_series")} value={filiere || "—"} />}
                   {scope === "epreuve" && selectedEpreuve && (
-                    <InfoTile icon={GraduationCap} label="Séries" value={selectedEpreuve.filieres.join(", ")} />
+                    <InfoTile icon={GraduationCap} label={t("subscribepage.series")} value={selectedEpreuve.filieres.join(", ")} />
                   )}
                   {["matiere_annee", "matiere"].includes(scope) && (
-                    <InfoTile icon={BookOpen} label="Matière" value={matiere || "—"} />
+                    <InfoTile icon={BookOpen} label={t("catalogue.f_subject")} value={matiere || "—"} />
                   )}
                   {scope === "epreuve" && selectedEpreuve && (
-                    <InfoTile icon={BookOpen} label="Matière" value={selectedEpreuve.matiere} />
+                    <InfoTile icon={BookOpen} label={t("catalogue.f_subject")} value={selectedEpreuve.matiere} />
                   )}
                   {["matiere_annee", "annee"].includes(scope) && (
-                    <InfoTile icon={Calendar} label="Année" value={annee || "—"} />
+                    <InfoTile icon={Calendar} label={t("catalogue.f_year")} value={annee || "—"} />
                   )}
                   {scope === "epreuve" && selectedEpreuve && (
-                    <InfoTile icon={Calendar} label="Année" value={selectedEpreuve.annee} />
+                    <InfoTile icon={Calendar} label={t("catalogue.f_year")} value={selectedEpreuve.annee} />
                   )}
-                  <InfoTile icon={Layers} label="Épreuves couvertes" value={String(count ?? "…")} />
+                  <InfoTile icon={Layers} label={t("subscribepage.epreuves_couvertes")} value={String(count ?? "…")} />
                 </div>
 
                 {erreur && (
@@ -543,14 +546,14 @@ export function SubscribePage() {
                   !user ? (
                     <div className="space-y-3 border-t border-dashed border-ink-soft/20 pt-4">
                       <p className="text-sm text-ink-soft">
-                        La souscription nécessite un compte — tes abonnements suivent ton profil.
+                        {t("subscribepage.la_souscription_necessite_un_compte")}
                       </p>
                       <button
                         type="button"
                         onClick={() => navigate("/connexion", { state: { from: location } })}
                         className="min-h-[44px] w-full rounded-full bg-ink text-sm font-medium text-paper hover:opacity-90"
                       >
-                        Se connecter pour souscrire
+                        {t("subscribepage.se_connecter_pour_souscrire")}
                       </button>
                     </div>
                   ) : (
@@ -578,20 +581,18 @@ export function SubscribePage() {
                         onClick={startCheckout}
                         className="min-h-[44px] w-full rounded-full bg-ink text-sm font-medium text-paper"
                       >
-                        Continuer vers le paiement
+                        {t("subscribepage.continuer_vers_le_paiement")}
                       </button>
                     </div>
                   )
                 ) : count !== null && dejaCouvert ? (
                   <p className="border-t border-dashed border-ink-soft/20 pt-4 text-sm text-valide">
-                    Tu as déjà accès à ce contenu (gratuit ou déjà couvert par un abonnement actif) —
-                    aucun paiement nécessaire.
+                    {t("subscribepage.tu_as_deja_acces_a")}
                   </p>
                 ) : (
                   count !== null && (
                     <p className="border-t border-dashed border-ink-soft/20 pt-4 text-sm text-correction">
-                      Cette combinaison ne couvre aucune épreuve publiée pour l'instant — ajuste ta
-                      sélection.
+                      {t("subscribepage.cette_combinaison_ne_couvre_aucune")}
                     </p>
                   )
                 )}

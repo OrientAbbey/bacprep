@@ -1,3 +1,4 @@
+import { tStatic, currentLocale, useT } from "../../i18n/I18nProvider";
 import { useEffect, useState } from "react";
 import { ScrollText } from "lucide-react";
 import { api } from "../../api/client";
@@ -17,6 +18,7 @@ export function JournalPanel({
   token: string;
   onOuvrirEpreuve: (id: string) => void;
 }) {
+  const t = useT();
   const [events, setEvents] = useState<AdminEvent[] | null>(null);
   const [erreur, setErreur] = useState(false);
 
@@ -41,9 +43,9 @@ export function JournalPanel({
         role="alert"
         className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction"
       >
-        <p>Le journal n'a pas pu être chargé.</p>
+        <p>{t("adm_journal.le_journal_n_a_pas")}</p>
         <button type="button" onClick={load} className="mt-2 underline">
-          Réessayer
+          {t("common.retry")}
         </button>
       </div>
     );
@@ -58,7 +60,7 @@ export function JournalPanel({
   if (events.length === 0)
     return (
       <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5 text-sm text-slate">
-        Aucun évènement enregistré pour l'instant.
+        {t("adm_journal.aucun_evenement_enregistre_pour_l")}
       </div>
     );
 
@@ -66,7 +68,7 @@ export function JournalPanel({
     <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
       <div className="mb-3 flex items-center gap-2">
         <ScrollText size={18} strokeWidth={1.75} aria-hidden="true" className="text-highlight-text" />
-        <h2 className="font-serif-brand text-lg">Journal d'audit</h2>
+        <h2 className="font-serif-brand text-lg">{t("adm_journal.journal_d_audit")}</h2>
       </div>
       {/* 20 lignes visibles ; le reste défile dans le panneau — sans borne,
           le journal (100 entrées chargées) enfonçait les statistiques et
@@ -78,24 +80,24 @@ export function JournalPanel({
             <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
               <span className="font-mono-tag text-[10px] text-slate">{libelleAction(e.action)}</span>
               <span className="min-w-0 flex-1 truncate">
-                {e.email || "système"}
+                {e.email || t("adm_journal.systeme")}
                 {e.epreuve_id && (
                   <>
                     {" — "}
                     <button
                       type="button"
                       onClick={() => onOuvrirEpreuve(e.epreuve_id!)}
-                      title={e.epreuve_resume || `Ouvrir l'épreuve ${e.epreuve_id} dans la section Épreuves`}
+                      title={e.epreuve_resume || t("adm_journal.ouvrir_l_epreuve_epreuve_id", { epreuve_id: e.epreuve_id })}
                       className="font-mono-tag text-[11px] text-ink underline decoration-dotted underline-offset-2 hover:text-ink-soft"
                     >
-                      épreuve {e.epreuve_id}
+                      {t("adm_journal.epreuve_epreuve_id", { epreuve_id: e.epreuve_id })}
                     </button>
                     {e.epreuve_resume ? <span className="text-xs text-ink-soft"> ({tronquer(e.epreuve_resume)})</span> : null}
                   </>
                 )}
                 {details ? <span className="text-xs text-slate"> — {tronquer(details)}</span> : null}
               </span>
-              <span className="font-mono-tag text-[10px] text-slate" title={new Date(e.created_at).toLocaleString("fr-FR")}>
+              <span className="font-mono-tag text-[10px] text-slate" title={new Date(e.created_at).toLocaleString(currentLocale())}>
                 {formatRelativeTime(e.created_at)}
               </span>
             </li>
@@ -125,11 +127,11 @@ function detailsLisibles(e: AdminEvent): string {
   const d = e.details ?? {};
   const parts: string[] = [];
   if (Array.isArray(d.champs) && d.champs.length > 0) {
-    parts.push(`champs : ${(d.champs as string[]).join(", ")}`);
+    parts.push(tStatic("adm_journal.d_fields", { liste: (d.champs as string[]).join(", ") }));
   }
-  if (typeof d.filename === "string" && d.filename) parts.push(`fichier « ${d.filename} »`);
+  if (typeof d.filename === "string" && d.filename) parts.push(tStatic("adm_journal.d_file", { nom: d.filename }));
   if (typeof d.matiere === "string" && d.matiere) parts.push(`${d.matiere}${d.classe ? ` — ${d.classe}` : ""}${d.annee ? ` (${d.annee})` : ""}`);
-  if (typeof d.motif === "string" && d.motif) parts.push(`motif : ${d.motif}`);
+  if (typeof d.motif === "string" && d.motif) parts.push(tStatic("adm_journal.d_reason", { motif: d.motif }));
   if (typeof d.email_cible === "string" && d.email_cible) parts.push(d.email_cible);
   if (typeof d.statut === "string" && d.statut) parts.push(`→ ${d.statut}`);
   return parts.join(" · ");
@@ -137,22 +139,22 @@ function detailsLisibles(e: AdminEvent): string {
 
 function libelleAction(action: string): string {
   const noms: Record<string, string> = {
-    admin_login: "CONNEXION ADMIN",
-    admin_logout: "DÉCONNEXION ADMIN",
-    created: "CRÉATION",
-    updated: "MODIFICATION",
-    published: "PUBLICATION",
-    unpublished: "DÉPUBLICATION",
-    deleted: "SUPPRESSION",
-    signalement_resolu: "SIGNALEMENT RÉSOLU",
-    utilisateur_banni: "UTILISATEUR BANNI",
-    utilisateur_debanni: "UTILISATEUR DÉBANNI",
-    utilisateur_supprime: "UTILISATEUR SUPPRIMÉ",
+    admin_login: tStatic("adm_journal.act_admin_login"),
+    admin_logout: tStatic("adm_journal.act_admin_logout"),
+    created: tStatic("adm_journal.act_created"),
+    updated: tStatic("adm_journal.act_updated"),
+    published: tStatic("adm_journal.act_published"),
+    unpublished: tStatic("adm_journal.act_unpublished"),
+    deleted: tStatic("adm_journal.act_deleted"),
+    signalement_resolu: tStatic("adm_journal.act_signalement_resolu"),
+    utilisateur_banni: tStatic("adm_journal.act_utilisateur_banni"),
+    utilisateur_debanni: tStatic("adm_journal.act_utilisateur_debanni"),
+    utilisateur_supprime: tStatic("adm_journal.act_utilisateur_supprime"),
   };
   if (noms[action]) return noms[action];
-  if (action.startsWith("image_uploaded")) return `IMAGE AJOUTÉE (${action.split("_").pop()})`;
-  if (action.startsWith("document_uploaded")) return `DOCUMENT REMPLACÉ (${action.split("_").pop()})`;
-  if (action.startsWith("file_deleted")) return "FICHIER SUPPRIMÉ";
-  if (action.startsWith("import")) return "IMPORT";
+  if (action.startsWith("image_uploaded")) return tStatic("adm_journal.act_image_added", { n: action.split("_").pop() ?? "" });
+  if (action.startsWith("document_uploaded")) return tStatic("adm_journal.act_doc_replaced", { n: action.split("_").pop() ?? "" });
+  if (action.startsWith("file_deleted")) return tStatic("adm_journal.act_file_deleted");
+  if (action.startsWith("import")) return tStatic("adm_journal.act_import");
   return action.toUpperCase();
 }

@@ -2,6 +2,7 @@ import { Pause, Play, RotateCcw, Timer, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dureeEnMinutes, formaterDurée } from "../lib/chronometre";
 import { useToast } from "./Toast";
+import { useT } from "../i18n/I18nProvider";
 
 /**
  * Chronomètre de traitement d'une épreuve, pliable dans l'en-tête du lecteur.
@@ -11,6 +12,7 @@ import { useToast } from "./Toast";
  * main ; le compte continue en arrière-plan tant qu'il est lancé.
  */
 export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) {
+  const t = useT();
   const { showToast } = useToast();
   const [panneauOuvert, setPanneauOuvert] = useState(false);
   const [minutes, setMinutes] = useState("");
@@ -41,7 +43,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
   function demarrer() {
     const m = Number(minutes);
     if (!Number.isFinite(m) || m <= 0) {
-      showToast("Saisis un temps en minutes pour lancer le chronomètre.", "error");
+      showToast(t("chrono.saisis_un_temps_en_minutes"), "error");
       return;
     }
     stopCount();
@@ -99,11 +101,11 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
           setPanneauOuvert((o) => !o);
           if (tourne && restant !== null) setExpire(false);
         }}
-        title={restant !== null ? `Temps restant : ${formaterDurée(restant)}` : "Chronomètre de traitement"}
+        title={restant !== null ? `Temps restant : ${formaterDurée(restant)}` : t("chrono.chronometre_de_traitement")}
         aria-label={
           restant !== null
-            ? `Chronomètre, temps restant ${formaterDurée(restant)}`
-            : "Chronomètre de traitement du sujet"
+            ? t("chrono.chronometre_temps_restant_e", { e: formaterDurée(restant) })
+            : t("chrono.chronometre_de_traitement_du_sujet")
         }
         aria-expanded={panneauOuvert}
         aria-haspopup="dialog"
@@ -116,21 +118,21 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
         }`}
       >
         <Timer size={15} strokeWidth={1.75} aria-hidden="true" />
-        {restant !== null ? formaterDurée(restant) : "Chrono"}
+        {restant !== null ? formaterDurée(restant) : t("chrono.short")}
       </button>
 
       {panneauOuvert && (
         <div
           role="dialog"
-          aria-label="Chronomètre de traitement"
+          aria-label={t("chrono.chronometre_de_traitement")}
           className="absolute right-0 z-30 mt-2 w-64 rounded-lg border border-ink-soft/15 bg-paper-raised p-4 shadow-lg"
         >
           <div className="flex items-start justify-between gap-2">
-            <p className="font-serif-brand text-sm">Chronomètre</p>
+            <p className="font-serif-brand text-sm">{t("chrono.chronometre")}</p>
             <button
               type="button"
               onClick={fermer}
-              aria-label="Fermer le chronomètre"
+              aria-label={t("chrono.fermer_le_chronometre")}
               className="rounded p-1 text-slate hover:bg-highlight-soft/40 hover:text-ink"
             >
               <X size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -140,7 +142,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
           {restant === null ? (
             <>
               <label htmlFor="chrono-minutes" className="mt-3 block font-mono-tag text-[10px] text-ink-soft">
-                Temps pour traiter ce sujet (minutes)
+                {t("chrono.temps_pour_traiter_ce_sujet")}
               </label>
               <div className="mt-1 flex gap-2">
                 <input
@@ -150,23 +152,23 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
                   max={24 * 60}
                   value={minutes}
                   onChange={(e) => setMinutes(e.target.value)}
-                  placeholder="ex. 180"
+                  placeholder={t("chrono.ex_180")}
                   className="min-h-[44px] w-full rounded-[2px] border border-ink-soft/25 bg-paper px-3 text-sm"
                 />
                 <button
                   type="button"
                   onClick={demarrer}
                   disabled={!valide}
-                  title="Lancer le compte à rebours"
-                  aria-label="Lancer le compte à rebours"
+                  title={t("chrono.lancer_le_compte_a_rebours")}
+                  aria-label={t("chrono.lancer_le_compte_a_rebours")}
                   className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Play size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Démarrer
+                  {t("chrono.demarrer")}
                 </button>
               </div>
               <p className="mt-2 font-mono-tag text-[10px] text-slate">
-                À zéro, le chrono passe au rouge et une notification apparaît.
+                {t("chrono.a_zero_le_chrono_passe")}
               </p>
             </>
           ) : (
@@ -180,7 +182,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
               >
                 {formaterDurée(restant)}
               </p>
-              {expire && <p className="mt-1 text-center text-sm text-correction">Temps écoulé !</p>}
+              {expire && <p className="mt-1 text-center text-sm text-correction">{t("chrono.temps_ecoule")}</p>}
               <div className="mt-3 flex justify-center gap-2">
                 {tourne ? (
                   <button
@@ -192,7 +194,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
                     className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-4 text-sm text-ink hover:bg-highlight-soft/40"
                   >
                     <Pause size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Pause
+                    {t("chrono.pause")}
                   </button>
                 ) : (
                   <button
@@ -202,7 +204,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
                     className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Play size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Reprendre
+                    {t("chrono.reprendre")}
                   </button>
                 )}
                 <button
@@ -211,7 +213,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
                   className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-4 text-sm text-ink hover:bg-highlight-soft/40"
                 >
                   <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Réinitialiser
+                  {t("chrono.reinitialiser")}
                 </button>
               </div>
             </>

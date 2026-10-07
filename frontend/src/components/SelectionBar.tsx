@@ -1,5 +1,5 @@
-import { useT } from "../i18n/I18nProvider";
 import { MessageCircle, StickyNote } from "lucide-react";
+import { useT } from "../i18n/I18nProvider";
 
 /** Barre flottante à deux actions qui apparaît sur une sélection de texte
  * du lecteur : « Demander » (ouvre Tuteur IA Prep sur ce passage) et
@@ -19,7 +19,7 @@ export function SelectionBar({
   onNote,
   peutDemander = true,
   peutNoter = true,
-  motifVerrou = "Connecte-toi pour utiliser cette fonctionnalité",
+  motifVerrou,
 }: {
   x: number;
   y: number;
@@ -36,6 +36,7 @@ export function SelectionBar({
   motifVerrou?: string;
 }) {
   const t = useT();
+  const motif = motifVerrou ?? t("viewer.login_feature");
   // Coordonnées VIEWPORT-RELATIVES PURES (position: fixed) — ne jamais
   // ajouter window.scrollY/scrollX (bouton qui dérivait au défilement).
   const clampedX = Math.min(Math.max(x, 16), window.innerWidth - 260);
@@ -53,7 +54,7 @@ export function SelectionBar({
         onClick={onAsk}
         disabled={!peutDemander}
         aria-label={t("selection.ask_aria")}
-        title={peutDemander ? t("selection.ask_aria") : motifVerrou}
+        title={peutDemander ? t("selection.ask_aria") : motif}
         className={`flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium ${
           peutDemander ? "verrou-ink" : "verrou-ink cursor-not-allowed opacity-50"
         }`}
@@ -66,7 +67,7 @@ export function SelectionBar({
         onClick={onNote}
         disabled={!peutNoter}
         aria-label={t("selection.note_aria")}
-        title={peutNoter ? t("selection.note_aria") : motifVerrou}
+        title={peutNoter ? t("selection.note_aria") : motif}
         className={`flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium ${
           peutNoter ? "verrou-valide" : "verrou-valide cursor-not-allowed opacity-50"
         }`}

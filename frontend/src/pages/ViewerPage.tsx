@@ -451,12 +451,12 @@ export function ViewerPage() {
                     setOnglet("sujet");
                   }}
                   onKeyDown={(e) => onSujetsKeyDown(e, s.index)}
-                  title={`Afficher le sujet ${i + 1}`}
+                  title={t("viewer.show_paper", { n: i + 1 })}
                   className={`flex min-h-[44px] items-center rounded-full px-4 py-1.5 text-sm transition-colors ${
                     actif ? "bg-ink text-paper" : "text-ink-soft hover:bg-highlight-soft/40"
                   }`}
                 >
-                  Sujet {i + 1}
+                  {t("viewerpage.sujet_v2", { v2: i + 1 })}
                 </button>
               );
             })}
@@ -477,7 +477,7 @@ export function ViewerPage() {
                 className="shrink-0 text-slate transition-transform group-open:rotate-90"
               />
               <span className="truncate font-mono-tag text-[10px] uppercase tracking-wide text-ink-soft">
-                {epreuve.evaluation} {epreuve.annee} · SÉRIES {epreuve.filieres.join(",")}
+                {t("viewerpage.evaluation_annee_series_join", { evaluation: epreuve.evaluation, annee: epreuve.annee, join: epreuve.filieres.join(",") })}
               </span>
               {!user && (
                 <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-highlight/40 px-2 py-0.5 font-mono-tag text-[10px] text-ink-soft">
@@ -545,9 +545,9 @@ export function ViewerPage() {
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {[
-                    "Tuteur IA Prep — poser des questions",
+                    t("viewer.locked_ai"),
                     "Notes personnelles",
-                    "Signaler un problème",
+                    t("report.title"),
                   ].map((libelle) => (
                     <li
                       key={libelle}
@@ -563,7 +563,7 @@ export function ViewerPage() {
                   to="/connexion"
                   className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-ink px-4 text-xs font-medium text-paper hover:opacity-90"
                 >
-                  Se connecter pour tout débloquer
+                  {t("viewer.unlock_all")}
                 </Link>
               </div>
             )}
