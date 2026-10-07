@@ -98,7 +98,9 @@ describe("client — en-têtes (F-06)", () => {
   it("laisse fetch gérer la frontière multipart de upload", async () => {
     fetchMock.mockResolvedValue(json({ ok: true }));
     await api.upload("/api/upload", new FormData());
-    expect(options().headers).toEqual({});
+    const h = options().headers as Record<string, string>;
+    expect(h["Content-Type"]).toBeUndefined(); // sinon la frontière multipart serait cassée
+    expect(h["Accept-Language"]).toBeTruthy(); // mais la langue de l'interface est bien transmise
   });
 });
 

@@ -68,6 +68,11 @@ function signauxCombines(externe: AbortSignal | null | undefined) {
   };
 }
 
+/** Langue de l'interface, transmise au serveur (messages d'erreur traduits). */
+export function langueDemandee(): string {
+  return (typeof document !== "undefined" && document.documentElement.lang) || "fr";
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const { headers, body, ...rest } = options;
   // IMPORTANT : fusionner les en-têtes (headers) après avoir étalé `rest`,
@@ -87,7 +92,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       signal: comb.signal,
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        "Accept-Language": (typeof document !== "undefined" && document.documentElement.lang) || "fr",
+        "Accept-Language": langueDemandee(),
         ...(headers || {}),
       },
     });
@@ -141,7 +146,7 @@ export const api = {
         credentials: "include",
         body: formData,
         signal: comb.signal,
-        headers: headers || {},
+        headers: { "Accept-Language": langueDemandee(), ...(headers || {}) },
       });
       if (!res.ok) throw await parseError(res);
       return res.json();

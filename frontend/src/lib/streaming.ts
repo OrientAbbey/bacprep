@@ -1,3 +1,4 @@
+import { langueDemandee } from "../api/client";
 import { BASE_URL } from "../api/client";
 import type { Conversation } from "../components/AssistantPanel";
 
@@ -25,7 +26,7 @@ export async function streamEventSource<T>(
   const res = await fetch(`${BASE_URL}${url}`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Accept-Language": langueDemandee() },
     body: JSON.stringify(body),
     signal,
   });
