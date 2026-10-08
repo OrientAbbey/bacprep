@@ -3,7 +3,7 @@
 | Niveau | Commande | Base |
 |---|---|---|
 | Backend (310 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
-| Backend sur **PostgreSQL** | `TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1/bacprep_test pytest` | PostgreSQL (celui de la production) |
+| Backend sur **PostgreSQL** | `TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1/bacprep_test pytest` (ajouter `DB_SSLMODE=disable` si le serveur n'a pas SSL) | PostgreSQL (celui de la production) |
 | Frontend | `cd frontend && npm test` | — |
 | **Bout en bout** (Chromium bureau + mobile) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
 

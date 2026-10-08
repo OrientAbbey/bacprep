@@ -43,7 +43,19 @@ for d in (
     d.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_SQLITE_URL = f"sqlite:///{(DATA_DIR / 'bacprep.db').as_posix()}"
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_SQLITE_URL)
+
+
+def _normaliser_url(url: str) -> str:
+    """Les fournisseurs (Supabase, Render…) fournissent `postgres://` ou `postgresql://`, que SQLAlchemy
+    associe à psycopg2. On utilise psycopg 3 (`psycopg[binary]`) : le schéma est donc réécrit en
+    `postgresql+psycopg://`. Une URL qui précise déjà son pilote (`+…`) est laissée telle quelle."""
+    for prefixe in ("postgres://", "postgresql://"):
+        if url.startswith(prefixe):
+            return "postgresql+psycopg://" + url[len(prefixe) :]
+    return url
+
+
+DATABASE_URL = _normaliser_url(os.getenv("DATABASE_URL", DEFAULT_SQLITE_URL))
 
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
@@ -123,6 +135,9 @@ else:
         pool_pre_ping=True,
         pool_size=pool_size,
         max_overflow=max_overflow,
+        # psycopg 3 prépare côté serveur les requêtes répétées (après 5 exécutions) ; derrière le pooler en mode
+        # transaction de Supabase (pgbouncer) cela échoue (« prepared statement does not exist »).
+        connect_args={"prepare_threshold": None},
     )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)

@@ -28,3 +28,13 @@ def test_toutes_les_variables_de_env_example_sont_dans_render_yaml():
 def test_render_yaml_sans_variable_inconnue():
     inconnues = _variables_render() - _variables_env_example() - {"PYTHON_VERSION"}
     assert not inconnues, f"Variables de render.yaml non documentées dans .env.example : {sorted(inconnues)}"
+
+
+def test_ci_definit_les_variables_indispensables():
+    """Le workflow CI doit définir lui-même ADMIN_ROOT & co (aucun .env dans le dépôt) et désactiver
+    le SSL pour ses conteneurs PostgreSQL."""
+    ci = (RACINE / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    haut = ci.split("\njobs:")[0]
+    for variable in ("ENV", "ADMIN_ROOT", "ADMIN_TOKEN", "FILE_URL_SECRET", "PAYMENT_WEBHOOK_SECRET"):
+        assert re.search(rf"^\s+{variable}:", haut, flags=re.M), f"{variable} absent de l'env global de ci.yml"
+    assert ci.count("image: postgres:16") == ci.count("DB_SSLMODE: disable"), "chaque job PostgreSQL doit poser DB_SSLMODE: disable"

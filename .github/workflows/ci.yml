@@ -4,6 +4,18 @@ on:
     branches: [main]
   pull_request:
 
+# Variables communes à TOUS les jobs : la CI ne dépend d'aucun fichier .env (absent du dépôt). Sans ADMIN_ROOT
+# l'accès admin est refusé ; sans ENV=dev l'application se comporte comme en production et exige une
+# configuration complète (voir backend/app/core/config.py).
+env:
+  ENV: dev
+  AUTH_MODE: mock
+  STORAGE_BACKEND: local
+  ADMIN_ROOT: admin@example.com
+  ADMIN_TOKEN: ci-admin-token
+  FILE_URL_SECRET: ci-file-url-secret-0123456789abcdef
+  PAYMENT_WEBHOOK_SECRET: ci-webhook-secret
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -18,7 +30,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests
-      - run: ENV=dev python -m pytest -q
+      - run: python -m pytest -q
       - run: pip-audit -r requirements.txt
         continue-on-error: true
 
@@ -45,9 +57,11 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: pip install -r requirements-dev.txt
-      - run: ENV=dev python -m pytest -q
+      - run: python -m pytest -q
         env:
           TEST_DATABASE_URL: postgresql://bacprep:bacprep@127.0.0.1:5432/bacprep_test
+          # Le conteneur postgres:16 n'a pas SSL ; l'application impose sslmode=require par défaut (Supabase).
+          DB_SSLMODE: disable
 
   e2e:
     # Bout en bout (Chromium + PostgreSQL). Informatif : n'empêche pas la fusion.
@@ -76,8 +90,12 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -r backend/requirements.txt playwright && playwright install --with-deps chromium
+      # `playwright` (paquet Python) épinglé à la version testée ; le navigateur est installé avec ses
+      # dépendances système via le module, sans dépendre du PATH.
+      - run: pip install -r backend/requirements.txt playwright==1.56.0 && python -m playwright install --with-deps chromium
       - run: backend/scripts_dev/run_e2e.sh
+        env:
+          DB_SSLMODE: disable
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -6,6 +6,8 @@ set -e
 cd "$(dirname "$0")/.."
 export E2E_DATABASE_URL="${E2E_DATABASE_URL:-postgresql://bacprep:bacprep@127.0.0.1:5432/bacprep_e2e}"
 export ENV=dev AUTH_MODE=mock DEMO_MODE=true STORAGE_BACKEND=local DATABASE_URL="$E2E_DATABASE_URL"
+# PostgreSQL local/CI sans SSL (l'application impose sslmode=require par défaut)
+export DB_SSLMODE="${DB_SSLMODE:-disable}"
 export FILE_URL_SECRET=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee ADMIN_TOKEN=e2e-admin-token ADMIN_ROOT=admin@example.com
 # Faux LLM compatible OpenAI : tests de l'assistant sans clé réelle
 export GROQ_API_KEY=fake GROQ_BASE_URL=http://127.0.0.1:9100
