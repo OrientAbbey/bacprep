@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
+from ..core.search import LIKE_ESCAPE, motif_like
 from ..core.context_check import verifier_contexte
 from ..core import epreuve_files, referentiel, signing, store
 from ..core.logging_config import get_logger
@@ -140,14 +141,11 @@ def _search_filter(db: Session, query, q: str):
     """Recherche texte GLOBALE : porte sur la matière, l'évaluation et les
     séries, et NE filtre PAS par classe (l'utilisateur doit pouvoir chercher
     dans tout le catalogue, cf. prompt d'amélioration §3)."""
-    # `%` et `_` saisis par l'utilisateur sont des caractères ordinaires, pas
-    # des jokers LIKE ; longueur bornée.
-    q = q.strip()[:60].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    like = f"%{q}%"
-    serie_subquery = db.query(EpreuveFiliereORM.epreuve_id).filter(EpreuveFiliereORM.filiere.ilike(like, escape="\\"))
+    like = motif_like(q)
+    serie_subquery = db.query(EpreuveFiliereORM.epreuve_id).filter(EpreuveFiliereORM.filiere.ilike(like, escape=LIKE_ESCAPE))
     return query.filter(
-        EpreuveORM.matiere.ilike(like, escape="\\")
-        | EpreuveORM.evaluation.ilike(like, escape="\\")
+        EpreuveORM.matiere.ilike(like, escape=LIKE_ESCAPE)
+        | EpreuveORM.evaluation.ilike(like, escape=LIKE_ESCAPE)
         | EpreuveORM.id.in_(serie_subquery)
     )
 

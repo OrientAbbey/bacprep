@@ -8,6 +8,7 @@ Sécurité du login (renforcée) :
 """
 from __future__ import annotations
 
+from datetime import timedelta
 import json
 import os
 import secrets
@@ -18,6 +19,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..core import admin_session, store
+from ..core.search import LIKE_ESCAPE, motif_like
 from ..core.config import EXAMPLE_ADMIN_TOKEN, demo_mode, is_prod
 from ..core.logging_config import get_logger
 from ..core.rate_limit import SlidingWindowLimiter, client_ip
@@ -298,6 +300,8 @@ def _admin_revenus_par_mois(paiements: list[PaymentORM]) -> tuple[dict[str, int]
 def admin_events(
     limit: int = 100,
     offset: int = 0,
+    q: Optional[str] = None,
+    jours: Optional[int] = None,
     db: Session = Depends(get_db),
     lock=Depends(require_admin),
 ) -> list[dict]:
@@ -306,10 +310,24 @@ def admin_events(
     entrée référençant une épreuve est enrichie de son résumé (matière,
     classe, année) pour un affichage lisible sans aller-retour, et
     `epreuve_id` reste cliquable côté UI (ouverture dans la section
-    « Épreuves »)."""
+    « Épreuves »).
+
+    Filtres : `q` (action, e-mail de l'auteur, détails ou épreuve concernée) et `jours` (événements des N
+    derniers jours) ; pagination par `limit` (≤ 300) / `offset`."""
+    query = db.query(AdminEventORM)
+    if q and q.strip():
+        motif = motif_like(q)
+        epreuves_q = db.query(EpreuveORM.id).filter(EpreuveORM.matiere.ilike(motif, escape=LIKE_ESCAPE))
+        query = query.filter(
+            AdminEventORM.action.ilike(motif, escape=LIKE_ESCAPE)
+            | AdminEventORM.email.ilike(motif, escape=LIKE_ESCAPE)
+            | AdminEventORM.details.ilike(motif, escape=LIKE_ESCAPE)
+            | AdminEventORM.epreuve_id.in_(epreuves_q)
+        )
+    if jours and jours > 0:
+        query = query.filter(AdminEventORM.created_at >= utc_now() - timedelta(days=min(jours, 3650)))
     rows = (
-        db.query(AdminEventORM)
-        .order_by(AdminEventORM.created_at.desc())
+        query.order_by(AdminEventORM.created_at.desc())
         .offset(max(0, offset))
         .limit(max(1, min(limit, 300)))
         .all()
@@ -348,17 +366,38 @@ def admin_events(
 @router.get("/signalements")
 def admin_list_signalements(
     statut: Optional[str] = None,
+    q: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
     db: Session = Depends(get_db),
     lock=Depends(require_admin),
 ) -> list[dict]:
     """Signalements d'épreuves ouverts (ou résolus si `statut=resolu`),
     enrichis des infos d'épreuve et de l'auteur pour le back-office —
     épreuves et auteurs préchargés en deux requêtes `IN` (une paire de
-    requêtes par ligne saturait à quelques centaines de signalements)."""
+    requêtes par ligne saturait à quelques centaines de signalements).
+
+    `q` filtre sur le message, le motif, la matière de l'épreuve ou l'e-mail de l'auteur ; pagination par
+    `limit` (≤ 200) / `offset`."""
     query = db.query(SignalementORM)
     if statut in ("ouvert", "resolu"):
         query = query.filter(SignalementORM.statut == statut)
-    rows = query.order_by(SignalementORM.created_at.desc()).limit(200).all()
+    if q and q.strip():
+        motif = motif_like(q)
+        epreuves_q = db.query(EpreuveORM.id).filter(EpreuveORM.matiere.ilike(motif, escape=LIKE_ESCAPE))
+        auteurs_q = db.query(UserORM.id).filter(UserORM.email.ilike(motif, escape=LIKE_ESCAPE))
+        query = query.filter(
+            SignalementORM.message.ilike(motif, escape=LIKE_ESCAPE)
+            | SignalementORM.motif.ilike(motif, escape=LIKE_ESCAPE)
+            | SignalementORM.epreuve_id.in_(epreuves_q)
+            | SignalementORM.user_id.in_(auteurs_q)
+        )
+    rows = (
+        query.order_by(SignalementORM.created_at.desc())
+        .offset(max(0, offset))
+        .limit(max(1, min(limit, 200)))
+        .all()
+    )
     epreuve_ids = {s.epreuve_id for s in rows}
     user_ids = {s.user_id for s in rows}
     epreuves = {

@@ -7,9 +7,12 @@ disparaît des cloches).
 """
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from ..core.search import LIKE_ESCAPE, motif_like
 from ..db import get_db
 from ..db_models import NotificationORM
 from ..models import NotificationIn, NotificationUpdate
@@ -35,14 +38,28 @@ def _notification_out(n: NotificationORM) -> dict:
 
 @router.get("")
 def admin_list_notifications(
-    db: Session = Depends(get_db), lock=Depends(require_admin)
+    q: Optional[str] = None,
+    type: Optional[str] = None,
+    actif: Optional[bool] = None,
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    lock=Depends(require_admin),
 ) -> list[dict]:
-    """Liste TOUTES les notifications (actives et désactivées), les plus
-    récentes en premier."""
-    return [
-        _notification_out(n)
-        for n in db.query(NotificationORM).order_by(NotificationORM.created_at.desc()).all()
-    ]
+    """Notifications (actives et désactivées), les plus récentes en premier. Filtres : `q` (titre ou
+    message), `type`, `actif` ; pagination par `limit` (≤ 200) / `offset`."""
+    query = db.query(NotificationORM)
+    if q and q.strip():
+        motif = motif_like(q)
+        query = query.filter(
+            NotificationORM.titre.ilike(motif, escape=LIKE_ESCAPE) | NotificationORM.message.ilike(motif, escape=LIKE_ESCAPE)
+        )
+    if type:
+        query = query.filter(NotificationORM.type == type)
+    if actif is not None:
+        query = query.filter(NotificationORM.actif.is_(actif))
+    rows = query.order_by(NotificationORM.created_at.desc()).offset(max(0, offset)).limit(max(1, min(limit, 200))).all()
+    return [_notification_out(n) for n in rows]
 
 
 @router.post("")
