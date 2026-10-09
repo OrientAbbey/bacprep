@@ -68,6 +68,14 @@ function signauxCombines(externe: AbortSignal | null | undefined) {
   };
 }
 
+/** Appelé quand un appel échoue sur le RÉSEAU (fetch rejette en `TypeError`) : permet à l'indicateur de
+ *  connexion de passer au rouge sans attendre sa prochaine sonde. Évite une dépendance circulaire
+ *  client ↔ connectivité (celle-ci enregistre son gestionnaire au démarrage). */
+let surEchecReseau: (() => void) | null = null;
+export function setNetworkFailureHandler(fn: (() => void) | null) {
+  surEchecReseau = fn;
+}
+
 /** Langue de l'interface, transmise au serveur (messages d'erreur traduits). */
 export function langueDemandee(): string {
   return (typeof document !== "undefined" && document.documentElement.lang) || "fr";
@@ -101,6 +109,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     // remonter tel quel pour qu'il distingue le cas.
     if (rest.signal?.aborted) throw err;
     if (comb.expire()) throw new ApiTimeoutError(TIMEOUT_DEFAUT_MS);
+    if (err instanceof TypeError) surEchecReseau?.(); // panne réseau : l'indicateur de connexion le sait aussitôt
     throw err;
   } finally {
     comb.liberer();

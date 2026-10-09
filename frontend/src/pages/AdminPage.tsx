@@ -17,6 +17,8 @@ import { StatsPanel } from "./admin/StatsPanel";
 import { UtilisateursPanel } from "./admin/UtilisateursPanel";
 import { authHeaders } from "./admin/shared";
 import { useT } from "../i18n/I18nProvider";
+import { Spinner } from "../components/Spinner";
+import { messageErreur } from "../lib/erreurs";
 
 type Onglet =
   | "epreuves"
@@ -42,6 +44,7 @@ export function AdminPage() {
   const email = user?.email ?? "";
   const [token, setToken] = useState("");
   const [loginToken, setLoginToken] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
   const [showToken, setShowToken] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blocker, setBlocker] = useState<{ message: string; active_email: string } | null>(null);
@@ -177,8 +180,10 @@ export function AdminPage() {
   }, [token]);
 
   async function login(force = false) {
+    if (loginBusy) return;
     setError(null);
     setBlocker(null);
+    setLoginBusy(true);
     try {
       await api.post<{ email: string }>("/api/admin/login", {
         token: loginToken,
@@ -195,8 +200,12 @@ export function AdminPage() {
       if (err instanceof ApiError && err.status === 409) {
         setBlocker(err.detail as { message: string; active_email: string });
       } else {
-        setError(t("adm.connexion_refusee_verifie_le_jeton"));
+        // Dit la VRAIE cause : hors connexion, délai, trop de tentatives, erreur serveur — et seulement pour un
+        // refus (401/403) la raison donnée par le serveur (jeton invalide, compte non autorisé…).
+        setError(messageErreur(err, t, "adm.connexion_refusee_verifie_le_jeton"));
       }
+    } finally {
+      setLoginBusy(false);
     }
   }
 
@@ -292,14 +301,22 @@ export function AdminPage() {
             <button
               type="button"
               onClick={() => login(true)}
-              className="min-h-[44px] rounded-full bg-correction px-4 text-xs font-medium text-paper"
+              disabled={loginBusy}
+              className="flex min-h-[44px] items-center gap-2 rounded-full bg-correction px-4 text-xs font-medium text-paper disabled:opacity-70"
             >
+              {loginBusy && <Spinner />}
               {t("adm.forcer_la_connexion")}
             </button>
           </div>
         )}
-        <button type="submit" className="min-h-[44px] w-full rounded-full bg-ink text-sm font-medium text-paper">
-          {t("login.submit")}
+        <button
+          type="submit"
+          disabled={loginBusy}
+          aria-busy={loginBusy}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ink text-sm font-medium text-paper disabled:opacity-70"
+        >
+          {loginBusy && <Spinner />}
+          {loginBusy ? t("login.signing_in") : t("login.submit")}
         </button>
       </form>
     );

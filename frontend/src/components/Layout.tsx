@@ -8,6 +8,7 @@ import { useT } from "../i18n/I18nProvider";
 import { getInitials } from "../lib/initials";
 import { Logo } from "./Logo";
 import { NotificationsBell } from "./NotificationsBell";
+import { ConnectivityIndicator } from "./ConnectivityIndicator";
 
 export function Layout({ children }: { children?: React.ReactNode }) {
   const navigate = useNavigate();
@@ -122,6 +123,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               )}
             </div>
 
+            <ConnectivityIndicator />
             <LanguageSwitcher />
             <button
               type="button"

@@ -819,6 +819,17 @@ export const en: Dictionary = {
   "adm_backup.dry_run_anomalies_one": "The dry run found {n} anomaly: writing is blocked until it is fixed. Fix the backup, or choose another one.",
   "adm_backup.dry_run_anomalies_other": "The dry run found {n} anomalies: writing is blocked until they are fixed. Fix the backup, or choose another one.",
 
+  "net.err_offline": "Cannot reach the server — check your Internet connection and try again.",
+  "net.err_timeout": "The server is taking too long to respond — try again in a moment.",
+  "net.err_limit": "Too many attempts — wait a minute before trying again.",
+  "net.err_server": "The server hit an error — try again in a moment.",
+  "net.err_refused": "Login refused.",
+  "net.err_unknown": "Login failed — please try again.",
+  "net.online": "Connected to the Internet",
+  "net.offline": "Offline — some features are unavailable",
+
+  "login.signing_in": "Signing in…",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };

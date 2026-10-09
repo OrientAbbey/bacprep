@@ -816,6 +816,17 @@ export const fr = {
   "adm_backup.dry_run_anomalies_one": "L'essai a relevé {n} anomalie : l'écriture est bloquée tant qu'elle n'est pas corrigée. Corrige la sauvegarde, ou choisis-en une autre.",
   "adm_backup.dry_run_anomalies_other": "L'essai a relevé {n} anomalies : l'écriture est bloquée tant qu'elle n'est pas corrigée. Corrige la sauvegarde, ou choisis-en une autre.",
 
+  "net.err_offline": "Pas de connexion au serveur — vérifie ta connexion Internet puis réessaie.",
+  "net.err_timeout": "Le serveur met trop de temps à répondre — réessaie dans un instant.",
+  "net.err_limit": "Trop de tentatives — patiente une minute avant de réessayer.",
+  "net.err_server": "Le serveur a rencontré une erreur — réessaie dans un instant.",
+  "net.err_refused": "Connexion refusée.",
+  "net.err_unknown": "Échec de la connexion — réessaie.",
+  "net.online": "Connecté à Internet",
+  "net.offline": "Hors connexion — certaines fonctions sont indisponibles",
+
+  "login.signing_in": "Connexion…",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;

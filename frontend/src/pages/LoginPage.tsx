@@ -6,6 +6,9 @@ import { Logo } from "../components/Logo";
 import { useAuth } from "../auth/AuthProvider";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { useT } from "../i18n/I18nProvider";
+import { ConnectivityIndicator } from "../components/ConnectivityIndicator";
+import { Spinner } from "../components/Spinner";
+import { messageErreur } from "../lib/erreurs";
 
 interface AuthConfig {
   mode: "mock" | "google";
@@ -20,6 +23,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const { loginMock, loginGoogle, user } = useAuth();
   const t = useT();
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -44,18 +48,25 @@ export function LoginPage() {
 
   async function submitMock(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError(null);
+    setBusy(true);
     try {
       await loginMock(email, nom);
       navigate(from);
-    } catch {
-      setError(t("login.failed"));
+    } catch (err) {
+      setError(messageErreur(err, t, "login.failed"));
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <div className="relative flex min-h-screen flex-col bg-paper text-ink">
-      <div className="absolute right-4 top-4"><LanguageSwitcher /></div>
+      <div className="absolute right-4 top-4 flex items-center gap-1">
+        <ConnectivityIndicator />
+        <LanguageSwitcher />
+      </div>
       <div className="flex h-[3px] w-full" aria-hidden="true">
         <div className="flex-1 bg-valide" />
         <div className="flex-1 bg-highlight" />
@@ -134,9 +145,12 @@ export function LoginPage() {
               {error && <p id="login-error" role="alert" className="text-sm text-correction">{error}</p>}
               <button
                 type="submit"
-                className="min-h-[44px] w-full rounded-full bg-ink text-sm font-medium text-paper"
+                disabled={busy}
+                aria-busy={busy}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ink text-sm font-medium text-paper disabled:opacity-70"
               >
-                {t("login.submit")}
+                {busy && <Spinner />}
+                {busy ? t("login.signing_in") : t("login.submit")}
               </button>
               <p className="text-center text-xs text-slate">
                 {t("login.demo_notice")}
