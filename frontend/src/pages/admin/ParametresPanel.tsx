@@ -159,14 +159,17 @@ export function ParametresPanel({ token }: { token: string }) {
           return (
             <div
               key={meta.scope}
-              className="rounded-lg border border-ink-soft/15 bg-paper-raised p-4"
+              // Hauteur FIXE : la liste (parfois longue : matières, séries) défile dans la carte, la grille garde
+              // des cartes alignées ; titre, description et champ d'ajout restent toujours visibles.
+              className="flex h-[26rem] flex-col rounded-lg border border-ink-soft/15 bg-paper-raised p-4"
             >
-              <div className="mb-2 flex items-baseline justify-between gap-2">
+              <div className="mb-2 flex shrink-0 items-baseline justify-between gap-2">
                 <h3 className="font-serif-brand text-base">{meta.titre}</h3>
                 <span className="font-mono-tag text-[10px] text-slate">{t("adm_params.length_option_s", { length: options.length })}</span>
               </div>
-              <p className="mb-3 text-xs text-slate">{meta.description}</p>
+              <p className="mb-3 shrink-0 text-xs text-slate">{meta.description}</p>
 
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" tabIndex={0} role="region" aria-label={meta.titre}>
               {options.length > 0 && (
                 <ul className="divide-y divide-ink-soft/10">
                   {options.map((o) => (
@@ -248,8 +251,9 @@ export function ParametresPanel({ token }: { token: string }) {
               {options.length === 0 && (
                 <p className="mb-2 text-xs text-slate">{t("adm_params.liste_vide_alimentee_des_qu")}</p>
               )}
+              </div>
 
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-ink-soft/10 pt-2">
+              <div className="mt-2 flex shrink-0 flex-wrap items-center gap-1.5 border-t border-ink-soft/10 pt-2">
                 <input
                   value={ajouts[meta.scope]?.code ?? ""}
                   onChange={(e) =>
@@ -262,7 +266,7 @@ export function ParametresPanel({ token }: { token: string }) {
                     }
                   }}
                   placeholder={meta.codePh}
-                  aria-label={`Nouvelle valeur — ${meta.titre}`}
+                  aria-label={t("adm_params.new_value", { titre: meta.titre })}
                   className="min-h-[44px] w-40 rounded-[2px] border border-ink-soft/25 bg-paper px-2 text-xs"
                 />
                 {meta.labelPh && (

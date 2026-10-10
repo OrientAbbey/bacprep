@@ -9,6 +9,8 @@ import { ImportPanel } from "./admin/ImportPanel";
 import { JournalPanel } from "./admin/JournalPanel";
 import { NotificationsPanel } from "./admin/NotificationsPanel";
 import { AdminAgentDock } from "./admin/AdminAgentDock";
+import { AdminNav, ONGLETS, type OngletAdmin } from "./admin/AdminNav";
+import type { TranslationKey } from "../i18n/fr";
 import { ParametresPanel } from "./admin/ParametresPanel";
 import { PlansPanel } from "./admin/PlansPanel";
 import { SauvegardesPanel } from "./admin/SauvegardesPanel";
@@ -20,19 +22,7 @@ import { useT } from "../i18n/I18nProvider";
 import { Spinner } from "../components/Spinner";
 import { messageErreur } from "../lib/erreurs";
 
-type Onglet =
-  | "epreuves"
-  | "import"
-  | "sauvegardes"
-  | "utilisateurs"
-  | "parametres"
-  | "journal"
-  | "signalements"
-  | "notifications"
-  | "formules";
-
-/** Ordre d'affichage des onglets (source unique : URL ?tab=, navigation clavier). */
-const ONGLETS: readonly Onglet[] = ["epreuves", "import", "sauvegardes", "utilisateurs", "formules", "parametres", "notifications", "signalements", "journal"];
+type Onglet = OngletAdmin;
 
 /** Coquille du back-office : connexion admin, onglets, statistiques et
  * battement de cœur du verrou. Chaque onglet vit dans son propre panneau
@@ -80,17 +70,14 @@ export function AdminPage() {
     const order = ONGLETS;
     const idx = order.indexOf(current);
     let next: Onglet | null = null;
-    if (e.key === "ArrowRight") next = order[(idx + 1) % order.length];
-    else if (e.key === "ArrowLeft") next = order[(idx - 1 + order.length) % order.length];
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = order[(idx + 1) % order.length];
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = order[(idx - 1 + order.length) % order.length];
     else if (e.key === "Home") next = order[0];
     else if (e.key === "End") next = order[order.length - 1];
     if (!next) return;
     e.preventDefault();
     setTab(next);
-    (e.currentTarget as HTMLElement)
-      .closest('[role="tablist"]')
-      ?.querySelector<HTMLElement>(`#admin-tab-${next}`)
-      ?.focus();
+    document.getElementById(`admin-tab-${next}`)?.focus();
   }
 
   /** Session admin expirée côté serveur (401) : repasse par le formulaire
@@ -342,39 +329,26 @@ export function AdminPage() {
       )}
       {stats && <StatsPanel stats={stats} />}
 
-      <div
-        role="tablist"
-        aria-label={t("adm.sections_du_back_office")}
-        className="flex flex-wrap gap-1 rounded-full border border-ink-soft/20 p-1 font-mono-tag text-[10px] w-fit"
-      >
-        {(
-          [
-            ["epreuves", t("adm.tab_exams")],
-            ["import", t("adm.tab_import")],
-            ["sauvegardes", t("adm_backup.sauvegardes")],
-            ["utilisateurs", `${t("adm_users.utilisateurs")}${stats?.utilisateurs ? ` (${stats.utilisateurs})` : ""}`],
-            ["formules", t("adm.tab_plans")],
-            ["parametres", t("adm.parametres")],
-            ["notifications", t("nav.notifications")],
-            ["signalements", `${t("adm_reports.signalements")}${stats?.signalements_ouverts ? ` (${stats.signalements_ouverts})` : ""}`],
-            ["journal", t("adm.tab_log")],
-          ] as [Onglet, string][]
-        ).map(([v, label]) => (
-          <button
-            key={v}
-            role="tab"
-            id={`admin-tab-${v}`}
-            aria-selected={tab === v}
-            aria-controls="admin-panel"
-            tabIndex={tab === v ? 0 : -1}
-            onClick={() => setTab(v)}
-            onKeyDown={(e) => onTabsKeyDown(e, v)}
-            className={`min-h-[44px] rounded-full px-4 py-1.5 ${tab === v ? "bg-ink text-paper" : "text-ink-soft"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className="lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+      <AdminNav
+        tab={tab}
+        onSelect={setTab}
+        onKeyDown={onTabsKeyDown}
+        libelle={(o) => {
+          if (o === "utilisateurs") return `${t("adm_users.utilisateurs")}${stats?.utilisateurs ? ` (${stats.utilisateurs})` : ""}`;
+          if (o === "signalements") return `${t("adm_reports.signalements")}${stats?.signalements_ouverts ? ` (${stats.signalements_ouverts})` : ""}`;
+          const noms: Record<string, TranslationKey> = {
+            epreuves: "adm.tab_exams",
+            import: "adm.tab_import",
+            sauvegardes: "adm_backup.sauvegardes",
+            formules: "adm.tab_plans",
+            parametres: "adm.parametres",
+            notifications: "nav.notifications",
+            journal: "adm.tab_log",
+          };
+          return t(noms[o]);
+        }}
+      />
 
       <div role="tabpanel" id="admin-panel" aria-labelledby={`admin-tab-${tab}`}>
         {/* EpreuvesPanel reste MONTÉ et simplement masqué quand on quitte
@@ -420,6 +394,7 @@ export function AdminPage() {
           // dans la div masquée ci-dessus — rien d'autre à afficher ici.
           null
         )}
+      </div>
       </div>
       <AdminAgentDock
         token={token}

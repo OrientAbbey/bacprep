@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Bell, Plus, Trash2, X } from "lucide-react";
 import { api } from "../../api/client";
 import { NotificationAdmin } from "../../api/types";
-import { Skeleton } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { formatRelativeTime } from "../../lib/time";
-import { authHeaders, EditableSelect, Field, purgerSessionExpiree, Select } from "./shared";
+import { authHeaders, EditableSelect, Field, Select } from "./shared";
+import { BarreFiltres, FiltreSelect, ListeSqueleton, PiedListe, useListePaginee, ZoneDefilante } from "./listes";
 import { tStatic, useT } from "../../i18n/I18nProvider";
 
 /** Types proposés pour une notification — libellés d'interface, codes
@@ -36,24 +36,19 @@ const FORMULAIRE_VIDE: Formulaire = { titre: "", message: "", type: "information
 export function NotificationsPanel({ token }: { token: string }) {
   const t = useT();
   const { showToast } = useToast();
-  const [notif, setNotif] = useState<NotificationAdmin[] | null>(null);
-  const [erreur, setErreur] = useState(false);
+  const [q, setQ] = useState("");
+  const [typeFiltre, setTypeFiltre] = useState("");
+  const [etat, setEtat] = useState("");
+  const liste = useListePaginee<NotificationAdmin>({
+    chemin: "/api/admin/notifications",
+    params: { q: q.trim(), type: typeFiltre || undefined, actif: etat === "" ? undefined : etat === "actives" },
+    token,
+  });
+  const notif = liste.items;
+  const filtre = q.trim() !== "" || typeFiltre !== "" || etat !== "";
   const [edition, setEdition] = useState<{ id: string | null; form: Formulaire } | null>(null);
 
-  function load() {
-    setErreur(false);
-    api
-      .get<NotificationAdmin[]>("/api/admin/notifications", authHeaders(token))
-      .then(setNotif)
-      .catch((err) => {
-        if (!purgerSessionExpiree(err)) setErreur(true);
-      });
-  }
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  const load = () => void liste.recharger();
 
   async function sauvegarder(id: string | null, form: Formulaire) {
     try {
@@ -91,27 +86,6 @@ export function NotificationsPanel({ token }: { token: string }) {
     }
   }
 
-  if (erreur)
-    return (
-      <div
-        role="alert"
-        className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction"
-      >
-        <p>{t("adm_notif.les_notifications_n_ont_pas")}</p>
-        <button type="button" onClick={load} className="mt-2 underline">
-          {t("common.retry")}
-        </button>
-      </div>
-    );
-  if (!notif)
-    return (
-      <div className="space-y-2 rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className={`h-4 ${i % 2 === 0 ? "w-full" : "w-2/3"}`} />
-        ))}
-      </div>
-    );
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -144,14 +118,48 @@ export function NotificationsPanel({ token }: { token: string }) {
         />
       )}
 
-      {notif.length === 0 && edition === null ? (
-        <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5 text-sm text-slate">
-          {t("adm_notif.aucune_notification_creez_la_premiere")}
+      <BarreFiltres
+        q={q}
+        onQ={setQ}
+        etiquette={t("adm_notif.search")}
+        resume={notif ? t("adm_list.shown", { n: notif.length }) : undefined}
+      >
+        <FiltreSelect
+          etiquette={t("adm_notif.type")}
+          valeur={typeFiltre}
+          onChange={setTypeFiltre}
+          options={[{ value: "", label: t("adm_notif.all_types") }, ...typesProposables(notif)]}
+        />
+        <FiltreSelect
+          etiquette={t("adm_notif.etat")}
+          valeur={etat}
+          onChange={setEtat}
+          options={[
+            { value: "", label: t("adm_notif.all_states") },
+            { value: "actives", label: t("profile.active") },
+            { value: "inactives", label: t("adm_notif.inactive") },
+          ]}
+        />
+      </BarreFiltres>
+
+      {liste.erreur && (
+        <div role="alert" className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction">
+          <p>{t("adm_notif.les_notifications_n_ont_pas")}</p>
+          <button type="button" onClick={load} className="mt-2 underline">
+            {t("common.retry")}
+          </button>
         </div>
-      ) : (
-        <ul className="space-y-3">
+      )}
+      {!notif && !liste.erreur && <ListeSqueleton />}
+      {notif && notif.length === 0 && edition === null && (
+        <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5 text-sm text-slate">
+          {filtre ? t("adm_list.none_filtered") : t("adm_notif.aucune_notification_creez_la_premiere")}
+        </div>
+      )}
+      {notif && notif.length > 0 && (
+        <ZoneDefilante etiquette={t("nav.notifications")}>
           {notif.map((n) => (
-            <li
+            <div
               key={n.id}
               className={`rounded-lg border bg-paper-raised p-4 ${
                 n.actif ? "border-ink-soft/15" : "border-ink-soft/15 opacity-60"
@@ -195,7 +203,7 @@ export function NotificationsPanel({ token }: { token: string }) {
                       : "border-valide/40 text-valide hover:bg-valide-soft/40"
                   }`}
                 >
-                  {n.actif ? t("adm_notif.desactiver") : "Activer"}
+                  {n.actif ? t("adm_notif.desactiver") : t("adm_notif.activate")}
                 </button>
                 <button
                   type="button"
@@ -206,9 +214,10 @@ export function NotificationsPanel({ token }: { token: string }) {
                   {t("profile.supprimer")}
                 </button>
               </div>
-            </li>
+            </div>
           ))}
-        </ul>
+          <PiedListe aSuite={liste.aSuite} enCours={liste.enCours} onPlus={() => void liste.chargerPlus()} />
+        </ZoneDefilante>
       )}
     </div>
   );
@@ -278,7 +287,7 @@ function FormulaireNotification({
           value={form.actif ? "oui" : "non"}
           onChange={(v) => onFormChange({ ...form, actif: v === "oui" })}
           options={[
-            { value: "oui", label: "Active (visible par tous)" },
+            { value: "oui", label: t("adm_notif.active_visible") },
             { value: "non", label: t("adm_notif.inactive_masquee") },
           ]}
         />

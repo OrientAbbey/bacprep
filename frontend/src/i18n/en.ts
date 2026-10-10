@@ -830,6 +830,35 @@ export const en: Dictionary = {
 
   "login.signing_in": "Signing in…",
 
+  "adm.group_catalogue": "Catalogue",
+  "adm.group_community": "Community",
+  "adm.group_system": "System",
+  "adm.section_select": "Back office section",
+
+  "adm_list.search": "Search…",
+  "adm_list.load_more": "Load more",
+  "adm_list.shown_one": "{n} shown",
+  "adm_list.shown_other": "{n} shown",
+  "adm_list.none_filtered": "No result for these filters.",
+  "adm_list.reset": "Reset filters",
+
+  "adm_reports.search": "Search a report",
+  "adm_reports.f_status": "Status",
+  "adm_notif.search": "Search a notification",
+  "adm_notif.all_types": "All types",
+  "adm_notif.all_states": "All states",
+  "adm_notif.activate": "Activate",
+  "adm_notif.active_visible": "Active (visible to everyone)",
+
+  "adm_journal.search": "Search the log",
+  "adm_journal.period": "Period",
+  "adm_journal.p_all": "All time",
+  "adm_journal.p_24h": "Last 24 hours",
+  "adm_journal.p_7d": "Last 7 days",
+  "adm_journal.p_30d": "Last 30 days",
+
+  "adm_params.new_value": "New value — {titre}",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };

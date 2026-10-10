@@ -827,6 +827,35 @@ export const fr = {
 
   "login.signing_in": "Connexion…",
 
+  "adm.group_catalogue": "Catalogue",
+  "adm.group_community": "Communauté",
+  "adm.group_system": "Système",
+  "adm.section_select": "Section du back-office",
+
+  "adm_list.search": "Rechercher…",
+  "adm_list.load_more": "Charger plus",
+  "adm_list.shown_one": "{n} affiché",
+  "adm_list.shown_other": "{n} affichés",
+  "adm_list.none_filtered": "Aucun résultat pour ces filtres.",
+  "adm_list.reset": "Réinitialiser les filtres",
+
+  "adm_reports.search": "Rechercher un signalement",
+  "adm_reports.f_status": "Statut",
+  "adm_notif.search": "Rechercher une notification",
+  "adm_notif.all_types": "Tous les types",
+  "adm_notif.all_states": "Tous les états",
+  "adm_notif.activate": "Activer",
+  "adm_notif.active_visible": "Active (visible par tous)",
+
+  "adm_journal.search": "Rechercher dans le journal",
+  "adm_journal.period": "Période",
+  "adm_journal.p_all": "Toute la période",
+  "adm_journal.p_24h": "24 dernières heures",
+  "adm_journal.p_7d": "7 derniers jours",
+  "adm_journal.p_30d": "30 derniers jours",
+
+  "adm_params.new_value": "Nouvelle valeur — {titre}",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;

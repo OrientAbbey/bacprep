@@ -1,11 +1,9 @@
 import { tStatic, currentLocale, useT } from "../../i18n/I18nProvider";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ScrollText } from "lucide-react";
-import { api } from "../../api/client";
 import { AdminEvent } from "../../api/types";
-import { Skeleton } from "../../components/Skeleton";
 import { formatRelativeTime } from "../../lib/time";
-import { authHeaders, purgerSessionExpiree } from "./shared";
+import { BarreFiltres, FiltreSelect, ListeSqueleton, PiedListe, useListePaginee, ZoneDefilante } from "./listes";
 
 /** Journal d'audit : chronologie des actions admin (login/logout, CRUD,
  *  imports, signalements résolus…). L'id d'épreuve est CLIQUABLE (ouvre
@@ -19,91 +17,89 @@ export function JournalPanel({
   onOuvrirEpreuve: (id: string) => void;
 }) {
   const t = useT();
-  const [events, setEvents] = useState<AdminEvent[] | null>(null);
-  const [erreur, setErreur] = useState(false);
-
-  function load() {
-    setErreur(false);
-    api
-      .get<AdminEvent[]>("/api/admin/events?limit=100", authHeaders(token))
-      .then(setEvents)
-      .catch((err) => {
-        if (!purgerSessionExpiree(err)) setErreur(true);
-      });
-  }
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
-
-  if (erreur)
-    return (
-      <div
-        role="alert"
-        className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction"
-      >
-        <p>{t("adm_journal.le_journal_n_a_pas")}</p>
-        <button type="button" onClick={load} className="mt-2 underline">
-          {t("common.retry")}
-        </button>
-      </div>
-    );
-  if (!events)
-    return (
-      <div className="space-y-2 rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className={`h-4 ${i % 2 === 0 ? "w-full" : "w-2/3"}`} />
-        ))}
-      </div>
-    );
-  if (events.length === 0)
-    return (
-      <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5 text-sm text-slate">
-        {t("adm_journal.aucun_evenement_enregistre_pour_l")}
-      </div>
-    );
+  const [q, setQ] = useState("");
+  const [periode, setPeriode] = useState("");
+  const liste = useListePaginee<AdminEvent>({
+    chemin: "/api/admin/events",
+    params: { q: q.trim(), jours: periode || undefined },
+    token,
+  });
+  const events = liste.items;
+  const filtre = q.trim() !== "" || periode !== "";
 
   return (
-    <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
-      <div className="mb-3 flex items-center gap-2">
+    <div className="space-y-3 rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
+      <div className="flex items-center gap-2">
         <ScrollText size={18} strokeWidth={1.75} aria-hidden="true" className="text-highlight-text" />
         <h2 className="font-serif-brand text-lg">{t("adm_journal.journal_d_audit")}</h2>
       </div>
-      {/* 20 lignes visibles ; le reste défile dans le panneau — sans borne,
-          le journal (100 entrées chargées) enfonçait les statistiques et
-          obligeait à toute la page pour la première entrée. */}
-      <ul className="max-h-[720px] divide-y divide-ink-soft/10 overflow-y-auto pr-1 text-sm">
-        {events.map((e) => {
-          const details = detailsLisibles(e);
-          return (
-            <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
-              <span className="font-mono-tag text-[10px] text-slate">{libelleAction(e.action)}</span>
-              <span className="min-w-0 flex-1 truncate">
-                {e.email || t("adm_journal.systeme")}
-                {e.epreuve_id && (
-                  <>
-                    {" — "}
-                    <button
-                      type="button"
-                      onClick={() => onOuvrirEpreuve(e.epreuve_id!)}
-                      title={e.epreuve_resume || t("adm_journal.ouvrir_l_epreuve_epreuve_id", { epreuve_id: e.epreuve_id })}
-                      className="font-mono-tag text-[11px] text-ink underline decoration-dotted underline-offset-2 hover:text-ink-soft"
-                    >
-                      {t("adm_journal.epreuve_epreuve_id", { epreuve_id: e.epreuve_id })}
-                    </button>
-                    {e.epreuve_resume ? <span className="text-xs text-ink-soft"> ({tronquer(e.epreuve_resume)})</span> : null}
-                  </>
-                )}
-                {details ? <span className="text-xs text-slate"> — {tronquer(details)}</span> : null}
-              </span>
-              <span className="font-mono-tag text-[10px] text-slate" title={new Date(e.created_at).toLocaleString(currentLocale())}>
-                {formatRelativeTime(e.created_at)}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <BarreFiltres
+        q={q}
+        onQ={setQ}
+        etiquette={t("adm_journal.search")}
+        resume={events ? t("adm_list.shown", { n: events.length }) : undefined}
+      >
+        <FiltreSelect
+          etiquette={t("adm_journal.period")}
+          valeur={periode}
+          onChange={setPeriode}
+          options={[
+            { value: "", label: t("adm_journal.p_all") },
+            { value: "1", label: t("adm_journal.p_24h") },
+            { value: "7", label: t("adm_journal.p_7d") },
+            { value: "30", label: t("adm_journal.p_30d") },
+          ]}
+        />
+      </BarreFiltres>
+
+      {liste.erreur && (
+        <div role="alert" className="rounded-lg border border-correction/30 bg-correction-soft p-5 text-sm text-correction">
+          <p>{t("adm_journal.le_journal_n_a_pas")}</p>
+          <button type="button" onClick={() => void liste.recharger()} className="mt-2 underline">
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+      {!events && !liste.erreur && <ListeSqueleton />}
+      {events && events.length === 0 && (
+        <p className="py-4 text-sm text-slate">{filtre ? t("adm_list.none_filtered") : t("adm_journal.aucun_evenement_enregistre_pour_l")}</p>
+      )}
+      {events && events.length > 0 && (
+        <ZoneDefilante etiquette={t("adm_journal.journal_d_audit")}>
+          <ul className="divide-y divide-ink-soft/10 text-sm">
+            {events.map((e) => {
+              const details = detailsLisibles(e);
+              return (
+                <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
+                  <span className="font-mono-tag text-[10px] text-slate">{libelleAction(e.action)}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {e.email || t("adm_journal.systeme")}
+                    {e.epreuve_id && (
+                      <>
+                        {" — "}
+                        <button
+                          type="button"
+                          onClick={() => onOuvrirEpreuve(e.epreuve_id!)}
+                          title={e.epreuve_resume || t("adm_journal.ouvrir_l_epreuve_epreuve_id", { epreuve_id: e.epreuve_id })}
+                          className="font-mono-tag text-[11px] text-ink underline decoration-dotted underline-offset-2 hover:text-ink-soft"
+                        >
+                          {t("adm_journal.epreuve_epreuve_id", { epreuve_id: e.epreuve_id })}
+                        </button>
+                        {e.epreuve_resume ? <span className="text-xs text-ink-soft"> ({tronquer(e.epreuve_resume)})</span> : null}
+                      </>
+                    )}
+                    {details ? <span className="text-xs text-slate"> — {tronquer(details)}</span> : null}
+                  </span>
+                  <span className="font-mono-tag text-[10px] text-slate" title={new Date(e.created_at).toLocaleString(currentLocale())}>
+                    {formatRelativeTime(e.created_at)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <PiedListe aSuite={liste.aSuite} enCours={liste.enCours} onPlus={() => void liste.chargerPlus()} />
+        </ZoneDefilante>
+      )}
     </div>
   );
 }
