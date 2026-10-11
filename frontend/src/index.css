@@ -291,6 +291,8 @@ body {
    d'événement `onCopy` côté React (voir ViewerPage), pas via
    `user-select: none` qui empêcherait la sélection elle-même. */
 .prose-exam {
+  /* Échelle choisie avec les boutons A−/A+ (variable posée par le lecteur) : tout le contenu est en `em`. */
+  font-size: calc(1rem * var(--exam-scale, 1));
   font-family: var(--font-sans);
   line-height: 1.75;
   color: var(--color-ink);

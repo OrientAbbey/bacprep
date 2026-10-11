@@ -7,6 +7,7 @@ Affiche les violations d'impact « serious » ou « critical ». Code de sortie 
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -61,9 +62,14 @@ def admin(page: Page, tag: str) -> None:
     page.goto(f"{e2e.BASE}/admin")
     page.locator("#admin-login-token").fill(e2e.ADMIN_TOKEN)
     page.locator("#admin-login-token").press("Enter")
-    page.wait_for_selector("[role=tablist]")
-    for onglet in ("Épreuves", "Formules", "Utilisateurs", "Paramètres", "Signalements"):
-        page.get_by_role("tab", name=onglet).first.click()
+    page.locator("nav select, nav [role=tablist]").first.wait_for(state="attached")  # menu (mobile) ou barre latérale
+    codes = {"Épreuves": "epreuves", "Formules": "formules", "Utilisateurs": "utilisateurs", "Paramètres": "parametres",
+             "Signalements": "signalements", "Notifications": "notifications", "Journal": "journal", "Sauvegardes": "sauvegardes", "Import massif": "import"}
+    for onglet, code in codes.items():
+        if page.locator("nav select").is_visible():  # petit écran : menu déroulant à groupes
+            page.locator("nav select").select_option(code)
+        else:  # grand écran : barre latérale
+            page.get_by_role("tab", name=re.compile(f"^{onglet}")).first.click()
         audit(page, f"{tag} admin · {onglet}")
 
 

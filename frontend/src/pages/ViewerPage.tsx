@@ -15,6 +15,8 @@ import { SignalementModal } from "../components/SignalementModal";
 import { ViewerSkeleton } from "../components/Skeleton";
 import { Watermark } from "../components/Watermark";
 import { extractSourceMarkdownForSelection } from "../lib/markdownSource";
+import { TailleTexteFlottante } from "../components/TailleTexteFlottante";
+import { ecrireTaille, lireTaille } from "../lib/tailleTexte";
 
 type Onglet = "sujet" | "corrige";
 
@@ -67,6 +69,12 @@ function Paywall({ necessiteConnexion }: { necessiteConnexion: boolean }) {
 }
 
 export function ViewerPage() {
+  // Taille du texte (A− / A+) : mémorisée entre les épreuves et les visites.
+  const [taille, setTaille] = useState(lireTaille);
+  const changerTaille = useCallback((t: number) => {
+    setTaille(t);
+    ecrireTaille(t);
+  }, []);
   const { t, locale } = useI18n();
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -586,6 +594,7 @@ export function ViewerPage() {
             onKeyUp={onKeyUp}
             onCopy={onCopy}
             onContextMenu={(e) => e.preventDefault()}
+            style={{ "--exam-scale": taille } as React.CSSProperties}
             className="absolute inset-0 overflow-y-auto rounded-lg border border-ink-soft/15 bg-paper-raised p-6"
           >
             <Watermark label={`${user?.email ?? t("viewer.guest")} · ${new Date().toLocaleString(locale)}`} />
@@ -593,6 +602,8 @@ export function ViewerPage() {
               <MarkdownContent content={contenuActif || ""} variant="epreuve" trackSourcePositions />
             </div>
           </div>
+
+          <TailleTexteFlottante taille={taille} onChange={changerTaille} />
 
           {/* Barre de sélection : TOUJOURS affichée (découvrabilité) — les
               actions compte y sont désactivées avec leur motif en info-bulle ;

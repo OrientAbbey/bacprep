@@ -20,5 +20,10 @@ Les 5 formules d'origine sont créées si la table `plans` est vide (400 / 800 /
 5. Moniteur gratuit (ex. UptimeRobot, toutes les 5 min) sur `/api/health/deep` : limite la mise en veille
    de Render et garde la base active.
 
+## Pilote PostgreSQL
+Le projet utilise `psycopg` (v3, `psycopg[binary]`) : aucune action requise, l'URL fournie par Supabase
+(`postgresql://…`) est adaptée automatiquement. Si vous gardiez `psycopg2-binary` dans un environnement local,
+installez `pip install -r backend/requirements.txt`.
+
 ## Retour arrière
 Les nouvelles tables/colonnes sont additives : revenir au commit précédent suffit (elles sont ignorées).

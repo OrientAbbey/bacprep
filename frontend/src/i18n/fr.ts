@@ -856,6 +856,11 @@ export const fr = {
 
   "adm_params.new_value": "Nouvelle valeur — {titre}",
 
+  "textsize.label": "Taille du texte",
+  "textsize.smaller": "Réduire la taille du texte",
+  "textsize.larger": "Agrandir la taille du texte",
+  "textsize.reset": "Taille du texte : {pct} % — cliquer pour revenir à 100 %",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;

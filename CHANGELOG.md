@@ -66,6 +66,17 @@
 - Corrigés au passage : docstring de `ask()` masquée par une instruction, un badge de notifications faussé,
   l'URL `GROQ_BASE_URL` vide qui cassait les appels.
 
+### 3e passe (retours d'utilisation)
+- **PostgreSQL en `psycopg[binary]` (v3)** : `DATABASE_URL` en `postgres(ql)://` est réécrite en
+  `postgresql+psycopg://` ; `prepare_threshold=None` (pooler pgbouncer de Supabase).
+- **CI** : `ENV`, `ADMIN_ROOT`, `ADMIN_TOKEN`… définis au niveau du workflow ; `DB_SSLMODE=disable` pour les conteneurs
+  `postgres:16` (sans SSL, la connexion échouait : « server does not support SSL ») ; Playwright épinglé.
+- **A−/A+ flottants** (n'existaient pas) : taille du texte 80–180 %, mémorisée, visible pendant tout le défilement.
+- **Connexion** : message exact selon la cause (hors ligne, délai, trop de tentatives, erreur serveur, refus) au lieu de
+  « vérifie l'e-mail et le jeton » ; spinner sur les boutons de connexion ; **nuage vert/rouge** de connexion Internet.
+- **Admin** : navigation en barre latérale à 3 groupes (menu déroulant sur mobile) ; Notifications, Signalements et
+  Journal avec recherche, filtres, pagination serveur et zone à hauteur fixe ; cartes Paramètres de hauteur fixe.
+
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
 - Non traduits : les contenus des épreuves (français), les noms de classes du système français (Terminale…),

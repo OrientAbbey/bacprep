@@ -41,13 +41,13 @@ def seed() -> None:
             c.put(f"/api/admin/plans/{plan['id']}", json={"prix": 6000})
     existantes = {(e["matiere"], e["annee"], e["evaluation"]) for e in c.get("/api/admin/epreuves").json()}
 
-    def creer(matiere: str, annee: str, evaluation: str = "BAC", gratuit: bool = False) -> None:
+    def creer(matiere: str, annee: str, evaluation: str = "BAC", gratuit: bool = False, contenu: str | None = None) -> None:
         if (matiere, annee, evaluation) in existantes:
             return
         r = c.post("/api/admin/epreuves", json={
             "niveau": "SECONDAIRE", "classe": "terminale", "evaluation": evaluation, "matiere": matiere,
             "annee": annee, "gratuit": gratuit, "filieres": ["C"],
-            "contenu_markdown": f"# Sujet {matiere} {annee}\n\nCalculer $x^2 + 1 = 5$.\n\n**Question 1.** Résoudre.",
+            "contenu_markdown": contenu or f"# Sujet {matiere} {annee}\n\nCalculer $x^2 + 1 = 5$.\n\n**Question 1.** Résoudre.",
             "corrige_markdown": "# Corrigé\n\n$x = \\pm 2$.",
         })
         assert r.status_code == 200, r.text
@@ -58,6 +58,17 @@ def seed() -> None:
     for a in (2022, 2023, 2024):
         creer("Physique", str(a))
     creer("Mathématiques", "2024", "SEQUENCE 1")
+    # Épreuve LONGUE : vérifie que les boutons A−/A+ restent visibles pendant le défilement.
+    longue = "# Sujet long\n\n" + "\n\n".join(f"**Question {i}.** Étudier la fonction numéro {i} sur l'intervalle donné et conclure." for i in range(1, 81))
+    creer("Géographie", "2024", gratuit=True, contenu=longue)
+    # 60 notifications et 25 options de matière : de quoi tester pagination, filtres et défilement interne.
+    deja = {n["titre"] for n in c.get("/api/admin/notifications?limit=200").json()}
+    for i in range(1, 61):
+        titre = f"E2E notif {i:02d}"
+        if titre not in deja:
+            assert c.post("/api/admin/notifications", json={"titre": titre, "message": "Message de test", "type": "information", "actif": True, "epreuve_id": None}).status_code == 200
+    for i in range(1, 26):
+        c.post("/api/admin/referentiel-options", json={"scope": "matiere", "code": f"Matière E2E {i:02d}", "label": f"Matière E2E {i:02d}"})
     print(f"données prêtes ({len(c.get('/api/admin/epreuves').json())} épreuves en base)")
 
 
@@ -65,11 +76,16 @@ def seed() -> None:
 def brancher_console(page: Page) -> None:
     def on_console(msg):
         t = msg.text
+        lieu = msg.location or {}
+        # Les scripts d'initialisation injectés par Playwright (page.add_init_script) sont évalués sans URL : la CSP
+        # « report-only » les signale à tort. Une vraie violation de l'application a toujours une URL de script.
+        if "unsafe-eval" in t and not lieu.get("url"):
+            return
         if msg.type == "error" or "Content Security Policy" in t or "[Report Only]" in t:
             # 404 de ressources facultatives mis à part, tout est à examiner
-            console_problems.append(f"[{page.url.replace(BASE, '')}] {t[:220]}")
+            console_problems.append(f"[{page.url.replace(BASE, '')}] {t[:200]} @ {str(lieu.get('url', '')).replace(BASE, '')[-60:]}:{lieu.get('lineNumber', '')}")
 
-    page.on("console", lambda m: None if "status of 401" in m.text else on_console(m))  # 401 visiteur = normal
+    page.on("console", lambda m: None if ("status of 401" in m.text or "ERR_INTERNET_DISCONNECTED" in m.text) else on_console(m))  # 401 visiteur = normal
     page.on("response", lambda r: console_problems.append(f"[{page.url.replace(BASE, '')}] HTTP {r.status} {r.url.replace(BASE, '')[:100]}")
             if r.status >= 400 and r.status != 401 else None)
     page.on("pageerror", lambda e: console_problems.append(f"[{page.url.replace(BASE, '')}] PAGEERROR {str(e)[:220]}"))
@@ -342,6 +358,198 @@ def t_admin(page: Page) -> None:
     page.screenshot(path=f"{SHOTS}/07-admin-assistant.png")
 
 
+def assurer_connexion(page: Page) -> None:
+    """Session élève valide (utile quand un scénario peut être lancé seul)."""
+    if page.context.request.get(f"{BASE}/api/auth/me").status != 200:
+        connexion_eleve(page, email=f"e2e.{int(time.time())}@test.cm")
+
+
+LENT = """(() => { const f = window.fetch;
+  window.fetch = (...a) => /\\/api\\/(auth\\/mock-login|admin\\/login)/.test(String(a[0]))
+    ? new Promise((r) => setTimeout(r, 1500)).then(() => f(...a)) : f(...a); })()"""
+
+
+def t_hors_ligne(page: Page) -> None:
+    print("\n[9] Hors connexion : message juste, spinner, nuage vert/rouge")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    page.add_init_script(LENT)  # ralentit les connexions pour pouvoir observer le spinner
+    page.goto(f"{BASE}/connexion")
+    nuage = page.locator("[data-connexion]").first
+    check("nuage VERT quand on est connecté", nuage.get_attribute("data-connexion") == "online")
+    page.get_by_label(re.compile("^Nom|^Name")).fill("Hors Ligne")
+    page.get_by_label(re.compile("E-mail|Email")).fill(f"offline.{int(time.time())}@test.cm")
+    bouton = page.locator("form button[type=submit]")  # sélecteur stable : le libellé change pendant la requête
+    bouton.click()
+    expect(bouton).to_have_attribute("aria-busy", "true", timeout=1000)
+    check("spinner affiché sur le bouton pendant la connexion", page.locator("button[aria-busy=true] .animate-spin").count() == 1)
+    check("bouton désactivé pendant la requête (pas de double envoi)", bouton.is_disabled())
+    page.wait_for_url(f"{BASE}/", timeout=10000)
+    # --- connexion élève sans Internet
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    page.goto(f"{BASE}/connexion")
+    page.get_by_label(re.compile("^Nom|^Name")).wait_for()  # formulaire chargé AVANT de couper le réseau
+    page.context.set_offline(True)
+    expect(page.locator("[data-connexion=offline]").first).to_be_visible(timeout=3000)
+    check("nuage ROUGE dès que le réseau tombe", True)
+    page.get_by_label(re.compile("^Nom|^Name")).fill("Hors Ligne")
+    page.get_by_label(re.compile("E-mail|Email")).fill("hors.ligne@test.cm")
+    page.get_by_role("button", name=re.compile("Se connecter|Log in")).click()
+    alerte = page.get_by_role("alert").first
+    expect(alerte).to_contain_text("Pas de connexion au serveur", timeout=5000)
+    check("connexion élève hors ligne : message de connexion (pas « refusée »)", "refus" not in alerte.inner_text().lower())
+    page.screenshot(path=f"{SHOTS}/11-hors-ligne.png")
+    page.context.set_offline(False)
+    expect(page.locator("[data-connexion=online]").first).to_be_visible(timeout=12000)
+    check("nuage de nouveau VERT au retour du réseau", True)
+    # --- connexion ADMIN sans Internet
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill("peu-importe")
+    page.context.set_offline(True)
+    page.locator("#admin-login-token").press("Enter")
+    alerte = page.get_by_role("alert").first
+    expect(alerte).to_contain_text("Pas de connexion au serveur", timeout=5000)
+    texte = alerte.inner_text().lower()
+    check("connexion admin hors ligne : plus de « vérifie l'e-mail et le jeton »", "jeton" not in texte and "e-mail" not in texte, texte)
+    page.context.set_offline(False)
+    expect(page.locator("[data-connexion=online]").first).to_be_visible(timeout=12000)
+    page.locator("#admin-login-token").fill("mauvais-jeton")
+    page.locator("#admin-login-token").press("Enter")
+    expect(page.locator("button[aria-busy=true] .animate-spin")).to_have_count(1, timeout=1000)
+    check("spinner sur la connexion admin", True)
+    expect(page.get_by_role("alert").first).to_contain_text("Jeton invalide", timeout=6000)
+    check("mauvais jeton : la raison du SERVEUR est affichée", True)
+    page.screenshot(path=f"{SHOTS}/12-admin-jeton-invalide.png")
+
+
+def t_taille_texte(page: Page) -> None:
+    print("\n[4c] A− / A+ flottants sur toute l'épreuve")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"taille.{int(time.time())}@test.cm")
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json())
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    taille = lambda: float(page.evaluate("parseFloat(getComputedStyle(document.querySelector('.prose-exam')).fontSize)"))  # noqa: E731
+    groupe = page.get_by_role("group", name="Taille du texte")
+    base = taille()
+    page.get_by_role("button", name="Agrandir la taille du texte").click()
+    page.get_by_role("button", name="Agrandir la taille du texte").click()
+    check("A+ ×2 : texte agrandi de 20 %", abs(taille() - base * 1.2) < 0.2, f"{base} → {taille()}")
+    check("pourcentage affiché (120 %)", "120 %" in groupe.inner_text())
+    avant = groupe.bounding_box()
+    page.evaluate("const el = document.querySelector('#panel-epreuve'); el.scrollTop = el.scrollHeight")
+    page.wait_for_timeout(200)
+    defile = page.evaluate("(() => { const el = document.querySelector('#panel-epreuve'); return el.scrollTop > 200 })()")
+    apres = groupe.bounding_box()
+    check("l'épreuve a bien défilé (contenu long)", bool(defile))
+    check("les boutons A−/A+ restent EXACTEMENT au même endroit pendant le défilement", avant == apres and groupe.is_visible(), f"{avant} / {apres}")
+    page.screenshot(path=f"{SHOTS}/13-taille-texte.png")
+    page.reload()
+    page.wait_for_selector(".prose-exam")
+    check("taille mémorisée après rechargement", abs(taille() - base * 1.2) < 0.2)
+    page.get_by_role("button", name=re.compile("revenir à 100")).click()
+    check("clic sur le pourcentage : retour à 100 %", abs(taille() - base) < 0.2)
+    for _ in range(12):
+        if page.get_by_role("button", name="Agrandir la taille du texte").is_enabled():
+            page.get_by_role("button", name="Agrandir la taille du texte").click()
+    check("borne haute 180 % : A+ désactivé", page.get_by_role("button", name="Agrandir la taille du texte").is_disabled() and "180 %" in groupe.inner_text())
+    page.get_by_role("button", name=re.compile("revenir à 100")).click()  # n'influence pas les scénarios suivants
+
+
+def t_admin_listes(page: Page) -> None:
+    print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    # --- navigation groupée
+    check("barre latérale : 3 groupes (Catalogue · Communauté · Système)", page.locator("[role=tablist]").count() == 3)
+    for groupe in ("Catalogue", "Communauté", "Système"):
+        check(f"groupe « {groupe} »", page.get_by_role("tablist", name=groupe).count() == 1)
+    page.get_by_role("tab", name="Épreuves").focus()
+    page.keyboard.press("ArrowDown")
+    check("flèche bas : passe à l'onglet suivant (même entre groupes)", page.evaluate("document.activeElement.id") == "admin-tab-import")
+    check("le menu déroulant mobile est masqué sur grand écran", not page.locator("nav select").is_visible())
+    # --- notifications : pagination, filtres, hauteur fixe
+    page.get_by_role("tab", name="Notifications").click()
+    zone = page.get_by_role("region", name="Notifications")
+    zone.wait_for()
+    compte = lambda: zone.inner_text().count("E2E notif")  # noqa: E731
+    check("première page : 50 notifications seulement (pas toute la table)", compte() == 50, str(compte()))
+    haut = zone.bounding_box()["height"]
+    check(f"zone à hauteur fixe (≤ 60 % de la fenêtre : {haut:.0f}px)", haut <= 0.6 * 800 + 2, f"{haut}")
+    check("la liste défile à l'intérieur de la zone", page.evaluate("(() => { const e = document.querySelector('[role=region][aria-label=Notifications]'); return e.scrollHeight > e.clientHeight })()"))
+    page.get_by_role("button", name="Charger plus").click()
+    page.wait_for_function("document.querySelector('[role=region][aria-label=Notifications]').innerText.split('E2E notif').length - 1 >= 60")
+    check("« Charger plus » ajoute la suite (60 au total)", compte() == 60, str(compte()))
+    page.get_by_label("Rechercher une notification").fill("E2E notif 07")
+    page.wait_for_function("document.querySelector('[role=region][aria-label=Notifications]').innerText.split('E2E notif').length - 1 === 1")
+    check("recherche : une seule notification restante", compte() == 1)
+    page.get_by_label("Rechercher une notification").fill("zzz-introuvable")
+    expect(page.get_by_text("Aucun résultat pour ces filtres.")).to_be_visible(timeout=5000)
+    check("recherche sans résultat : message dédié", True)
+    page.get_by_label("Rechercher une notification").fill("")
+    page.get_by_label("État").select_option("inactives")
+    expect(page.get_by_text("Aucun résultat pour ces filtres.")).to_be_visible(timeout=5000)
+    check("filtre d'état « inactives » appliqué", True)
+    page.screenshot(path=f"{SHOTS}/14-admin-notifications.png")
+    # --- journal
+    page.get_by_role("tab", name="Journal").click()
+    page.get_by_label("Rechercher dans le journal").fill("notification")
+    page.wait_for_selector("[role=region][aria-label=\"Journal d'audit\"] li")
+    check("journal : recherche par action", page.locator("[role=region][aria-label=\"Journal d'audit\"] li").count() >= 1)
+    page.get_by_label("Rechercher dans le journal").fill("zzz-introuvable")
+    expect(page.get_by_text("Aucun résultat pour ces filtres.")).to_be_visible(timeout=5000)
+    page.get_by_label("Rechercher dans le journal").fill("")
+    page.get_by_label("Période").select_option("1")
+    page.wait_for_selector("[role=region][aria-label=\"Journal d'audit\"] li")
+    check("journal : filtre de période", True)
+    # --- signalements
+    page.get_by_role("tab", name="Signalements").click()
+    check("signalements : filtre de statut à 3 choix", page.get_by_label("Statut").locator("option").count() == 3)
+    page.get_by_label("Statut").select_option("tous")
+    page.get_by_label("Rechercher un signalement").fill("zzz-introuvable")
+    expect(page.get_by_text("Aucun résultat pour ces filtres.")).to_be_visible(timeout=5000)
+    check("signalements : recherche sans résultat", True)
+    # --- paramètres : cartes de hauteur fixe, listes défilantes
+    page.get_by_role("tab", name="Paramètres").click()
+    page.wait_for_selector("[role=region][tabindex='0']")
+    hauteurs = page.evaluate("[...document.querySelectorAll('[role=region][tabindex=\"0\"]')].map(r => Math.round(r.parentElement.getBoundingClientRect().height))")
+    check(f"cartes Paramètres : toutes de la même hauteur ({sorted(set(hauteurs))})", len(hauteurs) == 5 and len(set(hauteurs)) == 1, str(hauteurs))
+    defile = page.evaluate("(() => { const r = document.querySelector('[role=region][aria-label=\"Matières\"]'); return r.scrollHeight > r.clientHeight })()")
+    check("carte « Matières » (25+ valeurs) : défilement interne, carte non étirée", bool(defile))
+    check("champ d'ajout toujours visible dans la carte", page.get_by_label(re.compile("Nouvelle valeur — Matières")).is_visible())
+    page.screenshot(path=f"{SHOTS}/15-admin-parametres.png")
+
+
+def t_admin_mobile(page: Page) -> None:
+    print("\n[M] Admin sur mobile : menu déroulant à groupes")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    menu = page.locator("nav select")
+    menu.wait_for()
+    check("menu déroulant visible, barre latérale masquée", menu.is_visible() and not page.get_by_role("tab").first.is_visible())
+    check("3 groupes dans le menu", menu.locator("optgroup").count() == 3)
+    menu.select_option("formules")
+    expect(page.get_by_text("Formules d'abonnement")).to_be_visible(timeout=5000)
+    check("choix d'une section : le panneau change", True)
+    menu.select_option("notifications")
+    expect(page.get_by_label("Rechercher une notification")).to_be_visible(timeout=5000)
+    check("notifications sur mobile : filtres visibles", True)
+    page.screenshot(path=f"{SHOTS}/16-admin-mobile.png")
+
+
+
 def main() -> int:
     import os
 
@@ -350,8 +558,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin)),
-            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_taille_texte, t_hors_ligne)),
+            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
             ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR")

@@ -859,6 +859,11 @@ export const en: Dictionary = {
 
   "adm_params.new_value": "New value — {titre}",
 
+  "textsize.label": "Text size",
+  "textsize.smaller": "Decrease text size",
+  "textsize.larger": "Increase text size",
+  "textsize.reset": "Text size: {pct}% — click to reset to 100%",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };
