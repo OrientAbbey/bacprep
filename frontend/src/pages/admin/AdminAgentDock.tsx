@@ -4,6 +4,7 @@ import { api, ApiError } from "../../api/client";
 import { useToast } from "../../components/Toast";
 import { authHeaders, purgerSessionExpiree } from "./shared";
 import { useT } from "../../i18n/I18nProvider";
+import { CopyButton } from "../../components/CopyButton";
 
 interface Action {
   token: string;
@@ -125,6 +126,7 @@ export function AdminAgentDock({
             <p className={`inline-block max-w-full whitespace-pre-wrap rounded-lg px-3 py-2 text-left ${m.role === "user" ? "bg-ink text-paper" : "bg-paper"}`}>
               {m.content}
             </p>
+            {m.role === "assistant" && m.content.trim() && <div className="mt-0.5"><CopyButton text={m.content} /></div>}
             {m.actions?.filter((a) => !m.traitees?.includes(a.token)).map((a) => (
               <div key={a.token} className="mt-2 rounded-lg border border-highlight/50 bg-highlight-soft p-2 text-left text-xs">
                 <p className="font-medium">{t("adm_dock.action_proposee")}</p>

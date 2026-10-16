@@ -15,6 +15,7 @@ import {
   type ModificationsEpreuve,
 } from "../../lib/adminAssistant";
 import { useT } from "../../i18n/I18nProvider";
+import { CopyButton } from "../../components/CopyButton";
 
 
 /**
@@ -508,6 +509,11 @@ function ChatBubble({
             }`}
           >
             <MarkdownContent content={m.content} variant="chat" />
+          </div>
+        )}
+        {!editing && m.content.trim() && (
+          <div className="mb-1 mt-0.5 flex flex-wrap gap-x-3">
+            <CopyButton text={m.content} />
           </div>
         )}
         {!editing && applicable && (

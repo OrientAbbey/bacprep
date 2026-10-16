@@ -77,6 +77,12 @@
 - **Admin** : navigation en barre latérale à 3 groupes (menu déroulant sur mobile) ; Notifications, Signalements et
   Journal avec recherche, filtres, pagination serveur et zone à hauteur fixe ; cartes Paramètres de hauteur fixe.
 
+### 4e passe (en cours)
+- **Bouton « Copier »** sur chaque message des assistants (élève, assistant d'épreuve et assistant de console admin) :
+  copie le texte source exact (espaces, indentations, sauts de ligne) ; repli pour les contextes non sécurisés.
+- **Son à la fin du chrono** : sonnerie de 3 bips générée en WebAudio (aucun fichier), vibration sur mobile,
+  bouton son/muet mémorisé ; le contexte audio est préparé au clic sur Démarrer (politique d'autoplay).
+
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
 - Non traduits : les contenus des épreuves (français), les noms de classes du système français (Terminale…),

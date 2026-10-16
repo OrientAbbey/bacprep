@@ -861,6 +861,16 @@ export const fr = {
   "textsize.larger": "Agrandir la taille du texte",
   "textsize.reset": "Taille du texte : {pct} % — cliquer pour revenir à 100 %",
 
+  "copy.copy": "Copier",
+  "copy.copied": "Copié",
+  "copy.failed": "Échec",
+  "copy.aria": "Copier le message (texte exact, avec sa mise en forme)",
+
+  "chrono.sound": "Son à la fin du chrono",
+  "chrono.sound_on": "Son activé — cliquer pour le couper",
+  "chrono.sound_off": "Son coupé — cliquer pour l'activer",
+  "chrono.remaining_title": "Temps restant : {e}",
+
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n'existe pas ou a été déplacée.",
 } as const;

@@ -317,6 +317,9 @@ def t_admin(page: Page) -> None:
     page.get_by_role("button", name="Envoyer").click()
     page.wait_for_selector("text=Réponse de test", timeout=20000)
     check("assistant « épreuve » de l'admin : réponse en flux", True)
+    page.get_by_role("button", name=re.compile("Copier le message")).last.click()
+    attendu = "Réponse de test : on résout $x^2 + 1 = 5$, donc $x = \\pm 2$."
+    check("admin : « Copier » place le texte exact du message dans le presse-papiers", page.evaluate("navigator.clipboard.readText()") == attendu)
     page.keyboard.press("Escape")
     page.get_by_role("button", name="Ouvrir l'assistant de la console").click()  # bouton « Assistant console »
     page.get_by_label("Message à l'assistant").fill("Combien d'utilisateurs ?")
@@ -550,6 +553,68 @@ def t_admin_mobile(page: Page) -> None:
 
 
 
+def t_copie_eleve(page: Page) -> None:
+    print("\n[4d] Bouton Copier de l'assistant élève")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"copie.{int(time.time())}@test.cm")
+    page.goto(f"{BASE}/secondaire/terminale")
+    page.wait_for_selector("h3:has-text('Mathématiques')")
+    page.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()
+    page.wait_for_selector(".katex", timeout=15000)
+    page.get_by_role("button", name="Ouvrir Tuteur IA Prep").first.click()
+    page.get_by_placeholder(re.compile("Pose ta question")).fill("test copie")
+    page.get_by_role("button", name="Envoyer").click()
+    page.wait_for_selector("text=Ligne finale", timeout=20000)
+    page.get_by_role("button", name=re.compile("Copier le message")).last.click()
+    expect(page.get_by_text("Copié")).to_be_visible(timeout=3000)
+    attendu = "Ligne 1\n\n  - élément indenté\n\tTabulation\nLigne finale"
+    recu = page.evaluate("navigator.clipboard.readText()")
+    check("copie : espaces, indentations et retours à la ligne conservés à l'identique", recu == attendu, repr(recu))
+    page.screenshot(path=f"{SHOTS}/17-copie-assistant.png")
+
+
+COMPTE_BIPS = """(() => { window.__bips = 0; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const orig = AC.prototype.createOscillator; AC.prototype.createOscillator = function (...a) { window.__bips++; return orig.apply(this, a); }; })()"""
+
+
+def t_chrono_son(page: Page) -> None:
+    print("\n[4e] Son à la fin du chrono")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    page.add_init_script(COMPTE_BIPS)
+    connexion_eleve(page, email=f"chrono.{int(time.time())}@test.cm")
+    page.goto(f"{BASE}/secondaire/terminale")
+    page.wait_for_selector("h3:has-text('Mathématiques')")
+    page.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()
+    page.wait_for_selector(".katex", timeout=15000)
+    page.get_by_role("button", name=re.compile("^Chrono")).first.click()
+    bouton_son = page.get_by_role("button", name="Son à la fin du chrono")
+    check("son activé par défaut", bouton_son.get_attribute("aria-pressed") == "true")
+    page.locator("#chrono-minutes").fill("0.03")  # 2 secondes
+    page.get_by_role("button", name="Lancer le compte à rebours").click()
+    expect(page.get_by_text("Temps écoulé")).to_be_visible(timeout=8000)
+    page.wait_for_function("window.__bips >= 3", timeout=4000)
+    check("fin du chrono : la sonnerie (3 bips) est jouée", page.evaluate("window.__bips") == 3, str(page.evaluate("window.__bips")))
+    # contre-épreuve : son coupé → silence
+    page.wait_for_timeout(6500)  # laisse disparaître le bandeau « Temps écoulé »
+    page.evaluate("window.__bips = 0")
+    bouton_son.click()
+    check("bouton son : coupé (aria-pressed=false)", bouton_son.get_attribute("aria-pressed") == "false")
+    page.get_by_role("button", name=re.compile("Réinitialiser|Reset")).first.click()  # chrono terminé : seul le reset est proposé
+    page.locator("#chrono-minutes").fill("0.03")
+    page.get_by_role("button", name="Lancer le compte à rebours").click()
+    expect(page.get_by_text("Temps écoulé")).to_be_visible(timeout=8000)
+    page.wait_for_timeout(1500)
+    check("son coupé : aucune sonnerie à la fin du chrono", page.evaluate("window.__bips") == 0, str(page.evaluate("window.__bips")))
+    page.reload()
+    page.wait_for_selector(".katex", timeout=15000)
+    page.get_by_role("button", name=re.compile("^Chrono")).first.click()
+    check("préférence « son coupé » mémorisée après rechargement", page.get_by_role("button", name="Son à la fin du chrono").get_attribute("aria-pressed") == "false")
+    page.get_by_role("button", name="Son à la fin du chrono").click()  # remet le son (n'influence pas la suite)
+
+
+
 def main() -> int:
     import os
 
@@ -558,11 +623,11 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_taille_texte, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_taille_texte, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
-            ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR")
+            ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR", permissions=["clipboard-read", "clipboard-write"])
             page = ctx.new_page()
             page.set_default_timeout(12000)
             brancher_console(page)

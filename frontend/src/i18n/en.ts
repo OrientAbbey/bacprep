@@ -864,6 +864,16 @@ export const en: Dictionary = {
   "textsize.larger": "Increase text size",
   "textsize.reset": "Text size: {pct}% — click to reset to 100%",
 
+  "copy.copy": "Copy",
+  "copy.copied": "Copied",
+  "copy.failed": "Failed",
+  "copy.aria": "Copy the message (exact text, formatting preserved)",
+
+  "chrono.sound": "Sound at the end of the timer",
+  "chrono.sound_on": "Sound on — click to mute",
+  "chrono.sound_off": "Sound off — click to turn on",
+  "chrono.remaining_title": "Time remaining: {e}",
+
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist or has been moved.",
 };

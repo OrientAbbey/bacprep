@@ -1,8 +1,9 @@
-import { Pause, Play, RotateCcw, Timer, X } from "lucide-react";
+import { Pause, Play, RotateCcw, Timer, X, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dureeEnMinutes, formaterDurée } from "../lib/chronometre";
 import { useToast } from "./Toast";
 import { useT } from "../i18n/I18nProvider";
+import { ecrireSon, lireSon, preparerAudio, sonnerie } from "../lib/sonnerie";
 
 /**
  * Chronomètre de traitement d'une épreuve, pliable dans l'en-tête du lecteur.
@@ -19,6 +20,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
   const [restant, setRestant] = useState<number | null>(null); // secondes
   const [tourne, setTourne] = useState(false);
   const [expire, setExpire] = useState(false);
+  const [son, setSon] = useState(lireSon); // sonnerie de fin (mémorisée)
   const intervalRef = useRef<number | null>(null);
 
   // Durée saisie : au premier agrandissement, on pré-remplit avec la durée de
@@ -40,7 +42,24 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
 
   useEffect(() => stopCount, [stopCount]);
 
+  // Fin du chrono : sonnerie si elle est activée (le contexte audio a été préparé au clic sur Démarrer).
+  useEffect(() => {
+    if (expire && son) sonnerie();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expire]);
+
+  function basculerSon() {
+    const suivant = !son;
+    setSon(suivant);
+    ecrireSon(suivant);
+    if (suivant) {
+      preparerAudio(); // geste utilisateur : débloque l'audio et confirme que le son fonctionne
+      sonnerie();
+    }
+  }
+
   function demarrer() {
+    preparerAudio(); // l'autoplay exige un geste : on prépare l'audio dès le clic sur Démarrer
     const m = Number(minutes);
     if (!Number.isFinite(m) || m <= 0) {
       showToast(t("chrono.saisis_un_temps_en_minutes"), "error");
@@ -101,7 +120,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
           setPanneauOuvert((o) => !o);
           if (tourne && restant !== null) setExpire(false);
         }}
-        title={restant !== null ? `Temps restant : ${formaterDurée(restant)}` : t("chrono.chronometre_de_traitement")}
+        title={restant !== null ? t("chrono.remaining_title", { e: formaterDurée(restant) }) : t("chrono.chronometre_de_traitement")}
         aria-label={
           restant !== null
             ? t("chrono.chronometre_temps_restant_e", { e: formaterDurée(restant) })
@@ -129,6 +148,16 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
         >
           <div className="flex items-start justify-between gap-2">
             <p className="font-serif-brand text-sm">{t("chrono.chronometre")}</p>
+            <button
+              type="button"
+              onClick={basculerSon}
+              aria-pressed={son}
+              aria-label={t("chrono.sound")}
+              title={son ? t("chrono.sound_on") : t("chrono.sound_off")}
+              className="ml-auto rounded p-1 text-slate hover:bg-highlight-soft/40 hover:text-ink"
+            >
+              {son ? <Volume2 size={14} strokeWidth={1.75} aria-hidden="true" /> : <VolumeX size={14} strokeWidth={1.75} aria-hidden="true" />}
+            </button>
             <button
               type="button"
               onClick={fermer}

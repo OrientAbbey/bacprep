@@ -38,6 +38,8 @@ def reponse(prompt: str) -> str:
                 return '```query\n{"outil": "stats", "args": {}}\n```'
             return "Bilan de test : la plateforme compte des utilisateurs, des épreuves publiées et des abonnements."
         return "Je suis le faux modèle de test."
+    if "test copie" in prompt:  # texte multi-lignes avec indentations : sert au test du bouton « Copier »
+        return "Ligne 1\n\n  - élément indenté\n\tTabulation\nLigne finale"
     if "ANGLAIS" in prompt:
         return "Mock answer in English: solve $x^2 + 1 = 5$, so $x = \\pm 2$."
     return "Réponse de test : on résout $x^2 + 1 = 5$, donc $x = \\pm 2$."

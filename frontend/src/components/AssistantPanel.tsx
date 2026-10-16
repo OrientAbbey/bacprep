@@ -9,6 +9,7 @@ import { detailServeur, streamWithRetry } from "../lib/streamWithRetry";
 import { Avatar, INPUT_MAX_HEIGHT_PX, MessageComposer } from "./chat/ChatParts";
 import { MarkdownContent } from "./MarkdownContent";
 import { useToast } from "./Toast";
+import { CopyButton } from "./CopyButton";
 
 /** Nom du produit assistant (en-tête du panneau, bouton lanceur) et
  * signature affichée sur chacune de ses réponses. */
@@ -938,6 +939,8 @@ function ChatBubble({
         )}
         {!editing && (
           <div className="mt-0.5 flex flex-wrap gap-x-3">
+            {/* Copie du texte source du message (espaces et retours à la ligne conservés). */}
+            {m.content.trim() && <CopyButton text={m.content} />}
             {/* Édition de la question et régénération depuis ce point. */}
             {isUser && onEditer && (
               <button
