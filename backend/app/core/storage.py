@@ -69,7 +69,7 @@ class _IterChunks(io.RawIOBase):
                 bloc = next(self._it)
             except StopIteration:
                 break
-            bloc = bytes(bloc) if isinstance(bloc, (bytearray, memoryview)) else bloc
+            bloc = bytes(bloc) if isinstance(bloc, bytearray | memoryview) else bloc
             reste = self._buf[self._pos:]
             self._buf = reste + bloc
             self._pos = 0
