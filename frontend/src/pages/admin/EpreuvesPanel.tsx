@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Loader2, Plus, Search, X } from "lucide-react";
 import { api, ApiError, ensureReferentielOption } from "../../api/client";
 import { AdminEpreuveCounts, EpreuveDetail, ReferentielOptions } from "../../api/types";
@@ -7,7 +7,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { CLASSES_SECONDAIRE, EVALUATIONS, NIVEAUX, SERIES_CONNUES, classeLabel } from "../../lib/referentiel";
 import { AdminAssistantPanel } from "./AdminAssistantPanel";
-import type { ModificationsEpreuve } from "../../lib/adminAssistant";
+import type { ModificationFormulaire, ModificationsEpreuve } from "../../lib/adminAssistant";
+import { appliquerEdits, statsLignes, type BlocEdit, type CibleEdit, type EditAppliquee, type PlanEdits, type ResultatApplication } from "../../lib/editsAssistant";
 import { ecrireMode, lireMode, ModeEditeur } from "../../lib/modeEditeur";
 import { authHeaders, Asset, ContentBlock, DocumentFile, EditableSelect, EMPTY_FORM, EpreuveForm, erreurDetail, escapeRegExp, extraireBaliseImage, Field, remplacerLargeur } from "./shared";
 import { useT } from "../../i18n/I18nProvider";
@@ -83,6 +84,9 @@ export function EpreuvesPanel({
   const [statutFiltre, setStatutFiltre] = useState<string>("");
   const [counts, setCounts] = useState<AdminEpreuveCounts | null>(null);
   const [form, setForm] = useState<EpreuveForm>(EMPTY_FORM);
+  // Change quand le formulaire est REMPLACÉ par une autre épreuve (ouverture, nouvelle, suppression) — pas à la
+  // première sauvegarde, qui ne fait qu'attribuer un identifiant : l'assistant en déduit s'il doit repartir à zéro.
+  const [dossier, setDossier] = useState(0);
   const [nouvelleSerie, setNouvelleSerie] = useState("");
   // Sujet en cours d'édition : la rangée d'onglets (Sujet 1, Sujet 2…)
   // passe de l'un à l'autre. Chaque sujet garde son propre état d'aperçu
@@ -200,6 +204,7 @@ export function EpreuvesPanel({
         `/api/admin/epreuves/${id}`,
         authHeaders(token)
       );
+      setDossier((d) => d + 1);
       setForm({
         id: detail.id,
         niveau: detail.niveau,
@@ -414,6 +419,7 @@ export function EpreuvesPanel({
       action: async () => {
         try {
           await api.del(`/api/admin/epreuves/${id}`, authHeaders(token));
+          setDossier((d) => d + 1);
           setForm(EMPTY_FORM);
           setStatutForm("brouillon");
           showToast(t("adm_exams.epreuve_supprimee"), "info");
@@ -648,49 +654,109 @@ export function EpreuvesPanel({
     }
   }
 
-  /** Applique une modification proposée par l'assistant admin au formulaire
-   * d'édition (sujet et/ou corrigé réécrits par le LLM). Les zones sont
-   * remplies, mais l'admin garde la main : rien n'est envoyé au serveur —
-   * l'enregistrement ne se fait qu'avec son clic explicite sur
-   * « Enregistrer ». */
-  function appliquerModifications(modifications: ModificationsEpreuve) {
-    const { sujet, corrige, form: modifForm } = modifications;
-    if (!sujet && !corrige && !modifForm) return;
-    // Applique la modification au sujet EN COURS d'édition (onglet actif) et
-    // les métadonnées au formulaire (le `statut` vit dans `statutForm`, pas
-    // dans `form`). Les valeurs numériques JSON du modèle (durée, coefficient)
-    // sont ramenées en chaîne pour le formulaire ; `statut` n'est accepté que
-    // s'il est dans la liste des statuts valides du formulaire.
-    setForm((f) => ({
-      ...f,
-      ...(modifForm
-        ? {
-            niveau: modifForm.niveau ?? f.niveau,
-            classe: modifForm.classe ?? f.classe,
-            evaluation: modifForm.evaluation ?? f.evaluation,
-            matiere: modifForm.matiere ?? f.matiere,
-            annee: modifForm.annee ?? f.annee,
-            duree: modifForm.duree !== undefined ? String(modifForm.duree) : f.duree,
-            coefficient: modifForm.coefficient !== undefined ? String(modifForm.coefficient) : f.coefficient,
-            gratuit: modifForm.gratuit ?? f.gratuit,
-            filieres: modifForm.filieres ?? f.filieres,
-          }
-        : {}),
-      sujets: f.sujets.map((s) =>
-        s.index === sujetActif
-          ? {
-              ...s,
-              contenu_markdown: sujet ? sujet : s.contenu_markdown,
-              corrige_markdown: corrige ? corrige : s.corrige_markdown,
-            }
-          : s
-      ),
-    }));
-    const STATUTS_FORM = ["brouillon", "a_reviser", "publie"];
-    if (modifForm?.statut && STATUTS_FORM.includes(modifForm.statut)) {
-      setStatutForm(modifForm.statut);
+  // ---- Modifications de l'assistant : application directe + pile d'annulation --------------------------------
+  // Les textes sont lus dans des refs (valeur COURANTE du formulaire au moment de l'application, qui a lieu à la fin
+  // d'un flux asynchrone), jamais dans une closure figée.
+  const formRef = useRef(form);
+  formRef.current = form;
+  const statutRef = useRef(statutForm);
+  statutRef.current = statutForm;
+  const compteurApplications = useRef(0);
+  type Enregistrement = {
+    id: string;
+    edits: { index: number; cible: CibleEdit; avant: string; apres: string }[];
+    champs: { nom: keyof EpreuveForm; avant: unknown; apres: unknown }[];
+    statut: { avant: string; apres: string } | null;
+  };
+  const pileAnnulation = useRef<Enregistrement[]>([]);
+  const STATUTS_FORM = ["brouillon", "a_reviser", "publie"];
+  const champTexte = (cible: CibleEdit) => (cible === "sujet" ? "contenu_markdown" : "corrige_markdown") as "contenu_markdown" | "corrige_markdown";
+  const memes = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  /** Champs du formulaire que `modif` change réellement (types vérifiés ; valeurs numériques JSON ramenées en chaîne). */
+  function changementsFormulaire(f: EpreuveForm, m: ModificationFormulaire): Partial<EpreuveForm> {
+    const apres: Partial<EpreuveForm> = {};
+    for (const k of ["niveau", "classe", "evaluation", "matiere", "annee"] as const) {
+      if (typeof m[k] === "string" && m[k] !== f[k]) apres[k] = m[k];
     }
+    for (const k of ["duree", "coefficient"] as const) {
+      if (m[k] !== undefined && m[k] !== null && String(m[k]) !== f[k]) apres[k] = String(m[k]);
+    }
+    if (typeof m.gratuit === "boolean" && m.gratuit !== f.gratuit) apres.gratuit = m.gratuit;
+    if (Array.isArray(m.filieres) && m.filieres.every((x) => typeof x === "string") && !memes(m.filieres, f.filieres)) apres.filieres = m.filieres;
+    return apres;
+  }
+
+  /** Écrit dans le formulaire ce que l'assistant propose et mémorise de quoi l'annuler. */
+  function appliquerAuFormulaire(edits: EditAppliquee[], ignores: PlanEdits["ignores"], modifForm?: ModificationFormulaire): ResultatApplication {
+    const f = formRef.current;
+    const modifies = edits.filter((e) => e.apres !== e.avant);
+    const champsApres = modifForm ? changementsFormulaire(f, modifForm) : {};
+    const noms = Object.keys(champsApres) as (keyof EpreuveForm)[];
+    const statutApres = modifForm?.statut && STATUTS_FORM.includes(modifForm.statut) && modifForm.statut !== statutRef.current ? modifForm.statut : null;
+    const id = `application-${++compteurApplications.current}`;
+    const modifie = modifies.length > 0 || noms.length > 0 || statutApres !== null;
+    if (modifie) {
+      setForm((cur) => ({
+        ...cur,
+        ...champsApres,
+        sujets: cur.sujets.map((s) => modifies.filter((e) => e.index === s.index).reduce((acc, e) => ({ ...acc, [champTexte(e.cible)]: e.apres }), s)),
+      }));
+      if (statutApres) setStatutForm(statutApres);
+      pileAnnulation.current.push({
+        id,
+        edits: modifies.map((e) => ({ index: e.index, cible: e.cible, avant: e.avant, apres: e.apres })),
+        champs: noms.map((nom) => ({ nom, avant: f[nom], apres: champsApres[nom] })),
+        statut: statutApres ? { avant: statutRef.current, apres: statutApres } : null,
+      });
+    }
+    return { id, edits, ignores, champs: [...noms, ...(statutApres ? ["statut"] : [])], modifie };
+  }
+
+  /** Blocs `edit …` (hunks SEARCH/REPLACE) + éventuel bloc `modification-form` de l'assistant. */
+  function appliquerEditsAssistant(blocs: BlocEdit[], modifForm?: ModificationFormulaire): ResultatApplication {
+    const plan = appliquerEdits(formRef.current.sujets, sujetActif, blocs);
+    return appliquerAuFormulaire(plan.edits, plan.ignores, modifForm);
+  }
+
+  /** Annule une application : restaure les textes d'avant, SAUF si le contenu a été modifié depuis (on n'écrase
+   * jamais une frappe de l'admin). */
+  function annulerApplication(id: string): "ok" | "modifie" | "inconnu" {
+    const i = pileAnnulation.current.findIndex((r) => r.id === id);
+    if (i < 0) return "inconnu";
+    const r = pileAnnulation.current[i];
+    const f = formRef.current;
+    const actuel = (index: number, cible: CibleEdit) => f.sujets.find((s) => s.index === index)?.[champTexte(cible)];
+    if (r.edits.some((e) => actuel(e.index, e.cible) !== e.apres)) return "modifie";
+    if (r.champs.some((c) => !memes(f[c.nom], c.apres))) return "modifie";
+    if (r.statut && statutRef.current !== r.statut.apres) return "modifie";
+    setForm((cur) => ({
+      ...cur,
+      ...Object.fromEntries(r.champs.map((c) => [c.nom, c.avant])),
+      sujets: cur.sujets.map((s) => r.edits.filter((e) => e.index === s.index).reduce((acc, e) => ({ ...acc, [champTexte(e.cible)]: e.avant }), s)),
+    }));
+    if (r.statut) setStatutForm(r.statut.avant);
+    pileAnnulation.current.splice(i, 1);
+    showToast(t("adm_exams.modification_annulee"), "info");
+    return "ok";
+  }
+
+  /** Ancien format (blocs `modification-sujet` / `-corrige` / `-form`, texte COMPLET) : appliqué au sujet affiché,
+   * seulement sur clic (jamais automatiquement). Annulable comme le reste. */
+  function appliquerModifications(modifications: ModificationsEpreuve): ResultatApplication | null {
+    const { sujet, corrige, form: modifForm } = modifications;
+    if (!sujet && !corrige && !modifForm) return null;
+    const cible = formRef.current.sujets.find((s) => s.index === sujetActif);
+    const rang = Math.max(1, formRef.current.sujets.findIndex((s) => s.index === sujetActif) + 1);
+    const complet = (c: CibleEdit, apres: string | undefined): EditAppliquee[] => {
+      if (!cible || !apres) return [];
+      const avant = cible[champTexte(c)];
+      const st = statsLignes(avant, apres);
+      return [{ cible: c, rang, index: cible.index, avant, apres, plus: st.plus, moins: st.moins, hunksOk: 1, hunksTotal: 1, echecs: [] }];
+    };
+    const resultat = appliquerAuFormulaire([...complet("sujet", sujet), ...complet("corrige", corrige)], [], modifForm);
     showToast(t("adm_exams.modification_de_l_assistant_appliquee"), "success");
+    return resultat;
   }
 
   // Sujet actuellement affiché dans les zones d'édition (onglet actif).
@@ -706,7 +772,7 @@ export function EpreuvesPanel({
             devenait démesurée face au formulaire. */}
         <div className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
           <button
-            onClick={() => { setForm(EMPTY_FORM); setStatutForm("brouillon"); }}
+            onClick={() => { setDossier((d) => d + 1); setForm(EMPTY_FORM); setStatutForm("brouillon"); }}
             disabled={enCours !== null}
             className="min-h-[44px] w-full rounded-full border border-ink-soft/25 text-sm disabled:opacity-60"
           >
@@ -1146,8 +1212,12 @@ export function EpreuvesPanel({
           form={form}
           statut={statutForm}
           epreuveId={form.id}
+          dossier={dossier}
+          sujetActif={sujetActif}
           onClose={() => setAssistantOuvert(false)}
           onAppliquer={appliquerModifications}
+          onAppliquerEdits={appliquerEditsAssistant}
+          onAnnuler={annulerApplication}
         />
       )}
 

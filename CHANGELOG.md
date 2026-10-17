@@ -92,6 +92,13 @@
   « Page n / N », flèches, PageUp/PageDown, Début/Fin, balayage tactile. Compatible A−/A+, sélection de l'assistant,
   KaTeX ; tableaux, formules et images ne sont jamais coupés ; le passage lu est conservé quand la mise en page change.
   Bascule « Pages » mémorisée (défaut : défilement continu).
+- **Assistant admin : édition directe** : l'assistant voit TOUS les sujets (rang + sujet affiché) avec un plafond de
+  contexte adapté (40 000 caractères au lieu de 4 000) et propose des blocs `edit sujet N` / `edit corrige N` à hunks
+  SEARCH/REPLACE (correspondance exacte et unique, échec signalé par hunk). Application automatique à la fin de la
+  réponse (réglage mémorisé), résumé « +3 −1 lignes » par message, bouton Annuler (refusé si le contenu a changé
+  depuis), repli manuel, messages rechargés jamais réappliqués, anciens blocs `modification-*` toujours lus (sur
+  clic). Tiroir non modal sur grand écran (l'éditeur reste utilisable) ; changer d'épreuve repart d'une conversation vide.
+- **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche
   « 9+ » réellement affiché au-delà de 9.

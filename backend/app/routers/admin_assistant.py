@@ -40,6 +40,7 @@ log = get_logger("admin_assistant_router")
 # envoyait un tableau arbitrairement grand.
 MESSAGE_CONTENT_MAX_CHARS = 20_000
 EPREUVE_TEXT_MAX_CHARS = 200_000
+MAX_SUJETS = 30
 
 # Plafonne le coût LLM par admin (les APIs appelées sont payantes) —
 # comptage mémoire, mono-instance ; partage l'interrupteur
@@ -112,6 +113,18 @@ class AdminAskIn(BaseModel):
                 not isinstance(valeur, str) or len(valeur) > EPREUVE_TEXT_MAX_CHARS
             ):
                 raise ValueError(f"epreuve.{champ} trop long (max {EPREUVE_TEXT_MAX_CHARS} caractères)")
+        # Tous les sujets sont renvoyés au modèle : même bornes, et nombre limité.
+        sujets = v.get("sujets")
+        if sujets is not None:
+            if not isinstance(sujets, list) or len(sujets) > MAX_SUJETS:
+                raise ValueError(f"epreuve.sujets invalide (liste de {MAX_SUJETS} sujets au plus)")
+            for i, sujet in enumerate(sujets):
+                if not isinstance(sujet, dict):
+                    raise ValueError(f"epreuve.sujets[{i}] invalide")
+                for champ in ("contenu_markdown", "corrige_markdown"):
+                    valeur = sujet.get(champ)
+                    if valeur is not None and (not isinstance(valeur, str) or len(valeur) > EPREUVE_TEXT_MAX_CHARS):
+                        raise ValueError(f"epreuve.sujets[{i}].{champ} trop long (max {EPREUVE_TEXT_MAX_CHARS} caractères)")
         return v
 
 

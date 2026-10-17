@@ -895,7 +895,7 @@ function ChatBubble({
           <span>{isUser ? userNom : assistantSignature()}</span>
           {/* Horodatage : HH:MM à côté du nom, date complète au survol. */}
           {heure && (
-            <span title={titreDate ?? undefined} className="text-slate/70">
+            <span title={titreDate ?? undefined} className="text-slate">
               {heure}
             </span>
           )}

@@ -1,6 +1,6 @@
 import { Avatar, INPUT_MAX_HEIGHT_PX, MessageComposer } from "../../components/chat/ChatParts";
 import { Bot, Check, Pencil, Plus, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { assistantSignature, ASSISTANT_TITRE, type Message } from "../../components/AssistantPanel";
 import { MarkdownContent } from "../../components/MarkdownContent";
@@ -12,11 +12,26 @@ import {
   extraireModifications,
   resumeEpreuveName,
   type AdminEpreuveSnapshot,
+  type ModificationFormulaire,
   type ModificationsEpreuve,
 } from "../../lib/adminAssistant";
+import {
+  afficherEdits,
+  ecrireAuto,
+  extraireEdits,
+  lireAuto,
+  resumerStats,
+  type BlocEdit,
+  type CibleEdit,
+  type EditAppliquee,
+  type ResultatApplication,
+} from "../../lib/editsAssistant";
 import { useT } from "../../i18n/I18nProvider";
 import { CopyButton } from "../../components/CopyButton";
 
+
+/** Clé d'un message dans `appliques` : rang + texte (le serveur peut renvoyer le même texte à un autre rang). */
+const cleMessage = (index: number, contenu: string) => `${index}:${contenu.trim()}`;
 
 /**
  * Tiroir droit de l'assistant du back-office, ouvert depuis l'onglet
@@ -44,8 +59,12 @@ export function AdminAssistantPanel({
   form,
   statut,
   epreuveId,
+  dossier,
+  sujetActif,
   onClose,
   onAppliquer,
+  onAppliquerEdits,
+  onAnnuler,
 }: {
   /** Formulaire d'édition COURANT (hors `statut`, porté par la prop éponyme). */
   form: Omit<AdminEpreuveSnapshot, "statut">;
@@ -54,10 +73,19 @@ export function AdminAssistantPanel({
    * serveur. Absent = mode éphémère (rien n'est stocké). */
   epreuveId?: string;
   onClose: () => void;
-  /** Applique au formulaire d'édition une modification proposée par
-   * l'assistant (blocs `modification-sujet`, `modification-corrige`,
-   * `modification-form`). */
-  onAppliquer: (modifications: ModificationsEpreuve) => void;
+  /** Change quand l'éditeur passe à une AUTRE épreuve (pas à la première sauvegarde de la même) : la conversation
+   * en cours est alors abandonnée. */
+  dossier: number;
+  /** `index` du sujet affiché dans l'éditeur (cible d'une modification sans numéro de sujet). */
+  sujetActif: number;
+  /** Applique au formulaire d'édition une modification proposée par l'assistant sous l'ancienne forme (blocs
+   * `modification-sujet`, `modification-corrige`, `modification-form`) : appliquée seulement sur clic. */
+  onAppliquer: (modifications: ModificationsEpreuve) => ResultatApplication | null;
+  /** Applique directement des blocs `edit …` (hunks SEARCH/REPLACE) et, le cas échéant, un bloc
+   * `modification-form`. Renvoie ce qui a été fait (résumé, échecs, identifiant d'annulation). */
+  onAppliquerEdits: (blocs: BlocEdit[], formulaire?: ModificationFormulaire) => ResultatApplication;
+  /** Annule une application (restaure les textes d'avant) — « modifie » si le contenu a changé depuis. */
+  onAnnuler: (id: string) => "ok" | "modifie" | "inconnu";
 }) {
   const t = useT();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -67,6 +95,16 @@ export function AdminAssistantPanel({
   const [queue, setQueue] = useState<string[]>([]);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [enChargement, setEnChargement] = useState(false);
+  // Application automatique des modifications proposées (réglage mémorisé) ; coupée = boutons « Appliquer ».
+  const [auto, setAuto] = useState(lireAuto);
+  // Ce qui a été appliqué, par message de l'assistant de CETTE session (clé : rang + texte). Un message rechargé
+  // depuis l'historique n'y figure jamais : il n'est donc jamais réappliqué automatiquement.
+  const [appliques, setAppliques] = useState<Record<string, { resultat: ResultatApplication; etat: "applique" | "annule" | "impossible" }>>({});
+  // Tiroir non modal sur grand écran : l'éditeur reste visible et utilisable pendant que l'assistant le modifie.
+  const [grandEcran, setGrandEcran] = useState(() => window.matchMedia("(min-width: 768px)").matches);
+  const tiroirRef = useRef<HTMLDivElement>(null);
+  const autoRef = useRef(auto);
+  const appliquerEditsRef = useRef(onAppliquerEdits);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -76,6 +114,17 @@ export function AdminAssistantPanel({
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+  // Les callbacks du parent sont relus au moment de l'application (fin du flux), jamais une closure figée.
+  useEffect(() => {
+    autoRef.current = auto;
+    appliquerEditsRef.current = onAppliquerEdits;
+  });
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const maj = () => setGrandEcran(mq.matches);
+    mq.addEventListener("change", maj);
+    return () => mq.removeEventListener("change", maj);
+  }, []);
 
   // Annulation de l'échange en cours + frame de fragments en attente, à
   // nettoyer au démontage (même raison que l'assistant élève).
@@ -86,6 +135,23 @@ export function AdminAssistantPanel({
       abortRef.current?.abort();
     };
   }, []);
+
+  // Autre épreuve (ou « Nouvelle épreuve ») pendant que le tiroir est ouvert — possible depuis qu'il n'est plus modal
+  // sur grand écran : on repart d'une conversation vide, sans jamais mêler le contexte de deux épreuves. La première
+  // sauvegarde d'une épreuve (même dossier, identifiant attribué) garde, elle, la conversation en cours.
+  const dossierPrecedent = useRef(dossier);
+  useEffect(() => {
+    if (dossierPrecedent.current === dossier) return;
+    dossierPrecedent.current = dossier;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setMessages([]);
+    setAppliques({});
+    setQueue([]);
+    setErreurStream(null);
+    setReconnectAttempt(0);
+    setSending(false);
+  }, [dossier]);
 
   // Mode PERSISTÉ : recharge la conversation roulante de CET admin sur cette
   // épreuve au montage (id, labels, horodatages inclus) — le tiroir rouvre
@@ -125,11 +191,15 @@ export function AdminAssistantPanel({
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
+      // Non modal (grand écran) : Échap pressé dans un champ de l'éditeur derrière (le tiroir n'en est pas le
+      // propriétaire) ne doit pas fermer l'assistant ; depuis le tiroir ou la page, il le ferme.
+      const cible = e.target as HTMLElement | null;
+      if (grandEcran && cible && !tiroirRef.current?.contains(cible) && cible.closest?.("input, textarea, select, [contenteditable='true']")) return;
       onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, grandEcran]);
 
   // Focus du champ de saisie dès l'ouverture — la frappe immédiate répond
   // sans clic supplémentaire.
@@ -155,6 +225,7 @@ export function AdminAssistantPanel({
   function nouvelleConversation() {
     if (sending) return;
     setMessages([]);
+    setAppliques({});
     setErreurStream(null);
     setQueue([]);
     // Mode persisté : purge côté serveur (le prochain envoi recrée une
@@ -199,7 +270,7 @@ export function AdminAssistantPanel({
    * applicatives du flux et les 4xx ne sont pas relancées. */
   async function applyExchange(question: string, base: Message[]) {
     if (sending) return;
-    const payload = buildAdminAskPayload({ ...form, statut }, base, question, epreuveId);
+    const payload = buildAdminAskPayload({ ...form, statut, sujetActif }, base, question, epreuveId);
     const nowIso = new Date().toISOString();
 
     setMessages([...base, { role: "user", content: question, ts: nowIso }, { role: "assistant", content: "", ts: nowIso }]);
@@ -214,18 +285,22 @@ export function AdminAssistantPanel({
     abortRef.current = controller;
     const { signal } = controller;
 
+    let texteRecu = ""; // réponse complète de CET échange : seule source d'une application automatique
     const outcome = await streamWithRetry<AdminStreamEvent>({
       signal,
       open: (onEvent, sig) => streamAdminAsk(payload, onEvent, sig),
-      onChunk: (fragment) =>
+      onChunk: (fragment) => {
+        texteRecu += fragment;
         setMessages((prev) => {
           const messages = [...prev];
           const last = messages[messages.length - 1];
           messages[messages.length - 1] = { ...last, content: last.content + fragment };
           return messages;
-        }),
+        });
+      },
       onRetry: (tentative) => {
         // Nouvelle tentative : toute réponse partielle est remise à zéro.
+        texteRecu = "";
         setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", content: "", ts: new Date().toISOString() }]);
         setReconnectAttempt(tentative);
       },
@@ -249,6 +324,31 @@ export function AdminAssistantPanel({
     setReconnectAttempt(0);
     setSending(false);
     if (outcome.status === "error") setErreurStream(outcome.message);
+    // Réponse TERMINÉE (jamais pendant le flux, jamais une réponse tronquée par une erreur) : application directe.
+    if (outcome.status === "done" && autoRef.current) {
+      const blocs = extraireEdits(texteRecu);
+      const formulaire = extraireModifications(texteRecu).form;
+      if (blocs.length > 0 || formulaire) {
+        const resultat = appliquerEditsRef.current(blocs, formulaire);
+        setAppliques((prev) => ({ ...prev, [cleMessage(base.length + 1, texteRecu)]: { resultat, etat: "applique" } }));
+      }
+    }
+  }
+
+  /** Application manuelle (réglage automatique coupé, ou ancien format de bloc) : mémorise le résultat du message. */
+  function appliquerManuellement(index: number, contenu: string, faire: () => ResultatApplication | null) {
+    const resultat = faire();
+    if (resultat) setAppliques((prev) => ({ ...prev, [cleMessage(index, contenu)]: { resultat, etat: "applique" } }));
+  }
+
+  function annuler(cle: string, id: string) {
+    const r = onAnnuler(id);
+    setAppliques((prev) => ({ ...prev, [cle]: { ...prev[cle], etat: r === "ok" ? "annule" : "impossible" } }));
+  }
+
+  function changerAuto(valeur: boolean) {
+    setAuto(valeur);
+    ecrireAuto(valeur);
   }
 
   /** Réessaye la DERNIÈRE réponse : retire le dernier échange et renvoie
@@ -284,11 +384,13 @@ export function AdminAssistantPanel({
 
   return (
     <>
-      {/* Fond assombri : un clic dessus ferme le tiroir. */}
-      <div className="fixed inset-0 z-40 bg-ink/25" onClick={onClose} aria-hidden="true" />
+      {/* Fond assombri (petit écran seulement) : un clic dessus ferme le tiroir. Sur grand écran le tiroir n'est PAS
+          modal : l'éditeur reste visible et utilisable pendant que l'assistant le modifie. */}
+      {!grandEcran && <div className="fixed inset-0 z-40 bg-ink/25" onClick={onClose} aria-hidden="true" />}
       <div
+        ref={tiroirRef}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!grandEcran}
         aria-label={ASSISTANT_TITRE}
         className="fixed inset-y-0 right-0 z-50 flex w-[min(420px,100vw)] flex-col bg-paper-raised text-ink shadow-xl"
       >
@@ -324,9 +426,22 @@ export function AdminAssistantPanel({
           </div>
           {/* Bandeau contexte : rappelle QUELLE épreuve est snapshottée
               (le contenu réel est renvoyé à chaque envoi, jamais figé). */}
-          <p className="mt-1.5 pb-2 font-mono-tag text-[10px] text-ink-soft">
+          <p className="mt-1.5 font-mono-tag text-[10px] text-ink-soft">
             {t("adm_ai.contexte_epreuve_en_cours_resumeepreuvename", { resumeEpreuveName: resumeEpreuveName({ ...form, statut }) })}
           </p>
+          <label
+            title={t("adm_ai.application_auto_aide")}
+            className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-ink-soft"
+          >
+            <input
+              type="checkbox"
+              role="switch"
+              checked={auto}
+              onChange={(e) => changerAuto(e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-ink"
+            />
+            {t("adm_ai.application_auto")}
+          </label>
         </div>
 
         <div
@@ -356,15 +471,21 @@ export function AdminAssistantPanel({
             // masquée, l'indicateur « génère… » la remplace.
             if (m.role === "assistant" && m.content === "" && sending && i === messages.length - 1) return null;
             const estDernier = i === messages.length - 1;
+            const cle = cleMessage(i, m.content);
+            const app = m.role === "assistant" ? appliques[cle] : undefined;
+            // Boutons « Appliquer » : seulement sur la dernière réponse, une fois terminée (blocs complets).
+            const manuel = m.role === "assistant" && estDernier && !sending;
             return (
               <ChatBubble
                 key={`${m.role}-${i}`}
                 m={m}
-                // Les boutons « Appliquer » n'apparaissent qu'une fois la
-                // réponse terminée (le bloc de modification doit être complet).
-                onAppliquer={
-                  m.role === "assistant" && estDernier && !sending ? onAppliquer : undefined
+                resultat={app?.resultat}
+                etatApplication={app?.etat}
+                onAnnulerApplication={app ? () => annuler(cle, app.resultat.id) : undefined}
+                onAppliquerEdits={
+                  manuel ? (blocs, formulaire) => appliquerManuellement(i, m.content, () => onAppliquerEdits(blocs, formulaire)) : undefined
                 }
+                onAppliquer={manuel ? (modifs) => appliquerManuellement(i, m.content, () => onAppliquer(modifs)) : undefined}
                 estDernier={estDernier}
                 enCours={sending}
                 onEditer={m.role === "user" && !sending ? (contenu) => regenerateFrom(i, contenu) : undefined}
@@ -424,6 +545,10 @@ export function AdminAssistantPanel({
 function ChatBubble({
   m,
   onAppliquer,
+  onAppliquerEdits,
+  resultat,
+  etatApplication,
+  onAnnulerApplication,
   estDernier,
   enCours,
   onEditer,
@@ -431,6 +556,10 @@ function ChatBubble({
 }: {
   m: Message;
   onAppliquer?: (modifications: ModificationsEpreuve) => void;
+  onAppliquerEdits?: (blocs: BlocEdit[], formulaire?: ModificationFormulaire) => void;
+  resultat?: ResultatApplication;
+  etatApplication?: "applique" | "annule" | "impossible";
+  onAnnulerApplication?: () => void;
   estDernier: boolean;
   enCours: boolean;
   onEditer?: (contenu: string) => void;
@@ -445,7 +574,22 @@ function ChatBubble({
   const modifs = m.role === "assistant" ? extraireModifications(m.content) : {};
   const applicable =
     Boolean(onAppliquer) &&
-    (modifs.sujet !== undefined || modifs.corrige !== undefined || modifs.form !== undefined);
+    (modifs.sujet !== undefined || modifs.corrige !== undefined || (modifs.form !== undefined && !resultat));
+  // Blocs `edit …` complets (hunks SEARCH/REPLACE) : appliqués automatiquement ; ce bouton sert au repli manuel.
+  const blocsEdit = useMemo(() => (m.role === "assistant" ? extraireEdits(m.content) : []), [m.role, m.content]);
+  const editsApplicables =
+    Boolean(onAppliquerEdits) && !resultat && (blocsEdit.some((b) => !b.incomplet) || modifs.form !== undefined);
+  const titreEdit = (cible: CibleEdit, rang: number | null, _n: number, incomplet: boolean) =>
+    (rang === null
+      ? t(cible === "sujet" ? "adm_ai.edit_sujet_affiche" : "adm_ai.edit_corrige_affiche")
+      : t(cible === "sujet" ? "adm_ai.edit_sujet" : "adm_ai.edit_corrige", { rang })) +
+    (incomplet ? ` ${enCours ? t("adm_ai.edit_en_cours") : t("adm_ai.edit_incomplete")}` : "");
+  // Les marqueurs SEARCH/REPLACE bruts sont remplacés par un diff lisible (la copie, elle, garde le texte exact).
+  const contenuAffiche = useMemo(
+    () => (m.role === "assistant" && blocsEdit.length ? afficherEdits(m.content, titreEdit) : m.content),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [m.role, m.content, blocsEdit, enCours]
+  );
 
   const heure = heureCourte(m.ts);
   const titreDate = dateLongue(m.ts);
@@ -469,7 +613,7 @@ function ChatBubble({
         <p className={`mb-0.5 flex items-center gap-1.5 font-mono-tag text-[10px] text-slate ${isUser ? "flex-row-reverse" : ""}`}>
           <span>{isUser ? "Admin" : assistantSignature()}</span>
           {heure && (
-            <span title={titreDate ?? undefined} className="text-slate/70">
+            <span title={titreDate ?? undefined} className="text-slate">
               {heure}
             </span>
           )}
@@ -508,12 +652,27 @@ function ChatBubble({
               isUser ? "bg-highlight-soft text-ink" : "border border-ink-soft/15 bg-paper text-ink"
             }`}
           >
-            <MarkdownContent content={m.content} variant="chat" />
+            <MarkdownContent content={contenuAffiche} variant="chat" />
           </div>
         )}
         {!editing && m.content.trim() && (
           <div className="mb-1 mt-0.5 flex flex-wrap gap-x-3">
             <CopyButton text={m.content} />
+          </div>
+        )}
+        {!editing && resultat && (
+          <ResumeApplication resultat={resultat} etat={etatApplication ?? "applique"} onAnnuler={onAnnulerApplication} />
+        )}
+        {!editing && editsApplicables && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => onAppliquerEdits!(blocsEdit, modifs.form)}
+              className="flex min-h-[44px] items-center gap-1 rounded-full bg-valide px-3 text-xs font-medium text-paper"
+            >
+              <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+              {t("adm_ai.appliquer_modifications")}
+            </button>
           </div>
         )}
         {!editing && applicable && (
@@ -538,7 +697,7 @@ function ChatBubble({
                 {t("adm_ai.appliquer_au_corrige")}
               </button>
             )}
-            {modifs.form !== undefined && (
+            {modifs.form !== undefined && !resultat && (
               <button
                 type="button"
                 onClick={() => onAppliquer!({ form: modifs.form })}
@@ -577,6 +736,72 @@ function ChatBubble({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Sous un message : ce que l'assistant a modifié (lignes ajoutées/retirées par texte), les modifications qui n'ont
+ *  pas pu être appliquées (par hunk) et le bouton Annuler. */
+function ResumeApplication({
+  resultat,
+  etat,
+  onAnnuler,
+}: {
+  resultat: ResultatApplication;
+  etat: "applique" | "annule" | "impossible";
+  onAnnuler?: () => void;
+}) {
+  const t = useT();
+  const cible = (e: Pick<EditAppliquee, "cible">) => t(e.cible === "sujet" ? "adm_ai.cible_sujet" : "adm_ai.cible_corrige");
+  const echecs = resultat.edits.flatMap((e) =>
+    e.echecs.map((x) => {
+      const ou = { cible: cible(e), rang: e.rang, n: x.hunk };
+      const cle = x.erreur === "introuvable" ? "adm_ai.echec_introuvable" : x.erreur === "ambigu" ? "adm_ai.echec_ambigu" : "adm_ai.echec_search_vide";
+      return t(cle, { ...ou, occ: x.occurrences ?? 0 });
+    })
+  );
+  for (const ig of resultat.ignores) {
+    echecs.push(ig.motif === "incomplet" ? t("adm_ai.echec_incomplet") : t("adm_ai.echec_rang", { rang: ig.rang ?? 0 }));
+  }
+  const modifies = resultat.edits.filter((e) => e.apres !== e.avant);
+  return (
+    <div className="mt-1.5 space-y-1 rounded-lg border border-ink-soft/15 bg-paper px-3 py-2 text-xs" data-testid="assistant-resume">
+      {etat === "annule" ? (
+        <p className="text-ink-soft">{t("adm_ai.annule")}</p>
+      ) : (
+        <>
+          {modifies.map((e) => (
+            <p key={`${e.index}-${e.cible}`} className="flex items-center gap-1 text-ink">
+              <Check size={12} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-valide" />
+              {t("adm_ai.applique_edit", { cible: cible(e), rang: e.rang, stats: resumerStats(e.plus, e.moins) })}
+            </p>
+          ))}
+          {resultat.champs.length > 0 && (
+            <p className="flex items-center gap-1 text-ink">
+              <Check size={12} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-valide" />
+              {t("adm_ai.applique_formulaire", { champs: resultat.champs.join(", ") })}
+            </p>
+          )}
+          {!resultat.modifie && echecs.length === 0 && <p className="text-ink-soft">{t("adm_ai.aucun_changement")}</p>}
+        </>
+      )}
+      {etat === "applique" &&
+        echecs.map((m, i) => (
+          <p key={i} className="text-correction">
+            {m}
+          </p>
+        ))}
+      {etat === "impossible" && <p className="text-correction">{t("adm_ai.annulation_impossible")}</p>}
+      {etat !== "annule" && resultat.modifie && onAnnuler && (
+        <button
+          type="button"
+          onClick={onAnnuler}
+          className="relative inline-flex min-h-[44px] items-center gap-1 font-mono-tag text-[10px] text-slate hover:text-ink"
+        >
+          <RotateCcw size={11} strokeWidth={1.75} aria-hidden="true" />
+          {t("adm_ai.annuler")}
+        </button>
+      )}
     </div>
   );
 }

@@ -25,6 +25,8 @@ export interface AdminEpreuveSnapshot {
   filieres: string[];
   /** Tous les sujets de l'épreuve (au moins un). */
   sujets: AdminSujetContenu[];
+  /** `index` du sujet affiché dans l'éditeur (celui que vise une demande sans précision). */
+  sujetActif?: number;
 }
 
 /** Sujet principal (index 0) de l'épreuve — ce que le prompt de l'assistant
@@ -73,12 +75,13 @@ export function buildAdminAskPayload(
       gratuit: form.gratuit,
       statut: form.statut,
       filieres: form.filieres,
-      // Le prompt backend lit `contenu_markdown`/`corrige_markdown` à plat
-      // (sujet principal) — les sujets supplémentaires ne sont pas (encore)
-      // exposés à l'assistant.
+      // Champs à plat (sujet principal) : repli pour un serveur plus ancien. Le prompt lit `sujets` : TOUS les
+      // sujets, dans l'ordre d'affichage (le rang d'un sujet = sa position + 1), et `sujet_actif` = le rang du
+      // sujet affiché dans l'éditeur.
       contenu_markdown: principal?.contenu_markdown ?? "",
       corrige_markdown: principal?.corrige_markdown ?? "",
       sujets: form.sujets,
+      sujet_actif: Math.max(1, form.sujets.findIndex((s) => s.index === form.sujetActif) + 1),
     },
   };
 }

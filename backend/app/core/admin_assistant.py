@@ -1,9 +1,11 @@
 """Assistant IA du back-office : aide contextuelle à la rédaction des
 épreuves (métadonnées + sujet + corrigé saisis dans le formulaire admin).
 
-Conversations ÉPHÉMÈRES : rien n'est persisté côté serveur — le contexte
-de chaque question est l'instantané du formulaire envoyé par le client, et
-l'historique est borné et fourni par l'admin (aucune table, aucun état).
+Le contexte de chaque question est l'instantané du formulaire envoyé par le
+client (TOUS les sujets, avec leur rang et le sujet affiché) ; la persistance
+des conversations est gérée par le routeur. L'assistant n'écrit pas le
+document entier : il propose des modifications ciblées (blocs ``edit`` à
+hunks SEARCH/REPLACE) que le client applique directement dans l'éditeur.
 
 Réutilise l'infra LLM du module `assistant` (sémaphore de concurrence,
 client httpx partagé, repli Gemini → Groq → mode démonstration) — seul le
@@ -17,11 +19,65 @@ from collections.abc import AsyncIterator
 from . import assistant as assistant_llm
 
 
+# Plafond de contexte de l'assistant ADMIN : il doit voir les documents qu'il édite (des hunks SEARCH/REPLACE ne
+# peuvent viser que du texte qu'il a sous les yeux). Le plafond de l'assistant élève (4 000 caractères) ne convient
+# pas : un sujet d'examen en fait 10 000 à 50 000. ≈ 10-13 k jetons.
+ADMIN_MAX_CONTEXT_CHARS = 40_000
+MAX_SUJETS_CONTEXTE = 30
+MARQUEUR_TRONQUE = "[… contenu tronqué : n'y propose AUCUNE modification …]"
+
+
+def _sujets_du_contexte(meta: dict) -> tuple[list[dict], int]:
+    """Sujets de l'épreuve (`[{sujet, corrige}]`, dans l'ordre d'affichage : le rang d'un sujet est sa position
+    + 1) et rang du sujet affiché dans l'éditeur. Repli sur les champs à plat (clients antérieurs : un seul sujet)."""
+    sujets = []
+    brut = meta.get("sujets")
+    if isinstance(brut, list):
+        for s in brut[:MAX_SUJETS_CONTEXTE]:
+            if isinstance(s, dict):
+                sujets.append(
+                    {"sujet": str(s.get("contenu_markdown") or ""), "corrige": str(s.get("corrige_markdown") or "")}
+                )
+    if not sujets:
+        sujets = [
+            {"sujet": str(meta.get("contenu_markdown") or ""), "corrige": str(meta.get("corrige_markdown") or "")}
+        ]
+    actif = meta.get("sujet_actif")
+    rang = actif if isinstance(actif, int) and not isinstance(actif, bool) and 1 <= actif <= len(sujets) else 1
+    return sujets, rang
+
+
+def _contexte_documents(sujets: list[dict], rang_actif: int, plafond: int) -> str:
+    """Sections `--- SUJET n … ---` / `--- CORRIGÉ n … ---` dans l'ordre naturel. Le plafond est réparti par
+    priorité : le sujet affiché puis son corrigé d'abord (c'est là que l'admin travaille), les autres ensuite ;
+    ce qui ne tient pas est tronqué avec un marqueur explicite (jamais en silence)."""
+    sections = []  # (clé de tri naturel, priorité, titre, texte)
+    for i, s in enumerate(sujets, start=1):
+        marque = " — AFFICHÉ" if i == rang_actif else ""
+        sections.append((2 * i, 0 if i == rang_actif else 2 * i, f"SUJET {i}{marque}", s["sujet"].strip()))
+        sections.append((2 * i + 1, 1 if i == rang_actif else 2 * i + 1, f"CORRIGÉ {i}{marque}", s["corrige"].strip()))
+    restant = plafond
+    rendus: dict[int, str] = {}
+    for ordre, _prio, titre, texte in sorted(sections, key=lambda x: x[1]):
+        entete = f"--- {titre} (Markdown brut) ---\n"
+        if not texte:
+            corps = "(vide)"
+        elif len(entete) + len(texte) <= restant:
+            corps = texte
+        elif restant > len(entete) + 200:
+            corps = texte[: restant - len(entete) - len(MARQUEUR_TRONQUE) - 1] + "\n" + MARQUEUR_TRONQUE
+        else:
+            corps = "(non montré : contexte plein — n'y propose AUCUNE modification)"
+        restant = max(0, restant - len(entete) - len(corps))
+        rendus[ordre] = entete + corps
+    return "\n\n".join(rendus[k] for k in sorted(rendus))
+
+
 def build_admin_prompt(
     epreuve: dict,
     question: str,
     historique: list[dict],
-    max_context_chars: int = assistant_llm.MAX_CONTEXT_CHARS,
+    max_context_chars: int = ADMIN_MAX_CONTEXT_CHARS,
 ) -> str:
     """Construit le prompt texte envoyé au LLM : persona « assistant du
     back-office », contexte = métadonnées + Markdown brut sujet/corrigé
@@ -45,20 +101,9 @@ def build_admin_prompt(
     statut = meta.get("statut") or "?"
     gratuit = meta.get("gratuit")
 
-    sujet = (meta.get("contenu_markdown") or "").strip()
-    corrige = (meta.get("corrige_markdown") or "").strip()
-
-    # Contexte partagé : sujet + corrigé, tronqués ENSEMBLE pour rester dans
-    # le plafond de contexte (le corrigé est prioritaire si les deux ne
-    # tiennent pas — c'est celui qui a le plus à gagner d'une relecture).
-    contenu = ""
-    if corrige:
-        contenu = f"--- CORRIGÉ (Markdown brut) ---\n{corrige}\n\n"
-    if sujet:
-        candidate = f"{contenu}--- SUJET (Markdown brut) ---\n{sujet}"
-        contenu = candidate if len(candidate) <= max_context_chars else candidate[:max_context_chars]
-    else:
-        contenu = contenu[:max_context_chars]
+    sujets, rang_actif = _sujets_du_contexte(meta)
+    vide = not any(x["sujet"].strip() or x["corrige"].strip() for x in sujets)
+    contenu = _contexte_documents(sujets, rang_actif, max_context_chars)
 
     lignes = [
         "Tu es l'assistant du back-office de BacPrep (Copies & Corrigés), un expert des "
@@ -85,13 +130,22 @@ def build_admin_prompt(
         "Les images se référencent avec ![Légende](/api/files/{id}#w=300) (fragment #w=NNN "
         "pour la largeur d'affichage — absent = taille pleine). Les ancres `{#id}` servent "
         "aux renvois GPC/Théorique.",
-        "MODIFICATIONS APPLICABLES : si l'admin te demande de MODIFIER ou RÉÉCRIRE le sujet "
-        "ou le corrigé, fournis la version complète révisée dans un bloc de code fencé "
-        "portant le marqueur spécial correspondant — ```modification-sujet``` pour le sujet, "
-        "```modification-corrige``` pour le corrigé. Le bloc doit contenir TOUT le Markdown "
-        "révisé (prêt à remplacer la zone de texte correspondante), JAMAIS un extrait ou un "
-        "résumé des changements. Un seul bloc par cible ; garde une explication concise "
-        "avant le bloc et n'écris aucune autre version du contenu en dehors de lui.",
+        "MODIFICATIONS DIRECTES DU CONTENU : tes modifications du sujet ou du corrigé sont APPLIQUÉES "
+        "AUTOMATIQUEMENT dans l'éditeur (l'admin peut les annuler). N'écris donc JAMAIS le document "
+        "entier : propose des modifications CIBLÉES, dans un bloc de code fencé dont la première ligne "
+        "est ```edit sujet N ou ```edit corrige N (N = numéro du sujet, tel qu'indiqué dans le contenu "
+        "ci-dessous ; sans numéro, c'est le sujet marqué AFFICHÉ). Chaque bloc contient un ou plusieurs "
+        "hunks de cette forme exacte :\n"
+        "<<<<<<< SEARCH\n(texte EXACT à remplacer, recopié à l'identique)\n=======\n(nouveau texte)\n>>>>>>> REPLACE\n"
+        "Règles : SEARCH doit correspondre CARACTÈRE POUR CARACTÈRE au contenu (espaces, retours à la ligne, "
+        "formules) et n'apparaître qu'UNE SEULE fois : ajoute des lignes de contexte autour si besoin. Un hunk "
+        "qui ne correspond pas, ou qui correspond plusieurs fois, est rejeté. Plusieurs hunks d'un même "
+        "bloc sont appliqués dans l'ordre. Pour SUPPRIMER du texte, laisse la partie REPLACE vide ; pour "
+        "INSÉRER, répète une ligne existante dans SEARCH et ajoute le nouveau texte dans REPLACE. Si le "
+        "sujet (ou le corrigé) visé est VIDE, laisse SEARCH vide et mets tout le texte dans REPLACE. "
+        "Si le contenu est marqué tronqué ou non montré, n'y modifie rien. Si le texte à écrire contient "
+        "lui-même des triples apostrophes inverses, utilise une clôture plus longue (````). Garde une "
+        "explication concise en dehors des blocs et n'écris aucune autre version du contenu.",
         "MODIFICATIONS DU FORMULAIRE : si l'admin te demande de corriger les métadonnées ou "
         "les réglages de l'épreuve (matière, niveau, classe, évaluation, année, durée, "
         "coefficient, séries, statut ou gratuité), fournis le nouvel ensemble complet dans un "
@@ -101,10 +155,12 @@ def build_admin_prompt(
         "`duree` en minutes (nombre), `coefficient` en nombre, `filieres` un tableau de codes "
         "de séries, `gratuit` un booléen, `statut` parmi `brouillon`, `a_reviser`, `publie`. "
         "Un seul bloc par réponse ; n'écris aucun autre contenu relevant du formulaire en "
-        "dehors du bloc.",
+        "dehors du bloc. Ce bloc aussi est appliqué automatiquement.",
         "",
-        "Contenu brut de l'épreuve (sujet et corrigé tels que saisis dans l'éditeur) :",
-        contenu or "(épreuve vide — aucune métadonnée de contenu fournie)",
+        f"Contenu brut de l'épreuve : {len(sujets)} sujet(s), chacun avec son corrigé ; le sujet n°{rang_actif} "
+        "est AFFICHÉ dans l'éditeur (c'est celui que vise une demande sans précision).",
+        "(épreuve vide — aucune métadonnée de contenu fournie)" if vide else "",
+        contenu,
         "",
     ]
 

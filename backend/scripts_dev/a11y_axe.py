@@ -83,6 +83,14 @@ def admin(page: Page, tag: str) -> None:
             page.get_by_role("region", name="Rendu").first.wait_for()
             audit(page, f"{tag} admin · Épreuves, éditeur « Texte et rendu »")
             page.get_by_role("button", name="Texte", exact=True).first.click()
+            # tiroir de l'assistant avec un résumé d'application (interrupteur, diff, échecs, bouton Annuler)
+            page.get_by_label("Contenu Markdown").first.fill("La fonctoin f est continue. La suite converge.")
+            page.get_by_role("button", name="Assistant épreuve").click()
+            page.get_by_placeholder(re.compile("Pose ta question sur l'épreuve")).fill("[edit-echec] trois changements")
+            page.get_by_role("button", name="Envoyer").click()
+            page.get_by_test_id("assistant-resume").wait_for(timeout=20000)
+            audit(page, f"{tag} admin · assistant d'épreuve (résumé d'application)")
+            page.get_by_role("button", name="Fermer l'assistant").click()
 
 
 def main() -> int:

@@ -54,7 +54,18 @@ describe("buildAdminAskPayload", () => {
       contenu_markdown: "# Sujet",
       corrige_markdown: "# Corrigé",
       sujets: FORM.sujets,
+      sujet_actif: 1, // sans `sujetActif` : le premier sujet est « affiché »
     });
+  });
+
+  it("indique le RANG (position + 1) du sujet affiché, pas son index", () => {
+    // FORM.sujets : index 0 (rang 1) et index 1 (rang 2) — on désigne l'index 1
+    expect(buildAdminAskPayload({ ...FORM, sujetActif: FORM.sujets[1].index }, [], "Q").epreuve.sujet_actif).toBe(2);
+    expect(buildAdminAskPayload({ ...FORM, sujetActif: FORM.sujets[0].index }, [], "Q").epreuve.sujet_actif).toBe(1);
+    // index non contigus (0, 5, 7) : l'index 7 est le rang 3 ; un index inconnu retombe sur 1
+    const trois = { ...FORM, sujets: [0, 5, 7].map((index) => ({ index, contenu_markdown: `S${index}`, corrige_markdown: "" })) };
+    expect(buildAdminAskPayload({ ...trois, sujetActif: 7 }, [], "Q").epreuve.sujet_actif).toBe(3);
+    expect(buildAdminAskPayload({ ...trois, sujetActif: 99 }, [], "Q").epreuve.sujet_actif).toBe(1);
   });
 
   it("expose le sujet principal à plat même quand l'index 0 est absent", () => {

@@ -3,7 +3,8 @@
 Sert aux tests de bout en bout : le backend le contacte comme Groq
 (GROQ_BASE_URL=http://127.0.0.1:9100, GROQ_API_KEY=x). Réponses scriptées selon le prompt :
  - assistant élève  → réponse de test (anglaise si le prompt demande l'anglais) ;
- - assistant admin  → lecture (```query) puis réponse, ou action proposée (```action).
+ - assistant admin (console) → lecture (```query) puis réponse, ou action proposée (```action) ;
+ - assistant admin (épreuve) → blocs d'édition `edit sujet N` (hunks SEARCH/REPLACE) selon un mot-clé [edit-…] de la question.
 Usage : python scripts_dev/fake_llm.py [port]
 """
 from __future__ import annotations
@@ -19,7 +20,45 @@ def _question(prompt: str) -> str:
     return (m.group(1) if m else "").lower()
 
 
+def _hunk(search: str, replace: str) -> str:
+    return f"<<<<<<< SEARCH\n{search}\n=======\n{replace}\n>>>>>>> REPLACE"
+
+
+def reponse_epreuve(prompt: str) -> str | None:
+    """Assistant d'édition d'épreuve : un mot-clé [edit-…] dans la dernière question choisit un scénario scripté."""
+    if "assistant du back-office" not in prompt:
+        return None
+    q = prompt.rsplit("\nAdmin : ", 1)[-1].lower()
+    if "[edit-vu]" in q:  # renvoie ce que le prompt contient : nombre de sujets, sujet affiché, titres des sections
+        n = re.search(r"(\d+) sujet\(s\)", prompt)
+        a = re.search(r"le sujet n°(\d+) est AFFICHÉ", prompt)
+        titres = re.findall(r"--- (SUJET \d+[^()]*|CORRIGÉ \d+[^()]*)\(Markdown brut\)", prompt)
+        return f"Vu : {n.group(1) if n else '?'} sujets ; affiché : {a.group(1) if a else '?'} ; sections : {' / '.join(t.strip() for t in titres)}."
+    if "[edit-faute]" in q:
+        return "Je corrige la faute.\n```edit sujet 1\n" + _hunk("fonctoin", "fonction") + "\n```\nC'est fait."
+    if "[edit-actif]" in q:  # pas de numéro : le sujet affiché
+        return "Je corrige le sujet affiché.\n```edit sujet\n" + _hunk("converge", "CONVERGE") + "\n```"
+    if "[edit-s2]" in q:
+        return ("Je corrige le sujet 2 et j'écris son corrigé.\n```edit sujet 2\n" + _hunk("ERREUR", "CORRIGÉ") + "\n```\n"
+                "```edit corrige 2\n" + _hunk("", "# Corrigé 2\n\nRéponse : 4") + "\n```")
+    if "[edit-echec]" in q:
+        return ("Voici trois changements.\n```edit sujet 1\n" + _hunk("texte qui n'existe pas", "x") + "\n\n"
+                + _hunk("La", "LA") + "\n\n" + _hunk("converge", "diverge") + "\n```")
+    if "[edit-rang9]" in q:
+        return "Je modifie le sujet 9.\n```edit sujet 9\n" + _hunk("a", "b") + "\n```"
+    if "[edit-trunc]" in q:  # réponse interrompue : bloc jamais refermé
+        return "Je modifie en deux temps.\n```edit sujet 1\n" + _hunk("fonction", "ZZZ") + "\n<<<<<<< SEARCH\nconverge\n=======\nne converge"
+    if "[edit-form]" in q:
+        return 'Je corrige le formulaire.\n```modification-form\n{"matiere": "Physique", "gratuit": true}\n```'
+    if "[ancien]" in q:  # ancien format : texte COMPLET, jamais appliqué automatiquement
+        return "Voici le sujet complet.\n```modification-sujet\n# Sujet réécrit\n\nNouveau texte complet.\n```"
+    return None
+
+
 def reponse(prompt: str) -> str:
+    edition = reponse_epreuve(prompt)
+    if edition is not None:
+        return edition
     if "console d'administration" in prompt:
         q = _question(prompt)
         lu = "Résultats des lectures" in prompt  # présent seulement au tour qui suit une lecture

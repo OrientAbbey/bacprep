@@ -69,6 +69,8 @@ def seed() -> None:
              + f"\n\n$$\nS = {large}\n$$\n\n## Partie C\n\n"
              + "\n\n".join(f"**Question {i}.** Conclure sur le comportement de la suite." for i in range(61, 81)))
     creer("Géographie", "2023", "SEQUENCE 2", gratuit=True, contenu=riche)
+    # Épreuve SIMPLE pour l'édition par l'assistant (enregistrée : sa conversation est persistée côté serveur).
+    creer("Géographie", "2021", "SEQUENCE 4", gratuit=True, contenu="# Sujet simple\n\nLa fonctoin f est continue sur R. La suite converge.")
     # Épreuve ILLUSTRÉE : une image très haute (400×1800) et une petite, envoyées par la vraie route d'upload.
     if ("Géographie", "2022", "SEQUENCE 3") not in existantes:
         from io import BytesIO
@@ -790,6 +792,162 @@ def t_pages_mobile(page: Page) -> None:
         ctx.close()
 
 
+def t_assistant_edition(page: Page) -> None:
+    print("\n[8e] Admin : l'assistant édite directement le contenu (hunks SEARCH/REPLACE)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name="Épreuves").click()
+    BASE1 = "La fonctoin f est continue sur R. La suite converge."
+    sujet = lambda: page.get_by_label("Contenu Markdown").nth(0)  # noqa: E731
+    corrige = lambda: page.get_by_label("Contenu Markdown").nth(1)  # noqa: E731
+    resume = lambda: page.get_by_test_id("assistant-resume").last  # noqa: E731
+
+    def onglet(i: int) -> None:
+        page.locator(f"#sujet-tab-{i}").click()
+
+    def demander(q: str, attendu: str) -> None:
+        page.get_by_placeholder(re.compile("Pose ta question sur l'épreuve")).fill(q)
+        page.get_by_role("button", name="Envoyer").click()
+        page.get_by_text(re.compile(attendu)).last.wait_for(timeout=20000)
+        page.wait_for_function("() => ![...document.querySelectorAll('button')].some(b => /Envoyer|Send/.test(b.textContent || '') && b.disabled)", timeout=15000)
+        page.wait_for_timeout(350)
+
+    # --- deux sujets
+    sujet().fill(BASE1)
+    page.get_by_role("button", name="Ajouter un sujet").click()
+    page.locator("#sujet-tab-1").wait_for()
+    sujet().fill("Sujet deux ERREUR")
+    page.get_by_role("button", name="Assistant épreuve").click()
+
+    # 1. le serveur reçoit TOUS les sujets et le rang du sujet affiché
+    demander("[edit-vu] que vois-tu ?", "Vu : ")
+    vu = page.get_by_text(re.compile("Vu : ")).last.inner_text()
+    check(f"l'assistant voit les 2 sujets et sait que le n°2 est affiché ({vu[:90]}…)",
+          "2 sujets" in vu and "affiché : 2" in vu and "SUJET 1" in vu and "CORRIGÉ 1" in vu and "SUJET 2 — AFFICHÉ" in vu and "CORRIGÉ 2 — AFFICHÉ" in vu)
+    dlg = page.get_by_role("dialog")
+    check("grand écran : tiroir non modal (pas de fond assombri, aria-modal=false)", dlg.get_attribute("aria-modal") == "false" and page.locator("div.bg-ink\\/25").count() == 0)
+    check("application automatique activée par défaut", page.get_by_role("switch").is_checked())
+
+    # 2. application directe, résumé, annulation
+    onglet(0)
+    demander("[edit-faute] corrige", "C'est fait")
+    check("modification appliquée DIRECTEMENT dans le sujet 1 (sans clic)", sujet().input_value() == BASE1.replace("fonctoin", "fonction"))
+    check("résumé « Appliqué au sujet 1 : +1 −1 lignes »", "Appliqué au sujet 1 : +1 −1 lignes" in resume().inner_text(), resume().inner_text())
+    check("marqueurs SEARCH/REPLACE remplacés par un diff lisible dans la bulle", page.get_by_text("<<<<<<< SEARCH").count() == 0 and page.get_by_text("Modification du sujet 1").count() >= 1)
+    check("le sujet 2 n'a pas été touché", (onglet(1), sujet().input_value())[1] == "Sujet deux ERREUR")
+    onglet(0)
+    resume().get_by_role("button", name="Annuler").click()
+    check("Annuler restaure le texte d'avant", sujet().input_value() == BASE1 and "Modification annulée" in resume().inner_text())
+
+    # 3. on n'écrase jamais une frappe : annulation refusée si le contenu a changé depuis
+    demander("[edit-faute] encore", "C'est fait")
+    sujet().click(position={"x": 40, "y": 20})  # partie visible du champ (le tiroir recouvre sa droite)
+    page.keyboard.press("Control+End")
+    page.keyboard.type(" Ajout manuel")
+    resume().get_by_role("button", name="Annuler").click()
+    check("annulation refusée si le contenu a été modifié depuis (frappe conservée)", "Annulation impossible" in resume().inner_text() and sujet().input_value().endswith("Ajout manuel") and "fonction f" in sujet().input_value())
+    sujet().fill(BASE1)
+
+    # 4. sans numéro de sujet : le sujet AFFICHÉ (et non le premier)
+    demander("[edit-actif] sujet affiché", "Je corrige le sujet affiché")
+    check("sans numéro : appliqué au sujet affiché (1) — « converge » → « CONVERGE »", sujet().input_value().endswith("CONVERGE.") and "Appliqué au sujet 1" in resume().inner_text(),
+          f"valeur={sujet().input_value()!r} résumés={page.get_by_test_id('assistant-resume').count()} dernier={resume().inner_text()[:200] if page.get_by_test_id('assistant-resume').count() else None!r}")
+    resume().get_by_role("button", name="Annuler").click()
+    onglet(1)
+    demander("[edit-actif] sujet affiché", "Je corrige le sujet affiché")
+    check("sujet 2 affiché : la modification vise le sujet 2 (échec signalé pour le sujet 2, le sujet 1 intact)",
+          "sujet 2" in resume().inner_text() and "introuvable" in resume().inner_text() and (onglet(0), sujet().input_value())[1] == BASE1)
+
+    # 5. échec par hunk : introuvable, ambigu ; les autres hunks sont appliqués
+    demander("[edit-echec] trois changements", "Voici trois changements")
+    txt = resume().inner_text()
+    check("hunk introuvable signalé (modification 1)", "modification 1" in txt and "introuvable" in txt, txt)
+    check("hunk ambigu signalé (« La » trouvé 2 fois, modification 2)", "modification 2" in txt and "2 fois" in txt, txt)
+    check("le hunk valide est appliqué malgré les échecs (« converge » → « diverge »)", sujet().input_value() == BASE1.replace("converge", "diverge") and "+1 −1" in txt)
+    resume().get_by_role("button", name="Annuler").click()
+    check("annulation d'une application partielle", sujet().input_value() == BASE1)
+
+    # 6. numéro explicite ≠ sujet affiché ; création d'un corrigé vide par SEARCH vide
+    demander("[edit-s2] corrige le sujet 2", "écris son corrigé")
+    txt = resume().inner_text()
+    check("sujet 1 affiché, mais « sujet 2 » appliqué au sujet 2 ET corrigé créé", "Appliqué au sujet 2" in txt and "Appliqué au corrigé 2" in txt and sujet().input_value() == BASE1, txt)
+    onglet(1)
+    check("sujet 2 corrigé et son corrigé écrit", sujet().input_value() == "Sujet deux CORRIGÉ" and "Réponse : 4" in corrige().input_value())
+    resume().get_by_role("button", name="Annuler").click()
+    check("annulation : sujet 2 et corrigé 2 restaurés", sujet().input_value() == "Sujet deux ERREUR" and corrige().input_value() == "")
+
+    # 7. rang inexistant, bloc interrompu
+    demander("[edit-rang9] x", "Je modifie le sujet 9")
+    check("sujet 9 inexistant : ignoré et signalé", "le sujet 9 n'existe pas" in resume().inner_text())
+    onglet(0)
+    demander("[edit-trunc] x", "Je modifie en deux temps")
+    check("réponse interrompue (bloc non refermé) : jamais appliquée", sujet().input_value() == BASE1 and "incomplète" in resume().inner_text())
+
+    # 8. formulaire (bloc modification-form), annulable
+    demander("[edit-form] x", "Je corrige le formulaire")
+    matiere = page.get_by_label(re.compile("^Matière"))
+    check("bloc modification-form appliqué automatiquement (matière, gratuité)", matiere.first.input_value() == "Physique" and "Formulaire modifié" in resume().inner_text())
+    resume().get_by_role("button", name="Annuler").click()
+    check("formulaire restauré par Annuler", matiere.first.input_value() == "")
+
+    # 9. repli manuel (automatique coupé) ; réglage mémorisé
+    page.get_by_role("switch").uncheck()
+    demander("[edit-faute] manuel", "C'est fait")
+    check("automatique coupé : rien n'est appliqué, bouton « Appliquer les modifications »", sujet().input_value() == BASE1 and page.get_by_role("button", name="Appliquer les modifications").is_visible())
+    page.get_by_role("button", name="Appliquer les modifications").click()
+    check("repli manuel : appliqué sur clic, avec résumé", sujet().input_value() == BASE1.replace("fonctoin", "fonction") and "Appliqué au sujet 1" in resume().inner_text())
+    resume().get_by_role("button", name="Annuler").click()
+    page.reload()
+    page.get_by_role("tab", name="Épreuves").click()
+    page.get_by_role("button", name="Assistant épreuve").click()
+    check("réglage « application automatique » mémorisé après rechargement", not page.get_by_role("switch").is_checked())
+    page.get_by_role("switch").check()
+
+    # 10. ancien format (texte complet) : jamais automatique, bouton manuel conservé
+    sujet().fill(BASE1)
+    demander("[ancien] réécris", "Voici le sujet complet")
+    check("ancien bloc « modification-sujet » : pas d'application automatique", sujet().input_value() == BASE1)
+    page.get_by_role("button", name="Appliquer au sujet").click()
+    check("ancien format toujours lisible : appliqué sur clic, annulable", "Nouveau texte complet." in sujet().input_value() and resume().get_by_role("button", name="Annuler").count() == 1)
+    resume().get_by_role("button", name="Annuler").click()
+    check("annulation d'un ancien bloc", sujet().input_value() == BASE1)
+    # 11. épreuve ENREGISTRÉE : un message rechargé de l'historique n'est jamais réappliqué
+    page.get_by_role("button", name="Nouvelle épreuve").click()
+    page.locator("summary:has-text('Géographie')").first.click()
+    page.get_by_role("button", name=re.compile("SEQUENCE 4")).first.click()
+    page.wait_for_function("() => [...document.querySelectorAll('textarea')].some(t => t.value.includes('fonctoin'))")
+    if page.get_by_role("dialog").count() == 0:
+        page.get_by_role("button", name="Assistant épreuve").click()
+    # (le tiroir de l'étape 10 a pu rester ouvert : changer d'épreuve ne doit pas importer sa conversation)
+    check("autre épreuve ouverte : la conversation de la précédente n'est pas conservée", page.get_by_text("Voici le sujet complet").count() == 0 and page.get_by_text("Je corrige la faute").count() == 0)
+    demander("[edit-faute] sur l'épreuve enregistrée", "C'est fait")
+    check("épreuve enregistrée : modification appliquée dans le formulaire", "fonction f" in sujet().input_value())
+    page.reload()  # non enregistrée : le formulaire redevient celui du serveur ; la conversation, elle, est persistée
+    page.get_by_role("tab", name="Épreuves").click()
+    page.locator("summary:has-text('Géographie')").first.click()
+    page.get_by_role("button", name=re.compile("SEQUENCE 4")).first.click()
+    page.wait_for_function("() => [...document.querySelectorAll('textarea')].some(t => t.value.includes('fonctoin'))")
+    page.get_by_role("button", name="Assistant épreuve").click()
+    page.get_by_text("C'est fait").last.wait_for(timeout=10000)
+    page.wait_for_timeout(600)
+    check("message rechargé depuis l'historique : jamais réappliqué automatiquement", "fonctoin" in sujet().input_value() and page.get_by_test_id("assistant-resume").count() == 0)
+    check("… mais le repli manuel reste proposé sur la dernière réponse", page.get_by_role("button", name="Appliquer les modifications").is_visible())
+    page.screenshot(path=f"{SHOTS}/15-assistant-edition.png")
+    page.locator("h1, h2").first.click()  # focus sur la page, pas dans un champ
+    page.keyboard.press("Escape")
+    check("Échap (focus sur la page) ferme le tiroir non modal", page.get_by_role("dialog").count() == 0)
+    page.get_by_role("button", name="Assistant épreuve").click()
+    sujet().click(position={"x": 40, "y": 20})
+    page.keyboard.press("Escape")
+    check("Échap pressé dans l'éditeur ne ferme PAS le tiroir", page.get_by_role("dialog").count() == 1)
+    page.get_by_role("button", name="Fermer l'assistant").click()
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -1065,11 +1223,12 @@ def main() -> int:
     import os
 
     os.makedirs(SHOTS, exist_ok=True)
+    only = {n for n in os.environ.get("E2E_ONLY", "").split(",") if n}
     seed()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
@@ -1078,11 +1237,16 @@ def main() -> int:
             page.set_default_timeout(12000)
             brancher_console(page)
             for fn in scenarios:
+                if only and fn.__name__ not in only:
+                    continue  # E2E_ONLY=t_a,t_b : rejoue seulement ces scénarios (diagnostic)
                 try:
                     fn(page)
                 except Exception as exc:  # noqa: BLE001
                     check(f"{fn.__name__} (exception)", False, str(exc).splitlines()[0][:200])
-                    page.screenshot(path=f"{SHOTS}/ERR-{nom[:6]}-{fn.__name__}.png")
+                    try:
+                        page.screenshot(path=f"{SHOTS}/ERR-{nom[:6]}-{fn.__name__}.png", timeout=4000)
+                    except Exception:  # noqa: BLE001 — page figée : on le dit au lieu de masquer l'échec
+                        print("    (capture impossible : la page ne répond plus)")
             if nom.startswith("MOBILE"):
                 over = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
                 check("pas de défilement horizontal sur mobile", not over)

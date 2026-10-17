@@ -67,8 +67,8 @@ def test_build_admin_prompt_contient_meta_et_contenu():
     assert "assistant du back-office" in prompt
     assert "Mathématiques" in prompt and "terminale" in prompt
     assert "BAC 2024" in prompt
-    assert "SUJET (Markdown brut)" in prompt
-    assert "CORRIGÉ (Markdown brut)" in prompt
+    assert "SUJET 1 — AFFICHÉ (Markdown brut)" in prompt
+    assert "CORRIGÉ 1 — AFFICHÉ (Markdown brut)" in prompt
     assert "$x^2 = 4$" in prompt
     # La question finale n'est pas dupliquée dans l'historique.
     assert prompt.count("Peux-tu reformuler ?") == 1
@@ -86,12 +86,11 @@ def test_build_admin_prompt_tronque_le_contenu():
         [{"role": "user", "content": "Ta question ?"}],
         max_context_chars=500,
     )
-    # Le contenu tronqué respecte le plafond (500) une fois isolé de ses
-    # en-têtes et de la relance finale.
-    bloc = prompt[prompt.index("--- SUJET (Markdown brut) ---"):]
-    contenu_slice = bloc[len("--- SUJET (Markdown brut) ---\n"):]
-    contenu_isole = contenu_slice.split("\n\nAdmin :")[0]
-    assert len(contenu_isole) <= 500
+    # Le contenu tronqué (en-tête, marqueur compris) respecte le plafond (500).
+    debut = prompt.index("--- SUJET 1 — AFFICHÉ (Markdown brut) ---")
+    section = prompt[debut:].split("\n\n--- CORRIGÉ 1")[0]
+    assert len(section) <= 500
+    assert "tronqué" in section
 
 
 def test_build_admin_prompt_epreuve_vide_et_sans_historique():
@@ -112,3 +111,103 @@ def test_mode_demo_sans_cle(admin, monkeypatch):
     events = _flux(admin, {"question": "Reformule", "epreuve": {"matiere": "Physique"}})
     assert any(e["type"] == "chunk" and "Mode démonstration" in e["text"] for e in events)
     assert events[-1]["type"] == "done"
+
+# ---------- Édition directe : tous les sujets, plafond admin, consignes `edit` ----------
+
+def _ep(**kw):
+    base = {"matiere": "M", "annee": "2024", "classe": "terminale", "evaluation": "BAC"}
+    base.update(kw)
+    return base
+
+
+def test_prompt_expose_tous_les_sujets_avec_rang_et_sujet_affiche():
+    from app.core.admin_assistant import build_admin_prompt
+
+    prompt = build_admin_prompt(
+        _ep(
+            sujets=[
+                {"index": 0, "contenu_markdown": "PREMIER sujet", "corrige_markdown": "corrigé un"},
+                {"index": 5, "contenu_markdown": "SECOND sujet", "corrige_markdown": ""},
+                {"index": 7, "contenu_markdown": "TROISIÈME sujet", "corrige_markdown": "corrigé trois"},
+            ],
+            sujet_actif=2,
+            # champs à plat : sujet principal ; ils ne doivent PAS masquer `sujets`
+            contenu_markdown="PREMIER sujet",
+        ),
+        "Corrige",
+        [],
+    )
+    assert "3 sujet(s)" in prompt and "le sujet n°2 est AFFICHÉ" in prompt
+    for titre in ("SUJET 1 (Markdown brut)", "SUJET 2 — AFFICHÉ (Markdown brut)", "SUJET 3 (Markdown brut)", "CORRIGÉ 3 (Markdown brut)"):
+        assert f"--- {titre} ---" in prompt
+    assert "SECOND sujet" in prompt and "TROISIÈME sujet" in prompt and "corrigé trois" in prompt
+    # corrigé vide du sujet 2 : signalé comme vide (l'assistant peut le remplir avec un SEARCH vide)
+    assert "--- CORRIGÉ 2 — AFFICHÉ (Markdown brut) ---\n(vide)" in prompt
+    # ordre naturel dans le prompt
+    assert prompt.index("SUJET 1 (") < prompt.index("CORRIGÉ 1 (") < prompt.index("SUJET 2 —") < prompt.index("SUJET 3 (")
+
+
+def test_prompt_repli_champs_a_plat_et_sujet_actif_invalide():
+    from app.core.admin_assistant import build_admin_prompt
+
+    prompt = build_admin_prompt(_ep(contenu_markdown="A PLAT", corrige_markdown="CORR PLAT", sujet_actif=99), "Q", [])
+    assert "1 sujet(s)" in prompt and "SUJET 1 — AFFICHÉ" in prompt and "A PLAT" in prompt and "CORR PLAT" in prompt
+    prompt = build_admin_prompt(_ep(sujets=[{"contenu_markdown": "x"}], sujet_actif=True), "Q", [])
+    assert "SUJET 1 — AFFICHÉ" in prompt  # un booléen n'est pas un rang
+
+
+def test_prompt_plafond_admin_depasse_largement_celui_de_l_eleve():
+    from app.core.admin_assistant import ADMIN_MAX_CONTEXT_CHARS, build_admin_prompt
+    from app.core.assistant import MAX_CONTEXT_CHARS
+
+    assert ADMIN_MAX_CONTEXT_CHARS >= 10 * MAX_CONTEXT_CHARS
+    texte = "ligne de sujet numéro 1234\n" * 1000  # ≈ 28 000 caractères
+    prompt = build_admin_prompt(_ep(contenu_markdown=texte), "Q", [])
+    assert prompt.count("ligne de sujet numéro 1234") == 1000  # entier : aucune troncature
+    assert "tronqué : n'y propose" not in prompt.split("Contenu brut de l'épreuve")[1]
+
+
+def test_prompt_troncature_priorite_sujet_affiche_et_marqueur_explicite():
+    from app.core.admin_assistant import build_admin_prompt
+
+    gros = "mot " * 400  # 1 600 caractères
+    prompt = build_admin_prompt(
+        _ep(
+            sujets=[
+                {"contenu_markdown": "SUJET-UN " + gros, "corrige_markdown": ""},
+                {"contenu_markdown": "SUJET-DEUX " + gros, "corrige_markdown": "CORRIGE-DEUX " + gros},
+            ],
+            sujet_actif=2,
+        ),
+        "Q",
+        [],
+        max_context_chars=2500,
+    )
+    corps = prompt.split("Contenu brut de l'épreuve")[1]
+    assert "SUJET-DEUX" in corps and "CORRIGE-DEUX" in corps  # l'affiché et son corrigé d'abord
+    assert "SUJET-UN" not in corps or "tronqué" in corps or "non montré" in corps
+    assert "tronqué" in corps or "non montré" in corps  # jamais de coupe silencieuse
+
+
+def test_prompt_consignes_edit_hunks_et_formulaire_auto():
+    from app.core.admin_assistant import build_admin_prompt
+
+    prompt = build_admin_prompt(_ep(), "Q", [])
+    assert "```edit sujet N" in prompt and "```edit corrige N" in prompt
+    for marque in ("<<<<<<< SEARCH", "=======", ">>>>>>> REPLACE"):
+        assert marque in prompt
+    assert "N'écris donc JAMAIS le document entier" in prompt
+    assert "UNE SEULE fois" in prompt and "VIDE" in prompt
+    assert "```modification-form```" in prompt
+    assert "modification-sujet" not in prompt  # l'ancien format n'est plus demandé (seulement relu côté client)
+
+
+def test_validation_sujets_bornes(admin):
+    corps = {"question": "Q", "epreuve": {"sujets": [{"contenu_markdown": "x"}] * 31}}
+    assert admin.post("/api/admin/assistant/ask", json=corps).status_code == 422
+    corps = {"question": "Q", "epreuve": {"sujets": [{"contenu_markdown": "x" * 200_001}]}}
+    assert admin.post("/api/admin/assistant/ask", json=corps).status_code == 422
+    corps = {"question": "Q", "epreuve": {"sujets": ["pas un objet"]}}
+    assert admin.post("/api/admin/assistant/ask", json=corps).status_code == 422
+    corps = {"question": "Q", "epreuve": {"sujets": "pas une liste"}}
+    assert admin.post("/api/admin/assistant/ask", json=corps).status_code == 422
