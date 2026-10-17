@@ -338,7 +338,7 @@ export function CataloguePage() {
               <button
                 key={h.epreuve_id}
                 onClick={() => navigate(`/epreuve/${h.epreuve_id}`)}
-                aria-label={t("catalogue.exam_aria", { matiere: h.matiere, detail: `${h.classe ? `${classeLabel(h.classe)} ` : ""}${h.annee}` })}
+                data-testid="exam-card"
                 className="min-w-[180px] shrink-0 rounded-lg border border-ink-soft/15 bg-paper-raised p-3 text-left transition-colors hover:border-highlight/50 hover:bg-highlight-soft/40 focus-visible:border-highlight/50"
               >
                 <span className="block font-serif-brand text-sm">{h.matiere}</span>
@@ -398,7 +398,7 @@ export function CataloguePage() {
             <button
               key={e.id}
               onClick={() => openEpreuve(e)}
-              aria-label={t("catalogue.exam_aria", { matiere: e.matiere, detail: `${e.evaluation} ${e.annee}` })}
+              data-testid="exam-card"
               className="flex flex-col gap-2 rounded-lg border border-ink-soft/15 bg-paper-raised p-4 text-left transition-colors hover:border-highlight/50 hover:bg-highlight-soft/40 focus-visible:border-highlight/50"
             >
               <span className="flex items-start justify-between gap-2">

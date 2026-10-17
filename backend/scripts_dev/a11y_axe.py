@@ -29,6 +29,8 @@ def audit(page: Page, nom: str) -> None:
     for v in graves:
         cible = v["nodes"][0]["target"][0] if v["nodes"] else "?"
         print(f"      · [{v['impact']}] {v['id']} ({len(v['nodes'])}×) {v['help']} — ex. {cible}")
+        for n in v["nodes"][:4]:
+            print(f"          - {n['target'][0]} :: {n['html'][:110]}")
         violations.setdefault(v["id"], {"help": v["help"], "pages": set()})["pages"].add(nom)
 
 
@@ -42,7 +44,7 @@ def parcours(page: Page, tag: str) -> None:
     page.wait_for_selector("h3:has-text('Mathématiques')")
     audit(page, f"{tag} catalogue regroupé")
     page.get_by_role("button", name="Liste", exact=True).click()
-    page.wait_for_selector("button[aria-label^='Épreuve de']")
+    page.wait_for_selector("[data-testid='exam-card']")
     audit(page, f"{tag} catalogue liste")
     page.get_by_role("button", name="Par matière").click()
     page.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()

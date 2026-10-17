@@ -121,11 +121,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
           if (tourne && restant !== null) setExpire(false);
         }}
         title={restant !== null ? t("chrono.remaining_title", { e: formaterDurée(restant) }) : t("chrono.chronometre_de_traitement")}
-        aria-label={
-          restant !== null
-            ? t("chrono.chronometre_temps_restant_e", { e: formaterDurée(restant) })
-            : t("chrono.chronometre_de_traitement_du_sujet")
-        }
+        aria-label={restant !== null ? t("chrono.chronometre_temps_restant_e", { e: formaterDurée(restant) }) : undefined}
         aria-expanded={panneauOuvert}
         aria-haspopup="dialog"
         className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${

@@ -55,9 +55,9 @@ export function Layout({ children }: { children?: React.ReactNode }) {
             tout l'écran, le contenu n'est limé au centre que par la grille de
             sa propre page. */}
         <div className="flex w-full items-center gap-3 px-4 py-3 md:px-6 lg:px-8">
-          <Link to="/" aria-label={t("nav.home")} className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2">
             <Logo size={32} />
-            <span className="hidden font-serif-brand text-lg sm:inline">{t("nav.brand")}</span>
+            <span className="sr-only font-serif-brand text-lg sm:not-sr-only">{t("nav.brand")}</span>
           </Link>
 
           <form onSubmit={submitSearch} className="mx-auto hidden max-w-xs flex-1 md:block">
@@ -107,7 +107,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                   <NotificationsBell />
                   <Link
                     to="/profil"
-                    aria-label={t("nav.profile_of", { nom: user.nom })}
+                    aria-label={`${getInitials(user.nom)}, ${t("nav.profile_of", { nom: user.nom })}`}
                     title={user.nom}
                     className="relative flex h-9 w-9 items-center justify-center rounded-full bg-ink font-mono-tag text-[11px] font-semibold text-paper after:absolute after:-inset-1 after:rounded-full after:content-['']"
                   >

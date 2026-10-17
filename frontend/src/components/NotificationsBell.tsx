@@ -81,12 +81,14 @@ export function NotificationsBell() {
   const non_lues = data?.non_lues ?? 0;
   const items = data?.items ?? [];
 
+  const badge = non_lues > MAX_BADGE ? `${MAX_BADGE}+` : String(non_lues);
+
   return (
     <div className="relative" ref={rootRef}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={open ? t("notif.close") : t("notif.open")}
+        aria-label={open ? t("notif.close") : non_lues > 0 ? t("notif.unread", { n: non_lues, badge: badge }) : t("notif.open")}
         aria-expanded={open}
         aria-haspopup="true"
         className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-highlight-soft after:absolute after:-inset-1 after:rounded-full after:content-['']"
@@ -97,7 +99,7 @@ export function NotificationsBell() {
             aria-hidden="true"
             className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-correction px-1 font-mono-tag text-[9px] font-bold leading-none text-paper"
           >
-            {Math.min(non_lues, MAX_BADGE)}
+            {badge}
           </span>
         )}
       </button>

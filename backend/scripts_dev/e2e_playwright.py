@@ -145,11 +145,11 @@ def t_catalogue(page: Page) -> None:
     check("badge « gratuite » compté", "gratuite" in maths_bac.inner_text().lower())
     page.screenshot(path=f"{SHOTS}/02-catalogue-groupes.png", full_page=True)
     page.get_by_role("button", name="Liste", exact=True).click()
-    page.wait_for_selector("button[aria-label^='Épreuve de']", timeout=10000)
-    nb_liste = page.locator("button[aria-label^='Épreuve de']").count()
+    page.wait_for_selector("[data-testid='exam-card']", timeout=10000)
+    nb_liste = page.locator("[data-testid='exam-card']").count()
     check("vue liste : une carte par épreuve (≥ 10)", nb_liste >= 10, f"{nb_liste} cartes")
     page.reload()
-    page.wait_for_selector("button[aria-label^='Épreuve de']", timeout=10000)
+    page.wait_for_selector("[data-testid='exam-card']", timeout=10000)
     check("vue mémorisée après rechargement", True)
     page.get_by_role("button", name="Par matière").click()
     page.wait_for_selector("h3:has-text('Physique')")
@@ -312,7 +312,7 @@ def t_admin(page: Page) -> None:
     page.screenshot(path=f"{SHOTS}/06-admin-epreuves.png")
 
     # Assistant « épreuve » (formulaire) : même moteur de flux, composant distinct.
-    page.get_by_role("button", name="Ouvrir l'assistant admin").click()
+    page.get_by_role("button", name="Assistant épreuve").click()
     page.get_by_placeholder(re.compile("Pose ta question sur l'épreuve")).fill("Que contient cette épreuve ?")
     page.get_by_role("button", name="Envoyer").click()
     page.wait_for_selector("text=Réponse de test", timeout=20000)
@@ -321,7 +321,7 @@ def t_admin(page: Page) -> None:
     attendu = "Réponse de test : on résout $x^2 + 1 = 5$, donc $x = \\pm 2$."
     check("admin : « Copier » place le texte exact du message dans le presse-papiers", page.evaluate("navigator.clipboard.readText()") == attendu)
     page.keyboard.press("Escape")
-    page.get_by_role("button", name="Ouvrir l'assistant de la console").click()  # bouton « Assistant console »
+    page.get_by_role("button", name="Assistant console").click()
     page.get_by_label("Message à l'assistant").fill("Combien d'utilisateurs ?")
     page.get_by_role("button", name="Envoyer").click()
     page.wait_for_selector("text=/démonstration|indisponible|utilisateur/i", timeout=20000)
@@ -334,7 +334,7 @@ def t_admin(page: Page) -> None:
     page.wait_for_selector("text=FCFA")
     check("avant confirmation : prix inchangé (6000)", page.get_by_text("6000 FCFA").first.is_visible())
     page.goto(f"{BASE}/admin")
-    page.get_by_role("button", name="Ouvrir l'assistant de la console").click()
+    page.get_by_role("button", name="Assistant console").click()
     page.get_by_label("Message à l'assistant").fill("Passe la formule Série complète à 5000 FCFA")
     page.get_by_role("button", name="Envoyer").click()
     page.wait_for_selector("text=Action proposée", timeout=20000)

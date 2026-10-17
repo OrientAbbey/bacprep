@@ -1129,7 +1129,6 @@ export function EpreuvesPanel({
         type="button"
         onClick={() => setAssistantOuvert(true)}
         title={t("adm_exams.poser_une_question_a_l")}
-        aria-label={t("adm_exams.ouvrir_l_assistant_admin")}
         className="fixed bottom-6 right-6 z-30 flex min-h-[48px] items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-paper shadow-lg"
       >
         <Bot size={18} strokeWidth={1.75} aria-hidden="true" />

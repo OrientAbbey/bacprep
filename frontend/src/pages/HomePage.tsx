@@ -261,7 +261,6 @@ function NiveauGrid({ niveaux, onChoose }: { niveaux: NiveauNav[]; onChoose: (n:
             key={n.code}
             type="button"
             onClick={() => onChoose(n)}
-            aria-label={t("home.open_level", { niveau: n.label })}
             className="flex min-h-[140px] w-full flex-col justify-between rounded-lg border border-ink-soft/20 bg-paper-raised p-5 text-left transition-colors hover:border-highlight/60 hover:bg-highlight-soft/40 focus-visible:border-highlight/60"
           >
             <span className="flex items-center gap-3">

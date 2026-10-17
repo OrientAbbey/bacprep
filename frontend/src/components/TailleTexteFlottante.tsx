@@ -13,7 +13,7 @@ export function TailleTexteFlottante({ taille, onChange }: { taille: number; onC
       aria-label={t("textsize.label")}
       className="absolute right-6 top-3 z-20 flex items-center gap-0.5 rounded-full border border-ink-soft/20 bg-paper-raised/90 p-0.5 shadow-md backdrop-blur"
     >
-      <button type="button" onClick={() => onChange(reduire(taille))} disabled={taille <= TAILLE_MIN} aria-label={t("textsize.smaller")} title={t("textsize.smaller")} className={bouton}>
+      <button type="button" onClick={() => onChange(reduire(taille))} disabled={taille <= TAILLE_MIN} aria-label={`A−, ${t("textsize.smaller")}`} title={t("textsize.smaller")} className={bouton}>
         <span aria-hidden="true" className="text-xs">A</span>
         <span aria-hidden="true">−</span>
       </button>
@@ -26,7 +26,7 @@ export function TailleTexteFlottante({ taille, onChange }: { taille: number; onC
       >
         {pourcentage(taille)} %
       </button>
-      <button type="button" onClick={() => onChange(agrandir(taille))} disabled={taille >= TAILLE_MAX} aria-label={t("textsize.larger")} title={t("textsize.larger")} className={bouton}>
+      <button type="button" onClick={() => onChange(agrandir(taille))} disabled={taille >= TAILLE_MAX} aria-label={`A+, ${t("textsize.larger")}`} title={t("textsize.larger")} className={bouton}>
         <span aria-hidden="true" className="text-base">A</span>
         <span aria-hidden="true">+</span>
       </button>
