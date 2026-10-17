@@ -14,7 +14,10 @@ BACKUP_COUNT = 5
 
 
 _TOKEN_RE = re.compile(r"(token=)[^&\s\"']+")
-_EMAIL_RE = re.compile(r"([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+# `(?<![A-Za-z0-9._%+-])` : une adresse ne peut commencer qu'en tête d'une suite de caractères d'adresse. Sans cette
+# ancre, chaque position d'une longue suite alphanumérique SANS « @ » rescannait la suite jusqu'au bout (complexité
+# quadratique : 200 000 caractères suffisaient à geler la boucle d'événements via le journal d'une erreur 422).
+_EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 
 
 class _RedactFilter(logging.Filter):

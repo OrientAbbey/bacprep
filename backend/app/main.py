@@ -418,7 +418,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         "Erreur de validation (422) sur %s %s — erreurs=%s",
         request.method,
         request.url.path,
-        exc.errors(),
+        str(exc.errors())[:4000],  # les erreurs embarquent l'entrée complète : bornée pour le journal
     )
     log.debug("Corps brut (tronqué) reçu : %s", body_text)
     # jsonable_encoder : les erreurs pydantic contiennent parfois des objets
