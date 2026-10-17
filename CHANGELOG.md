@@ -83,6 +83,22 @@
 - **Son à la fin du chrono** : sonnerie de 3 bips générée en WebAudio (aucun fichier), vibration sur mobile,
   bouton son/muet mémorisé ; le contexte audio est préparé au clic sur Démarrer (politique d'autoplay).
 
+### 5e passe (évolution 2026-10)
+- **Éditeur d'épreuve en direct** (console admin) : sélecteur Texte / Rendu / Texte et rendu (côte à côte, empilé
+  quand la colonne du formulaire est étroite) ; le champ de saisie reste monté (curseur et défilement conservés),
+  le rendu est différé (`useDeferredValue`) et suit le curseur et le défilement de l'éditeur. Mode mémorisé,
+  partagé entre sujet et corrigé.
+- **Lecture page par page / toutes les pages** (élève ; aperçu admin en mode Rendu) : colonnes CSS, Précédent/Suivant,
+  « Page n / N », flèches, PageUp/PageDown, Début/Fin, balayage tactile. Compatible A−/A+, sélection de l'assistant,
+  KaTeX ; tableaux, formules et images ne sont jamais coupés ; le passage lu est conservé quand la mise en page change.
+  Bascule « Pages » mémorisée (défaut : défilement continu).
+- **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
+  logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche
+  « 9+ » réellement affiché au-delà de 9.
+- **Qualité** : lint (UP038) corrigé ; rapport axe détaillé (4 cibles par violation) ; audit axe de l'éditeur
+  « Texte et rendu » et du lecteur en mode pages ; E2E : +60 vérifications (éditeur, pages, images, tactile réel CDP,
+  largeurs fractionnaires, recouvrement par les boutons flottants).
+
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
 - Non traduits : les contenus des épreuves (français), les noms de classes du système français (Terminale…),

@@ -69,6 +69,34 @@ def seed() -> None:
              + f"\n\n$$\nS = {large}\n$$\n\n## Partie C\n\n"
              + "\n\n".join(f"**Question {i}.** Conclure sur le comportement de la suite." for i in range(61, 81)))
     creer("Géographie", "2023", "SEQUENCE 2", gratuit=True, contenu=riche)
+    # Épreuve ILLUSTRÉE : une image très haute (400×1800) et une petite, envoyées par la vraie route d'upload.
+    if ("Géographie", "2022", "SEQUENCE 3") not in existantes:
+        from io import BytesIO
+
+        from PIL import Image, ImageDraw
+
+        def png(w: int, h: int) -> bytes:
+            im = Image.new("RGB", (w, h), (205, 222, 240))
+            d = ImageDraw.Draw(im)
+            for y in range(0, h, 100):
+                d.line([(0, y), (w, y)], fill=(40, 70, 120), width=3)
+            b = BytesIO()
+            im.save(b, "PNG")
+            return b.getvalue()
+
+        r = c.post("/api/admin/epreuves", json={"niveau": "SECONDAIRE", "classe": "terminale", "evaluation": "SEQUENCE 3", "matiere": "Géographie",
+                                                "annee": "2022", "gratuit": True, "filieres": ["C"], "contenu_markdown": "# Sujet illustré\n\nTexte.", "corrige_markdown": "# Corrigé\n\nx."})
+        assert r.status_code == 200, r.text
+        eid = r.json()["id"]
+        assert c.post(f"/api/admin/epreuves/{eid}/publish").status_code == 200
+        urls = []
+        for nom, (w, h) in (("haute.png", (400, 1800)), ("petite.png", (200, 120))):
+            up = c.post(f"/api/admin/epreuves/{eid}/images", files={"file": (nom, png(w, h), "image/png")}, data={"cible": "sujet"})
+            assert up.status_code == 200, up.text
+            urls.append(up.json()["url"])
+        para = lambda a, b: "\n\n".join(f"**Question {i}.** Observer le document et répondre." for i in range(a, b))  # noqa: E731
+        contenu = f"# Sujet illustré\n\n{para(1, 9)}\n\n![Schéma haut]({urls[0]})\n\n{para(9, 15)}\n\n![Petit schéma]({urls[1]})\n\n{para(15, 40)}"
+        assert c.put(f"/api/admin/epreuves/{eid}", json={"contenu_markdown": contenu}).status_code == 200
     # 60 notifications et 25 options de matière : de quoi tester pagination, filtres et défilement interne.
     deja = {n["titre"] for n in c.get("/api/admin/notifications?limit=200").json()}
     for i in range(1, 61):
@@ -496,6 +524,13 @@ def t_pages(page: Page) -> None:
         assert m, f"statut illisible : {statut.text_content()!r}"
         return int(m.group(1)), int(m.group(2))
 
+    COUPES_JS = """(sel) => { const h = document.querySelector(sel); const f = h.querySelector('.paged-flux'); const L = f.getBoundingClientRect().left;
+        const pas = h.getBoundingClientRect().width + 48; const pg = (x) => Math.floor((x - L) / pas + 0.001);
+        const t = [...f.querySelectorAll('tr, .katex-display')];
+        const bad = t.filter(e => { const r = e.getBoundingClientRect(); return pg(r.left) !== pg(r.right - 1); }).length;
+        const titres = [...f.querySelectorAll('h2')].map(e => { const r = e.getBoundingClientRect(); return r.bottom - h.getBoundingClientRect().top; });
+        return { elements: t.length, bad }; }"""
+
     INFO = """(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect();
         const vis = [...h.querySelectorAll('[data-src-start]')].filter(e => { const r = e.getBoundingClientRect();
           return r.left >= hr.left - 1 && r.left < hr.right - 1 && r.top >= hr.top - 1 && r.top < hr.bottom; });
@@ -536,12 +571,7 @@ def t_pages(page: Page) -> None:
     check("Début : page 1", pages()[0] == 1)
 
     # --- rien n'est coupé : tableaux (lignes), formules affichées, titres isolés en bas de page
-    coupes = page.evaluate("""(sel) => { const h = document.querySelector(sel); const f = h.querySelector('.paged-flux'); const L = f.getBoundingClientRect().left;
-        const pas = h.getBoundingClientRect().width + 48; const pg = (x) => Math.floor((x - L) / pas + 0.001);
-        const t = [...f.querySelectorAll('tr, .katex-display')];
-        const bad = t.filter(e => { const r = e.getBoundingClientRect(); return pg(r.left) !== pg(r.right - 1); }).length;
-        const titres = [...f.querySelectorAll('h2')].map(e => { const r = e.getBoundingClientRect(); return r.bottom - h.getBoundingClientRect().top; });
-        return { elements: t.length, bad }; }""", HOTE)
+    coupes = page.evaluate(COUPES_JS, HOTE)
     check(f"aucune ligne de tableau ni formule coupée entre deux pages ({coupes['elements']} éléments contrôlés)", coupes["elements"] >= 32 and coupes["bad"] == 0, str(coupes))
     large = page.evaluate("""(sel) => { const d = document.querySelector(sel + ' .katex-display'); return [d.scrollWidth, d.clientWidth]; }""", HOTE)
     check(f"formule très large : défile dans sa boîte au lieu d'être rognée ({large[0]} > {large[1]})", large[0] > large[1] + 20)
@@ -603,6 +633,18 @@ def t_pages(page: Page) -> None:
     page.wait_for_timeout(500)
     apres = page.evaluate(INFO, HOTE)
     check("redimensionnement : pagination recalculée, colonne alignée", abs(apres["sl"] - (pages()[0] - 1) * (apres["w"] + 48)) < 2 and apres["w"] != avant["w"], f"{avant} / {apres}")
+    # largeurs FRACTIONNAIRES / impaires : le pas d'une page (largeur + écart) ne doit pas dériver au fil des pages
+    for lv in (1013, 777, 1111):
+        page.set_viewport_size({"width": lv, "height": 760})
+        page.wait_for_timeout(400)
+        hote.focus()
+        page.keyboard.press("Home")
+        for _ in range(6):
+            page.keyboard.press("PageDown")
+        ii, nn = page.evaluate(INFO, HOTE), pages()
+        cc = page.evaluate(COUPES_JS, HOTE)
+        check(f"viewport {lv}px : page {nn[0]}/{nn[1]} alignée sur sa colonne (écart {abs(ii['sl'] - (nn[0] - 1) * (ii['w'] + 48)):.2f}px), rien de coupé",
+              nn[0] == 7 and abs(ii["sl"] - 6 * (ii["w"] + 48)) < 2 and cc["bad"] == 0, f"{ii} {cc}")
     page.set_viewport_size({"width": 1280, "height": 800})
     page.wait_for_timeout(300)
     t_avant = pages()[1]
@@ -623,6 +665,45 @@ def t_pages(page: Page) -> None:
     check("retour à « toutes les pages » : défilement vertical rétabli", statut.count() == 0 and page.evaluate("document.querySelector('#panel-epreuve').scrollTop > 200"))
     page.get_by_role("button", name="Pages", exact=True).click()
     page.get_by_role("button", name="Pages", exact=True).click()  # état laissé en défilement continu pour la suite
+
+
+def t_pages_images(page: Page) -> None:
+    print("\n[4g] Lecture page par page : images")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"pagesi.{int(time.time())}@test.cm")
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 3")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam img")
+    HOTE = "#panel-epreuve [role=group][tabindex='0']"
+    page.get_by_role("button", name="Pages", exact=True).click()
+    statut = page.get_by_test_id("page-status")
+    statut.wait_for()
+    page.wait_for_function("() => [...document.images].every(i => i.complete && i.naturalWidth > 0)", timeout=10000)
+    page.wait_for_timeout(500)
+    GEO = """(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect(); const f = h.querySelector('.paged-flux');
+        const L = f.getBoundingClientRect().left; const pas = hr.width + 48;
+        return { hote: [hr.width, hr.height], imgs: [...h.querySelectorAll('img')].map(i => { const r = i.getBoundingClientRect();
+          return { nat: [i.naturalWidth, i.naturalHeight], h: r.height, w: r.width, p1: Math.floor((r.left - L) / pas + 0.001), p2: Math.floor((r.right - L - 1) / pas + 0.001),
+                   dedans: r.top >= hr.top - 1 && r.bottom <= hr.bottom + 1 }; }) }; }"""
+    g = page.evaluate(GEO, HOTE)
+    haute, petite = g["imgs"]
+    check(f"image très haute ({haute['nat'][0]}×{haute['nat'][1]}) : ramenée à la hauteur d'une page ({haute['h']:.0f}px ≤ {g['hote'][1]:.0f}px)", haute["h"] <= g["hote"][1] and haute["nat"][1] >= 1800 and haute["h"] > 100)
+    check("image très haute : entière dans une seule page (jamais coupée)", haute["p1"] == haute["p2"], str(haute))
+    check("petite image : entière dans une seule page", petite["p1"] == petite["p2"], str(petite))
+    check("proportions conservées (pas d'étirement)", abs(haute["w"] / haute["h"] - 400 / 1800) < 0.01, str(haute))
+    n, total = [int(x) for x in re.search(r"(\d+) / (\d+)", statut.text_content()).groups()]
+    # la page qui porte l'image haute est atteignable et l'image y est entièrement visible
+    hote = page.locator(HOTE)
+    hote.focus()
+    for _ in range(total):
+        vu = page.evaluate(GEO, HOTE)["imgs"][0]
+        if vu["dedans"] and vu["p1"] == int(re.search(r"(\d+) /", statut.text_content()).group(1)) - 1:
+            break
+        page.keyboard.press("PageDown")
+    check("en tournant les pages, l'image haute apparaît entièrement dans la fenêtre", vu["dedans"], str(vu))
+    page.screenshot(path=f"{SHOTS}/14c-lecture-pages-image.png")
+    page.get_by_role("button", name="Pages", exact=True).click()
 
 
 def t_pages_admin(page: Page) -> None:
@@ -671,6 +752,42 @@ def t_pages_mobile(page: Page) -> None:
     check("mobile : « Suivant » tourne la page", "2 /" in statut.text_content())
     page.screenshot(path=f"{SHOTS}/14b-lecture-pages-mobile.png")
     page.get_by_role("button", name="Pages", exact=True).click()  # état laissé en défilement continu
+
+    # --- VRAIS événements tactiles (CDP Input.dispatchTouchEvent) dans un contexte `has_touch`
+    ctx = page.context.browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, locale="fr-FR")
+    t = ctx.new_page()
+    try:
+        connexion_eleve(t, email=f"pagest.{int(time.time())}@test.cm")
+        t.goto(f"{BASE}/epreuve/{eid}")
+        t.wait_for_selector(".prose-exam")
+        t.get_by_role("button", name="Pages", exact=True).tap()
+        st = t.get_by_test_id("page-status")
+        st.wait_for()
+        cdp = ctx.new_cdp_session(t)
+
+        def toucher(x0: float, x1: float, y: float = 380, pas: int = 8) -> None:
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x0, "y": y}]})
+            for i in range(1, pas + 1):
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x0 + (x1 - x0) * i / pas, "y": y}]})
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            t.wait_for_timeout(200)
+
+        num = lambda: int(re.search(r"(\d+) /", st.text_content()).group(1))  # noqa: E731
+        toucher(300, 80)
+        check("tactile réel : glissement vers la gauche = page suivante", num() == 2)
+        toucher(300, 80)
+        check("tactile réel : deuxième glissement = page 3", num() == 3)
+        toucher(80, 300)
+        check("tactile réel : glissement vers la droite = page précédente", num() == 2)
+        toucher(200, 170)
+        check("tactile réel : petit glissement ignoré", num() == 2)
+        y0 = t.evaluate("window.scrollY")
+        toucher(200, 190, y=600)
+        toucher(200, 200, y=300)
+        check("tactile réel : le défilement vertical de la page reste possible (pas d'accaparement)", t.evaluate("window.scrollY") >= y0)
+        t.get_by_role("button", name="Pages", exact=True).tap()
+    finally:
+        ctx.close()
 
 
 def t_admin_listes(page: Page) -> None:
@@ -952,7 +1069,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_pages_admin, t_taille_texte, t_pages, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
