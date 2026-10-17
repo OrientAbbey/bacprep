@@ -780,6 +780,8 @@ export const fr = {
   "chrono.short": "Chrono",
   "adm_shared.mode_text": "Texte",
   "adm_shared.mode_render": "Rendu",
+  "adm_shared.mode_both": "Texte et rendu",
+  "adm_shared.mode_group": "Affichage du contenu",
   "adm_reports.open": "Ouvert",
   "adm_reports.resolved": "Résolu",
   "adm_notif.inactive": "Inactive",

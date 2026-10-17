@@ -73,6 +73,12 @@ def admin(page: Page, tag: str) -> None:
         else:  # grand écran : barre latérale
             page.get_by_role("tab", name=re.compile(f"^{onglet}")).first.click()
         audit(page, f"{tag} admin · {onglet}")
+        if code == "epreuves":  # éditeur en mode « Texte et rendu » (textarea + région de rendu défilante)
+            page.get_by_label("Contenu Markdown").first.fill("# Sujet\n\nCalculer $x^2 + 1 = 5$.\n\n- a\n- b")
+            page.get_by_role("button", name="Texte et rendu", exact=True).first.click()
+            page.get_by_role("region", name="Rendu").first.wait_for()
+            audit(page, f"{tag} admin · Épreuves, éditeur « Texte et rendu »")
+            page.get_by_role("button", name="Texte", exact=True).first.click()
 
 
 def main() -> int:

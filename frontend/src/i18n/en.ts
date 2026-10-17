@@ -783,6 +783,8 @@ export const en: Dictionary = {
   "chrono.short": "Timer",
   "adm_shared.mode_text": "Text",
   "adm_shared.mode_render": "Preview",
+  "adm_shared.mode_both": "Text and preview",
+  "adm_shared.mode_group": "Content display",
   "adm_reports.open": "Open",
   "adm_reports.resolved": "Resolved",
   "adm_notif.inactive": "Inactive",

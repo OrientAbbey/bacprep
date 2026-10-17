@@ -1,10 +1,12 @@
 import { useClickOutside } from "../../lib/useClickOutside";
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, FileText, FileUp, Plus, X } from "lucide-react";
 import { ApiError, resolveMediaUrl } from "../../api/client";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import { formatBytes } from "../../lib/format";
 import { foldText } from "../../lib/text";
+import { MODES_EDITEUR, ModeEditeur } from "../../lib/modeEditeur";
+import { montrerOffset } from "../../lib/suiviRendu";
 import { formatRelativeTime } from "../../lib/time";
 import { Rich } from "../../components/Rich";
 import { useT } from "../../i18n/I18nProvider";
@@ -614,8 +616,8 @@ export function ContentBlock({
   title,
   required,
   markdown,
-  preview,
-  onTogglePreview,
+  mode,
+  onModeChange,
   onChange,
   onUpload,
   onImportMarkdown,
@@ -629,8 +631,9 @@ export function ContentBlock({
   title: string;
   required: boolean;
   markdown: string;
-  preview: boolean;
-  onTogglePreview: () => void;
+  /** Texte seul, rendu seul ou les deux (côte à côte, empilés si la place manque). */
+  mode: ModeEditeur;
+  onModeChange: (mode: ModeEditeur) => void;
   onChange: (v: string) => void;
   onUpload: (file: File) => void;
   onImportMarkdown: (text: string) => void;
@@ -647,17 +650,44 @@ export function ContentBlock({
   const t = useT();
   const textareaId = useId();
   const importRef = useRef<HTMLInputElement>(null);
+  const renduId = useId();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const renduRef = useRef<HTMLDivElement>(null);
+  const trame = useRef(0);
+  // Rendu différé : la frappe reste fluide, le rendu (Markdown + KaTeX) rattrape dès que le navigateur est libre.
+  const markdownRendu = useDeferredValue(markdown);
+  const cote = mode === "cote";
+  const hauteurVolets = "h-72 @xl:h-[min(70vh,40rem)]";
+  // Le rendu suit le curseur (clic, flèches, frappe) et le défilement de l'éditeur.
+  const suivreCurseur = () => {
+    const ta = textareaRef.current;
+    if (cote && ta && renduRef.current) montrerOffset(renduRef.current, ta.selectionStart, false);
+  };
+  const suivreDefilement = () => {
+    if (!cote || trame.current) return;
+    trame.current = requestAnimationFrame(() => {
+      trame.current = 0;
+      const ta = textareaRef.current;
+      const max = ta ? ta.scrollHeight - ta.clientHeight : 0;
+      if (ta && renduRef.current && max > 0) montrerOffset(renduRef.current, Math.round((ta.scrollTop / max) * ta.value.length), true);
+    });
+  };
+  useEffect(() => {
+    if (cote && document.activeElement === textareaRef.current) suivreCurseur();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markdownRendu, cote]);
+  useEffect(() => () => cancelAnimationFrame(trame.current), []);
   // La largeur affichée est LUE depuis le Markdown lui-même (jamais d'état
   // local dérivé) : le sélecteur reste synchronisé avec la balise réelle
   // après une édition manuelle du texte, un changement d'onglet sujet, etc.
   const largeurs = (a: Asset) => extraireBaliseImage(markdown, a.url);
   return (
     <div className="space-y-2 border-t border-ink-soft/10 pt-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-serif-brand text-lg">
           {title} {required && <span className="text-correction">*</span>}
         </h3>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Import Markdown d'un fichier .md fourni par un collègue : le
               contenu est recopié dans la zone de texte de la cible. */}
           <input
@@ -684,35 +714,60 @@ export function ContentBlock({
             <FileUp size={13} strokeWidth={1.75} aria-hidden="true" />
             {t("adm_shared.importer_un_md")}
           </button>
-          <button
-            type="button"
-            onClick={onTogglePreview}
-            className="min-h-[44px] rounded-full border border-ink-soft/25 px-3 text-xs"
-          >
-            {preview ? t("adm_shared.mode_text") : t("adm_shared.mode_render")}
-          </button>
+          <div role="group" aria-label={t("adm_shared.mode_group")} className="flex items-center gap-1 rounded-full border border-ink-soft/25 p-0.5 text-xs">
+            {MODES_EDITEUR.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onModeChange(m)}
+                aria-pressed={mode === m}
+                className={`min-h-[40px] rounded-full px-3 ${mode === m ? "bg-ink text-paper" : "text-ink-soft"}`}
+              >
+                {m === "texte" ? t("adm_shared.mode_text") : m === "rendu" ? t("adm_shared.mode_render") : t("adm_shared.mode_both")}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       <FormatAttendu />
 
-      {preview ? (
-        <div className="max-h-[420px] overflow-y-auto rounded-lg border border-ink-soft/15 p-3">
-          <MarkdownContent content={markdown} variant="epreuve" />
+      {/* Le <textarea> reste TOUJOURS monté (masqué en mode « rendu ») : ni le curseur ni le défilement ne se perdent
+          en changeant de mode. */}
+      <div className="@container">
+        <div className={cote ? "grid items-start gap-3 @xl:grid-cols-2" : "space-y-2"}>
+          <div className={mode === "rendu" ? "hidden" : undefined}>
+            <label htmlFor={textareaId} className="mb-1 block font-mono-tag text-[10px] text-ink-soft">
+              {t("adm_shared.contenu_markdown")}
+            </label>
+            <textarea
+              ref={textareaRef}
+              id={textareaId}
+              value={markdown}
+              onChange={(e) => onChange(e.target.value)}
+              onSelect={suivreCurseur}
+              onScroll={suivreDefilement}
+              rows={10}
+              className={`w-full rounded-[2px] border border-ink-soft/25 bg-paper p-3 font-mono text-sm ${cote ? `resize-none ${hauteurVolets}` : ""}`}
+            />
+          </div>
+          {mode !== "texte" && (
+            <div>
+              <p id={renduId} className="mb-1 font-mono-tag text-[10px] text-ink-soft">
+                {t("adm_shared.mode_render")}
+              </p>
+              <div
+                ref={renduRef}
+                role="region"
+                aria-labelledby={renduId}
+                tabIndex={0}
+                className={`overflow-y-auto rounded-lg border border-ink-soft/15 p-3 ${cote ? hauteurVolets : "max-h-[420px]"}`}
+              >
+                <MarkdownContent content={markdownRendu} variant="epreuve" trackSourcePositions />
+              </div>
+            </div>
+          )}
         </div>
-      ) : (
-        <>
-          <label htmlFor={textareaId} className="mb-1 block font-mono-tag text-[10px] text-ink-soft">
-            {t("adm_shared.contenu_markdown")}
-          </label>
-          <textarea
-            id={textareaId}
-            value={markdown}
-            onChange={(e) => onChange(e.target.value)}
-            rows={10}
-            className="w-full rounded-[2px] border border-ink-soft/25 bg-paper p-3 font-mono text-sm"
-          />
-        </>
-      )}
+      </div>
 
       <div>
         {/* Documents Markdown de cette cible : liste TEXTE (distincte de la

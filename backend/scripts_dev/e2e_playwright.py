@@ -531,6 +531,124 @@ def t_admin_listes(page: Page) -> None:
     page.screenshot(path=f"{SHOTS}/15-admin-parametres.png")
 
 
+def t_editeur_cote_a_cote(page: Page) -> None:
+    print("\n[8c] Admin : éditeur d'épreuve en direct (texte / rendu / côte à côte)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name="Épreuves").click()
+    ta = page.get_by_label("Contenu Markdown").first
+    grp = page.get_by_role("group", name="Affichage du contenu").first
+    rendu = page.get_by_role("region", name="Rendu").first
+
+    def mode(nom: str) -> None:
+        grp.get_by_role("button", name=nom, exact=True).click()
+
+    def pressed(nom: str) -> bool:
+        return grp.get_by_role("button", name=nom, exact=True).get_attribute("aria-pressed") == "true"
+
+    longue = "# Sujet de test\n\n" + "\n\n".join(f"**Question {i}.** Étudier la fonction numéro {i} et calculer $f({i}) = {i}^2$." for i in range(1, 121)) + "\n\n## Fin du sujet\n\nBonne chance."
+    ta.fill(longue)
+    check("mode « Texte » par défaut, sans volet de rendu", pressed("Texte") and page.get_by_role("region", name="Rendu").count() == 0)
+
+    mode("Texte et rendu")
+    rendu.wait_for()
+    b_ta, b_r = ta.bounding_box(), rendu.bounding_box()
+    check(f"côte à côte : même hauteur de départ, rendu à droite (ta x={b_ta['x']:.0f} l={b_ta['width']:.0f} · rendu x={b_r['x']:.0f} l={b_r['width']:.0f})",
+          abs(b_ta["y"] - b_r["y"]) < 30 and b_r["x"] > b_ta["x"] + b_ta["width"] - 5)
+    check("le rendu affiche le contenu (titre + formule KaTeX)", rendu.get_by_role("heading", name="Sujet de test").is_visible() and rendu.locator(".katex").count() > 0)
+
+    # --- rendu en direct, curseur et défilement conservés pendant la frappe
+    ta.evaluate("(el) => { el.scrollTop = 600; }")
+    page.wait_for_timeout(300)
+    ta.click(position={"x": 60, "y": 120})  # curseur dans la zone visible (sinon le navigateur fait défiler jusqu'à lui)
+    avant, s0 = ta.evaluate("(el) => el.scrollTop"), ta.evaluate("(el) => el.selectionStart")
+    page.keyboard.type("ZQX")
+    page.wait_for_timeout(500)
+    sel, apres = ta.evaluate("(el) => el.selectionStart"), ta.evaluate("(el) => el.scrollTop")
+    check(f"curseur conservé pendant la frappe ({s0} → {sel})", sel == s0 + 3 and "ZQX" in ta.input_value())
+    check(f"défilement de l'éditeur conservé pendant la frappe ({avant:.0f} → {apres:.0f})", abs(apres - avant) < 40)
+    ta.press("Control+End")
+    page.keyboard.type("\n\n## Titre en direct $e^{i\\pi}$")
+    rendu.get_by_role("heading", name=re.compile("Titre en direct")).wait_for(timeout=5000)
+    check("le rendu se met à jour en direct (nouveau titre + formule)", rendu.get_by_role("heading", name=re.compile("Titre en direct")).locator(".katex").count() == 1)
+    haut = rendu.get_by_role("heading", name=re.compile("Titre en direct")).evaluate("(h) => { const r = h.closest('[role=region]').getBoundingClientRect(); const t = h.getBoundingClientRect(); return [t.top - r.top, r.height]; }")
+    check(f"le rendu suit le curseur en bas du texte (titre à {haut[0]:.0f}px dans {haut[1]:.0f}px)", 0 <= haut[0] <= haut[1])
+
+    # --- défilement de l'éditeur → le rendu suit
+    ta.evaluate("(el) => { el.scrollTop = 0; }")
+    page.wait_for_timeout(400)
+    r0 = rendu.evaluate("(el) => el.scrollTop")
+    ta.evaluate("(el) => { el.scrollTop = el.scrollHeight; }")
+    page.wait_for_timeout(400)
+    r1 = rendu.evaluate("(el) => el.scrollTop")
+    check(f"le rendu suit le défilement de l'éditeur (haut {r0:.0f} → bas {r1:.0f})", r0 < 60 and r1 > 500)
+
+    # --- changer de mode ne perd ni curseur ni défilement
+    ta.evaluate("(el) => { el.focus(); el.scrollTop = 400; el.setSelectionRange(1000, 1000); }")
+    page.wait_for_timeout(300)
+    s_avant = ta.evaluate("(el) => el.scrollTop")
+    mode("Rendu")
+    check("mode « Rendu » : éditeur masqué, rendu visible", not ta.is_visible() and rendu.is_visible())
+    mode("Texte")
+    check("mode « Texte » : volet de rendu retiré", ta.is_visible() and page.get_by_role("region", name="Rendu").count() == 0)
+    s_apres, sel2 = ta.evaluate("(el) => el.scrollTop"), ta.evaluate("(el) => el.selectionStart")
+    check(f"Rendu → Texte : défilement conservé ({s_avant:.0f} → {s_apres:.0f})", abs(s_apres - s_avant) < 5)
+    check(f"Rendu → Texte : position du curseur conservée (1000 → {sel2})", sel2 == 1000)
+
+    # --- latence de frappe sur un long sujet, rendu actif
+    mode("Texte et rendu")
+    rendu.wait_for()
+    ta.evaluate("(el) => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }")
+    t0 = time.time()
+    page.keyboard.type(" mot" * 30, delay=0)
+    frappe = time.time() - t0
+    check(f"frappe de 120 caractères sur ~{len(longue) // 1000} ko avec rendu actif : {frappe:.1f}s", ta.input_value().endswith(" mot" * 30) and frappe < 8)
+    page.wait_for_function("(n) => document.querySelector('[role=region]').innerText.split(' mot').length > n", arg=25, timeout=8000)
+    check("le rendu rattrape la frappe", True)
+    page.screenshot(path=f"{SHOTS}/07-editeur-cote-a-cote.png")
+
+    # --- mémorisation + empilement quand la place manque
+    page.reload()
+    page.get_by_role("tab", name="Épreuves").click()
+    grp = page.get_by_role("group", name="Affichage du contenu").first
+    check("mode mémorisé après rechargement", pressed("Texte et rendu"))
+    page.get_by_label("Contenu Markdown").first.fill("# Court\n\nTexte.")
+    page.set_viewport_size({"width": 480, "height": 800})
+    page.wait_for_timeout(300)
+    ta = page.get_by_label("Contenu Markdown").first
+    rendu = page.get_by_role("region", name="Rendu").first
+    b_ta, b_r = ta.bounding_box(), rendu.bounding_box()
+    check(f"place étroite : rendu empilé sous l'éditeur (ta bas={b_ta['y'] + b_ta['height']:.0f} · rendu haut={b_r['y']:.0f})", b_r["y"] >= b_ta["y"] + b_ta["height"] - 2 and abs(b_r["x"] - b_ta["x"]) < 5)
+    JS_DEBORDE = "[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 4).map(e => e.tagName + '.' + String(e.className).slice(0, 50) + ' r=' + Math.round(e.getBoundingClientRect().right))"
+    deborde = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+    check("pas de défilement horizontal en place étroite", not deborde, str(page.evaluate(JS_DEBORDE)))
+    mode("Texte")
+    check("… et pas non plus en mode Texte (référence)", not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), str(page.evaluate(JS_DEBORDE)))
+    mode("Texte et rendu")
+    JS_LARGEUR = "document.documentElement.scrollWidth - window.innerWidth"
+    for largeur in (390, 640, 768):  # téléphone, petite tablette (côte à côte dans un volet étroit), tablette
+        page.set_viewport_size({"width": largeur, "height": 800})
+        page.wait_for_timeout(300)
+        mode("Texte")
+        base = page.evaluate(JS_LARGEUR)  # référence : le mode « Texte » ne change pas la mise en page
+        mode("Texte et rendu")
+        page.wait_for_timeout(200)
+        apres = page.evaluate(JS_LARGEUR)
+        check(f"à {largeur}px le mode « Texte et rendu » n'ajoute aucun débordement horizontal (référence {base:+.0f}px, avec {apres:+.0f}px)", apres <= base, str(page.evaluate(JS_DEBORDE)))
+        if largeur == 640:
+            page.goto(f"{BASE}/")
+            print(f"    (info : débordement de la page d'accueil à 640px = {page.evaluate(JS_LARGEUR):+.0f}px)")
+            page.goto(f"{BASE}/admin")  # « Épreuves » est l'onglet par défaut (menu déroulant sur petit écran)
+            grp = page.get_by_role("group", name="Affichage du contenu").first
+    page.set_viewport_size({"width": 1280, "height": 800})
+    mode("Texte")  # état connu pour la suite
+
+
 def t_admin_mobile(page: Page) -> None:
     print("\n[M] Admin sur mobile : menu déroulant à groupes")
     page.goto("about:blank")
@@ -623,7 +741,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_taille_texte, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_taille_texte, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

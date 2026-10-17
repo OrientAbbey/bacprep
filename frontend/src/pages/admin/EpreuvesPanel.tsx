@@ -8,6 +8,7 @@ import { useToast } from "../../components/Toast";
 import { CLASSES_SECONDAIRE, EVALUATIONS, NIVEAUX, SERIES_CONNUES, classeLabel } from "../../lib/referentiel";
 import { AdminAssistantPanel } from "./AdminAssistantPanel";
 import type { ModificationsEpreuve } from "../../lib/adminAssistant";
+import { ecrireMode, lireMode, ModeEditeur } from "../../lib/modeEditeur";
 import { authHeaders, Asset, ContentBlock, DocumentFile, EditableSelect, EMPTY_FORM, EpreuveForm, erreurDetail, escapeRegExp, extraireBaliseImage, Field, remplacerLargeur } from "./shared";
 import { useT } from "../../i18n/I18nProvider";
 
@@ -87,8 +88,12 @@ export function EpreuvesPanel({
   // passe de l'un à l'autre. Chaque sujet garde son propre état d'aperçu
   // (texte/rendu) pour le sujet et pour le corrigé.
   const [sujetActif, setSujetActif] = useState(0);
-  const [previewSujet, setPreviewSujet] = useState<Record<number, boolean>>({});
-  const [previewCorrige, setPreviewCorrige] = useState<Record<number, boolean>>({});
+  // Un seul mode (texte / rendu / les deux) pour le sujet et le corrigé, mémorisé d'une visite à l'autre.
+  const [modeEditeur, setModeEditeur] = useState<ModeEditeur>(lireMode);
+  const changerMode = (m: ModeEditeur) => {
+    setModeEditeur(m);
+    ecrireMode(m);
+  };
   const [listeChargement, setListeChargement] = useState(true);
   const [listeErreur, setListeErreur] = useState(false);
   // Confirmation en attente pour les actions irréversibles (suppression
@@ -1039,8 +1044,8 @@ export function EpreuvesPanel({
               title={rangSujetActif === 1 ? t("viewer.subject") : t("adm_exams.paper_n", { n: rangSujetActif })}
               required={sujetActifData.index === 0}
               markdown={sujetActifData.contenu_markdown}
-              preview={Boolean(previewSujet[sujetActifData.index])}
-              onTogglePreview={() => setPreviewSujet((p) => ({ ...p, [sujetActifData.index]: !p[sujetActifData.index] }))}
+              mode={modeEditeur}
+              onModeChange={changerMode}
               onChange={(v) => updateSujet(sujetActifData.index, "contenu_markdown", v)}
               onUpload={(file) => uploadImage(file, "sujet")}
               onImportMarkdown={(text) => importMarkdown(text, "sujet")}
@@ -1056,10 +1061,8 @@ export function EpreuvesPanel({
               title={rangSujetActif === 1 ? t("adm_exams.corrige_optionnel") : t("adm_exams.corrige_n_rangsujetactif_optionnel", { rangSujetActif: rangSujetActif })}
               required={false}
               markdown={sujetActifData.corrige_markdown}
-              preview={Boolean(previewCorrige[sujetActifData.index])}
-              onTogglePreview={() =>
-                setPreviewCorrige((p) => ({ ...p, [sujetActifData.index]: !p[sujetActifData.index] }))
-              }
+              mode={modeEditeur}
+              onModeChange={changerMode}
               onChange={(v) => updateSujet(sujetActifData.index, "corrige_markdown", v)}
               onUpload={(file) => uploadImage(file, "corrige")}
               onImportMarkdown={(text) => importMarkdown(text, "corrige")}
