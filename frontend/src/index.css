@@ -333,6 +333,43 @@ body {
   font-size: 0.9em;
 }
 
+/* Lecture page par page (PagedContent) : une colonne = une page. Hauteur et largeur de colonne sont posées en
+   style par le composant ; `--page-h` borne les images à la hauteur d'une page. */
+.paged-flux {
+  column-fill: auto;
+}
+.paged-flux > * {
+  margin-top: 0;
+}
+.paged-flux img {
+  max-height: calc(var(--page-h, 100vh) - 2em);
+  width: auto;
+  object-fit: contain;
+}
+.paged-flux img,
+.paged-flux figure,
+.paged-flux pre,
+.paged-flux tr,
+.paged-flux blockquote {
+  break-inside: avoid;
+}
+.paged-flux .katex-display {
+  break-inside: avoid;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.paged-flux h1,
+.paged-flux h2,
+.paged-flux h3,
+.paged-flux h4 {
+  break-after: avoid;
+}
+.paged-flux p,
+.paged-flux li {
+  orphans: 2;
+  widows: 2;
+}
+
 /* Variante compacte, copiable, pour les bulles de discussion. Le contenu
    ne doit jamais dépasser la largeur de la bulle (formules KaTeX,
    tableaux et blocs de code compris) : chaque élément large devient

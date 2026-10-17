@@ -50,6 +50,10 @@ def parcours(page: Page, tag: str) -> None:
     page.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()
     page.wait_for_selector(".katex", timeout=15000)
     audit(page, f"{tag} lecteur")
+    page.get_by_role("button", name="Pages", exact=True).click()  # lecture page par page
+    page.get_by_test_id("page-status").wait_for()
+    audit(page, f"{tag} lecteur page par page")
+    page.get_by_role("button", name="Pages", exact=True).click()
     page.goto(f"{e2e.BASE}/abonnement")
     page.wait_for_selector("text=FCFA")
     audit(page, f"{tag} abonnement")

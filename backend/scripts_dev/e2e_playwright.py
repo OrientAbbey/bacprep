@@ -61,6 +61,14 @@ def seed() -> None:
     # Épreuve LONGUE : vérifie que les boutons A−/A+ restent visibles pendant le défilement.
     longue = "# Sujet long\n\n" + "\n\n".join(f"**Question {i}.** Étudier la fonction numéro {i} sur l'intervalle donné et conclure." for i in range(1, 81))
     creer("Géographie", "2024", gratuit=True, contenu=longue)
+    # Épreuve RICHE pour la lecture page par page : titres, 60 questions, tableau de 30 lignes, formule affichée très large.
+    large = " + ".join(f"x_{{{i}}}" for i in range(1, 61))
+    riche = ("# Sujet paginé\n\n## Partie A\n\n"
+             + "\n\n".join(f"**Question {i}.** Étudier la fonction numéro {i} et calculer $f({i}) = {i}^2$ sur l'intervalle donné." for i in range(1, 61))
+             + "\n\n## Partie B\n\n| n | valeur |\n|---|---|\n" + "\n".join(f"| {i} | {i * i} |" for i in range(1, 31))
+             + f"\n\n$$\nS = {large}\n$$\n\n## Partie C\n\n"
+             + "\n\n".join(f"**Question {i}.** Conclure sur le comportement de la suite." for i in range(61, 81)))
+    creer("Géographie", "2023", "SEQUENCE 2", gratuit=True, contenu=riche)
     # 60 notifications et 25 options de matière : de quoi tester pagination, filtres et défilement interne.
     deja = {n["titre"] for n in c.get("/api/admin/notifications?limit=200").json()}
     for i in range(1, 61):
@@ -462,6 +470,209 @@ def t_taille_texte(page: Page) -> None:
     page.get_by_role("button", name=re.compile("revenir à 100")).click()  # n'influence pas les scénarios suivants
 
 
+def libre_au_centre(page: Page, loc) -> bool:
+    """Le centre du bouton reçoit bien les clics (rien de flottant ne le recouvre)."""
+    b = loc.bounding_box()
+    return bool(b) and bool(page.evaluate(
+        "([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest('button'); }",
+        [b["x"] + b["width"] / 2, b["y"] + b["height"] / 2]))
+
+
+def t_pages(page: Page) -> None:
+    print("\n[4d] Lecture page par page / toutes les pages")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"pages.{int(time.time())}@test.cm")
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 2")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    HOTE = "#panel-epreuve [role=group][tabindex='0']"
+    bascule = page.get_by_role("button", name="Pages", exact=True)
+    statut = page.get_by_test_id("page-status")
+    hote = page.locator(HOTE)
+
+    def pages() -> tuple[int, int]:
+        m = re.search(r"Page (\d+) / (\d+)", statut.text_content())
+        assert m, f"statut illisible : {statut.text_content()!r}"
+        return int(m.group(1)), int(m.group(2))
+
+    INFO = """(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect();
+        const vis = [...h.querySelectorAll('[data-src-start]')].filter(e => { const r = e.getBoundingClientRect();
+          return r.left >= hr.left - 1 && r.left < hr.right - 1 && r.top >= hr.top - 1 && r.top < hr.bottom; });
+        return { sl: h.scrollLeft, w: hr.width, premier: vis.length ? vis[0].textContent.slice(0, 30) : null,
+                 start: vis.length ? Number(vis[0].dataset.srcStart) : null, n: vis.length, starts: vis.map(e => Number(e.dataset.srcStart)) }; }"""
+
+    check("par défaut : défilement continu, bouton « Pages » non enfoncé", bascule.get_attribute("aria-pressed") == "false" and statut.count() == 0)
+    bascule.click()
+    statut.wait_for()
+    n0, total0 = pages()
+    check(f"mode pages : « Page 1 / {total0} », plusieurs pages", n0 == 1 and total0 >= 4)
+    check("bouton enfoncé, « Précédent » désactivé", bascule.get_attribute("aria-pressed") == "true" and page.get_by_role("button", name="Précédent").is_disabled())
+    i0 = page.evaluate(INFO, HOTE)
+    check(f"la page 1 montre le début (« {i0['premier']} »)", i0["premier"] and "Sujet paginé" in i0["premier"])
+    check("seule la page courante est visible (Question 70 hors de la fenêtre)", page.evaluate("""(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect();
+        const q = [...h.querySelectorAll('strong')].find(e => e.textContent.startsWith('Question 70')); const r = q.getBoundingClientRect(); return r.left >= hr.right; }""", HOTE))
+    check("plus de défilement vertical dans le lecteur", page.evaluate("(() => { const el = document.querySelector('#panel-epreuve'); return el.scrollHeight <= el.clientHeight + 2 })()"))
+    check("« Précédent » et « Suivant » ne sont recouverts par aucun bouton flottant (lanceur de l'assistant)",
+          libre_au_centre(page, page.get_by_role("button", name="Précédent")) and libre_au_centre(page, page.get_by_role("button", name="Suivant")))
+    page.screenshot(path=f"{SHOTS}/14-lecture-pages.png")
+
+    # --- navigation : boutons, clavier
+    page.get_by_role("button", name="Suivant").click()
+    i1 = page.evaluate(INFO, HOTE)
+    check("« Suivant » : page 2, contenu différent, défilement d'une page exacte", pages()[0] == 2 and i1["premier"] != i0["premier"] and abs(i1["sl"] - (i1["w"] + 48)) < 2, f"{i1}")
+    hote.focus()
+    page.keyboard.press("PageDown")
+    check("PageDown : page 3", pages()[0] == 3)
+    page.keyboard.press("ArrowLeft")
+    check("flèche gauche : page 2", pages()[0] == 2)
+    page.keyboard.press("PageUp")
+    page.keyboard.press("ArrowRight")
+    check("PageUp puis flèche droite : page 2", pages()[0] == 2)
+    page.keyboard.press("End")
+    n, total = pages()
+    check(f"Fin : dernière page ({n}/{total}), « Suivant » désactivé", n == total and page.get_by_role("button", name="Suivant").is_disabled())
+    page.keyboard.press("Home")
+    check("Début : page 1", pages()[0] == 1)
+
+    # --- rien n'est coupé : tableaux (lignes), formules affichées, titres isolés en bas de page
+    coupes = page.evaluate("""(sel) => { const h = document.querySelector(sel); const f = h.querySelector('.paged-flux'); const L = f.getBoundingClientRect().left;
+        const pas = h.getBoundingClientRect().width + 48; const pg = (x) => Math.floor((x - L) / pas + 0.001);
+        const t = [...f.querySelectorAll('tr, .katex-display')];
+        const bad = t.filter(e => { const r = e.getBoundingClientRect(); return pg(r.left) !== pg(r.right - 1); }).length;
+        const titres = [...f.querySelectorAll('h2')].map(e => { const r = e.getBoundingClientRect(); return r.bottom - h.getBoundingClientRect().top; });
+        return { elements: t.length, bad }; }""", HOTE)
+    check(f"aucune ligne de tableau ni formule coupée entre deux pages ({coupes['elements']} éléments contrôlés)", coupes["elements"] >= 32 and coupes["bad"] == 0, str(coupes))
+    large = page.evaluate("""(sel) => { const d = document.querySelector(sel + ' .katex-display'); return [d.scrollWidth, d.clientWidth]; }""", HOTE)
+    check(f"formule très large : défile dans sa boîte au lieu d'être rognée ({large[0]} > {large[1]})", large[0] > large[1] + 20)
+
+    # --- sélection → barre de l'assistant ; changement de page → sélection oubliée
+    page.get_by_role("button", name="Suivant").click()
+    pos = page.evaluate("""(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect();
+        const s = [...h.querySelectorAll('strong')].find(e => { const r = e.getBoundingClientRect();
+          return r.left >= hr.left && r.right <= hr.right - 5 && r.top >= hr.top + 80 && r.bottom <= hr.bottom - 80; });
+        const r = s.getBoundingClientRect(); return [r.left + 12, r.top + r.height / 2]; }""", HOTE)
+    page.mouse.dblclick(pos[0], pos[1])
+    barre = page.get_by_role("toolbar", name="Actions sur la sélection")
+    barre.wait_for(timeout=5000)
+    rect = page.evaluate("(() => { const r = window.getSelection().getRangeAt(0).getBoundingClientRect(); return [r.left, r.top]; })()")
+    bb = barre.bounding_box()
+    check(f"page 2 : la barre de sélection apparaît au bon endroit (sélection {rect[0]:.0f},{rect[1]:.0f} · barre {bb['x']:.0f},{bb['y']:.0f})",
+          abs(bb["x"] - max(rect[0], 16)) < 40 and rect[1] - 80 <= bb["y"] <= rect[1])
+    page.get_by_role("button", name="Suivant").click()
+    page.wait_for_timeout(150)
+    check("changer de page oublie la sélection et masque la barre", barre.count() == 0 and page.evaluate("window.getSelection().isCollapsed"))
+    hote.focus()
+    page.keyboard.press("Home")
+    check("retour page 1 avant les balayages", pages()[0] == 1)
+
+    # --- balayage tactile
+    def balayer(dx: int) -> None:
+        page.evaluate("""([sel, dx]) => { const el = document.querySelector(sel);
+            const ev = (type, x) => { const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 });
+              el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); };
+            ev('touchstart', 500); ev('touchend', 500 + dx); }""", [HOTE, dx])
+        page.wait_for_timeout(100)
+    balayer(-160)
+    check("balayage vers la gauche : page suivante", pages()[0] == 2)
+    balayer(160)
+    check("balayage vers la droite : page précédente", pages()[0] == 1)
+    balayer(-20)
+    check("petit geste ignoré", pages()[0] == 1)
+
+    # --- A−/A+ : on reste sur le même passage (ancre), même s'il y a plus de pages
+    for _ in range(3):
+        page.get_by_role("button", name="Suivant").click()
+    avant = page.evaluate(INFO, HOTE)
+    for _ in range(3):
+        page.get_by_role("button", name="Agrandir la taille du texte").click()
+    page.wait_for_timeout(300)
+    apres = page.evaluate(INFO, HOTE)
+    n2, total2 = pages()
+    check(f"A+ ×3 : plus de pages ({total} → {total2}) et le passage lu reste affiché (« {avant['premier']} » → « {apres['premier']} »)",
+          total2 > total0 and avant["start"] is not None and avant["start"] in apres["starts"], f"{avant} / {apres}")
+    check("la page affichée est alignée sur une colonne (pas de demi-page)", abs(apres["sl"] - (n2 - 1) * (apres["w"] + 48)) < 2, str(apres))
+    page.get_by_role("button", name=re.compile("revenir à 100")).click()
+    page.wait_for_timeout(300)
+    n3, total3 = pages()
+    check(f"retour à 100 % : {total3} pages, toujours sur le même passage", total3 == total0 and avant["start"] in page.evaluate(INFO, HOTE)["starts"])
+
+    # --- redimensionnement et tiroir de l'assistant
+    avant = page.evaluate(INFO, HOTE)
+    page.set_viewport_size({"width": 900, "height": 700})
+    page.wait_for_timeout(500)
+    apres = page.evaluate(INFO, HOTE)
+    check("redimensionnement : pagination recalculée, colonne alignée", abs(apres["sl"] - (pages()[0] - 1) * (apres["w"] + 48)) < 2 and apres["w"] != avant["w"], f"{avant} / {apres}")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.wait_for_timeout(300)
+    t_avant = pages()[1]
+    page.get_by_role("button", name="Ouvrir Tuteur IA Prep").first.click()
+    page.wait_for_timeout(600)
+    info = page.evaluate(INFO, HOTE)
+    check(f"tiroir de l'assistant ouvert : lecteur plus étroit, pagination recalculée ({t_avant} → {pages()[1]} pages)", pages()[1] > t_avant and abs(info["sl"] - (pages()[0] - 1) * (info["w"] + 48)) < 2)
+    page.keyboard.press("Escape")
+
+    # --- mémorisation, retour au défilement continu
+    page.reload()
+    page.wait_for_selector(".prose-exam")
+    statut.wait_for()
+    check("mode mémorisé après rechargement", page.get_by_role("button", name="Pages", exact=True).get_attribute("aria-pressed") == "true" and pages()[0] == 1)
+    page.get_by_role("button", name="Pages", exact=True).click()
+    page.wait_for_timeout(200)
+    page.evaluate("const el = document.querySelector('#panel-epreuve'); el.scrollTop = el.scrollHeight")
+    check("retour à « toutes les pages » : défilement vertical rétabli", statut.count() == 0 and page.evaluate("document.querySelector('#panel-epreuve').scrollTop > 200"))
+    page.get_by_role("button", name="Pages", exact=True).click()
+    page.get_by_role("button", name="Pages", exact=True).click()  # état laissé en défilement continu pour la suite
+
+
+def t_pages_admin(page: Page) -> None:
+    print("\n[8d] Admin : aperçu « page par page » dans le mode Rendu")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name="Épreuves").click()
+    page.get_by_label("Contenu Markdown").first.fill("# Aperçu\n\n" + "\n\n".join(f"Paragraphe {i} : un texte assez long pour remplir plusieurs pages d'aperçu." for i in range(1, 80)))
+    grp = page.get_by_role("group", name="Affichage du contenu").first
+    grp.get_by_role("button", name="Texte et rendu", exact=True).click()
+    check("mode « Texte et rendu » : pas de bouton Pages (défilement continu avec suivi du curseur)", page.get_by_role("button", name="Pages", exact=True).count() == 0)
+    grp.get_by_role("button", name="Rendu", exact=True).click()
+    page.get_by_role("button", name="Pages", exact=True).first.click()
+    statut = page.get_by_test_id("page-status")
+    statut.wait_for()
+    m = re.search(r"Page 1 / (\d+)", statut.text_content())
+    check(f"aperçu admin : « {statut.text_content()} », plusieurs pages", bool(m) and int(m.group(1)) >= 3)
+    page.get_by_role("button", name="Suivant").click()
+    check("aperçu admin : page suivante", "Page 2 /" in statut.text_content())
+    page.get_by_role("button", name="Pages", exact=True).first.click()
+    check("aperçu admin : retour au défilement", statut.count() == 0)
+    grp.get_by_role("button", name="Texte", exact=True).click()
+
+
+def t_pages_mobile(page: Page) -> None:
+    print("\n[4f] Lecture page par page sur mobile")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"pagesm.{int(time.time())}@test.cm")
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 2")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    page.get_by_role("button", name="Pages", exact=True).click()
+    statut = page.get_by_test_id("page-status")
+    statut.wait_for()
+    total = int(re.search(r"/ (\d+)", statut.text_content()).group(1))
+    check(f"mobile : lecture par pages ({statut.text_content().strip()})", total >= 8)
+    check("mobile : « Précédent » et « Suivant » accessibles (rien ne les recouvre)", libre_au_centre(page, page.get_by_role("button", name="Précédent")) and libre_au_centre(page, page.get_by_role("button", name="Suivant")))
+    check("mobile : aucun défilement horizontal de la page", not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
+    page.get_by_role("button", name="Suivant").click()
+    check("mobile : « Suivant » tourne la page", "2 /" in statut.text_content())
+    page.screenshot(path=f"{SHOTS}/14b-lecture-pages-mobile.png")
+    page.get_by_role("button", name="Pages", exact=True).click()  # état laissé en défilement continu
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -741,8 +952,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_taille_texte, t_copie_eleve, t_chrono_son, t_hors_ligne)),
-            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_admin_mobile)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_pages_admin, t_taille_texte, t_pages, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
             ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR", permissions=["clipboard-read", "clipboard-write"])

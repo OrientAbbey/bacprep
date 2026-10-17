@@ -1,17 +1,20 @@
+import type { ReactNode } from "react";
 import { useT } from "../i18n/I18nProvider";
 import { agrandir, pourcentage, reduire, TAILLE_DEFAUT, TAILLE_MAX, TAILLE_MIN } from "../lib/tailleTexte";
 
 /** Boutons A− / A+ FLOTTANTS : posés au-dessus de la zone qui défile (jamais dedans), ils restent visibles
  *  sur toute la longueur de l'épreuve. Un clic sur le pourcentage revient à 100 %. */
-export function TailleTexteFlottante({ taille, onChange }: { taille: number; onChange: (t: number) => void }) {
+export function TailleTexteFlottante({ taille, onChange, extra }: { taille: number; onChange: (t: number) => void; extra?: ReactNode }) {
   const t = useT();
   const bouton =
     "flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-sm font-semibold text-ink hover:bg-highlight-soft disabled:opacity-35 disabled:hover:bg-transparent";
   return (
+    <div className="absolute right-6 top-3 z-20 flex items-center gap-2">
+    {extra}
     <div
       role="group"
       aria-label={t("textsize.label")}
-      className="absolute right-6 top-3 z-20 flex items-center gap-0.5 rounded-full border border-ink-soft/20 bg-paper-raised/90 p-0.5 shadow-md backdrop-blur"
+      className="flex items-center gap-0.5 rounded-full border border-ink-soft/20 bg-paper-raised/90 p-0.5 shadow-md backdrop-blur"
     >
       <button type="button" onClick={() => onChange(reduire(taille))} disabled={taille <= TAILLE_MIN} aria-label={`A−, ${t("textsize.smaller")}`} title={t("textsize.smaller")} className={bouton}>
         <span aria-hidden="true" className="text-xs">A</span>
@@ -30,6 +33,7 @@ export function TailleTexteFlottante({ taille, onChange }: { taille: number; onC
         <span aria-hidden="true" className="text-base">A</span>
         <span aria-hidden="true">+</span>
       </button>
+    </div>
     </div>
   );
 }

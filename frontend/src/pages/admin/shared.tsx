@@ -2,7 +2,9 @@ import { useClickOutside } from "../../lib/useClickOutside";
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, FileText, FileUp, Plus, X } from "lucide-react";
 import { ApiError, resolveMediaUrl } from "../../api/client";
+import { BasculePages } from "../../components/BasculePages";
 import { MarkdownContent } from "../../components/MarkdownContent";
+import { PagedContent } from "../../components/PagedContent";
 import { formatBytes } from "../../lib/format";
 import { foldText } from "../../lib/text";
 import { MODES_EDITEUR, ModeEditeur } from "../../lib/modeEditeur";
@@ -651,6 +653,9 @@ export function ContentBlock({
   const textareaId = useId();
   const importRef = useRef<HTMLInputElement>(null);
   const renduId = useId();
+  // Aperçu « page par page » (comme le verra l'élève) : seulement en mode « Rendu » seul, les volets du mode double
+  // suivent le curseur en défilement continu.
+  const [pagine, setPagine] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const renduRef = useRef<HTMLDivElement>(null);
   const trame = useRef(0);
@@ -752,18 +757,29 @@ export function ContentBlock({
           </div>
           {mode !== "texte" && (
             <div>
-              <p id={renduId} className="mb-1 font-mono-tag text-[10px] text-ink-soft">
-                {t("adm_shared.mode_render")}
-              </p>
-              <div
-                ref={renduRef}
-                role="region"
-                aria-labelledby={renduId}
-                tabIndex={0}
-                className={`overflow-y-auto rounded-lg border border-ink-soft/15 p-3 ${cote ? hauteurVolets : "max-h-[420px]"}`}
-              >
-                <MarkdownContent content={markdownRendu} variant="epreuve" trackSourcePositions />
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p id={renduId} className="font-mono-tag text-[10px] text-ink-soft">
+                  {t("adm_shared.mode_render")}
+                </p>
+                {mode === "rendu" && <BasculePages pagine={pagine} onChange={setPagine} />}
               </div>
+              {mode === "rendu" && pagine ? (
+                <div role="region" aria-labelledby={renduId} className="flex h-[min(70vh,40rem)] flex-col rounded-lg border border-ink-soft/15 p-3">
+                  <PagedContent reflow={markdownRendu.length}>
+                    <MarkdownContent content={markdownRendu} variant="epreuve" trackSourcePositions />
+                  </PagedContent>
+                </div>
+              ) : (
+                <div
+                  ref={renduRef}
+                  role="region"
+                  aria-labelledby={renduId}
+                  tabIndex={0}
+                  className={`overflow-y-auto rounded-lg border border-ink-soft/15 p-3 ${cote ? hauteurVolets : "max-h-[420px]"}`}
+                >
+                  <MarkdownContent content={markdownRendu} variant="epreuve" trackSourcePositions />
+                </div>
+              )}
             </div>
           )}
         </div>

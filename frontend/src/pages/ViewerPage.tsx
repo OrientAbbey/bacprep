@@ -11,6 +11,9 @@ import { Chronometre } from "../components/Chronometre";
 import { MarkdownContent } from "../components/MarkdownContent";
 import { NoteEditor } from "../components/NoteEditor";
 import { SelectionBar } from "../components/SelectionBar";
+import { BasculePages } from "../components/BasculePages";
+import { PagedContent } from "../components/PagedContent";
+import { ecrireAffichage, lireAffichage } from "../lib/pagination";
 import { SignalementModal } from "../components/SignalementModal";
 import { ViewerSkeleton } from "../components/Skeleton";
 import { Watermark } from "../components/Watermark";
@@ -71,6 +74,13 @@ function Paywall({ necessiteConnexion }: { necessiteConnexion: boolean }) {
 export function ViewerPage() {
   // Taille du texte (A− / A+) : mémorisée entre les épreuves et les visites.
   const [taille, setTaille] = useState(lireTaille);
+  // Toutes les pages à la suite (défilement) ou page par page ; préférence mémorisée.
+  const [pagine, setPagine] = useState(() => lireAffichage() === "pages");
+  const changerAffichage = useCallback((p: boolean) => {
+    setPagine(p);
+    ecrireAffichage(p ? "pages" : "defilement");
+    setSelection(null);
+  }, []);
   const changerTaille = useCallback((t: number) => {
     setTaille(t);
     ecrireTaille(t);
@@ -595,15 +605,31 @@ export function ViewerPage() {
             onCopy={onCopy}
             onContextMenu={(e) => e.preventDefault()}
             style={{ "--exam-scale": taille } as React.CSSProperties}
-            className="absolute inset-0 overflow-y-auto rounded-lg border border-ink-soft/15 bg-paper-raised p-6"
+            className={`absolute inset-0 rounded-lg border border-ink-soft/15 bg-paper-raised p-6 ${
+              pagine ? "flex flex-col overflow-hidden pt-14" : "overflow-y-auto"
+            }`}
           >
             <Watermark label={`${user?.email ?? t("viewer.guest")} · ${new Date().toLocaleString(locale)}`} />
-            <div className="relative">
-              <MarkdownContent content={contenuActif || ""} variant="epreuve" trackSourcePositions />
-            </div>
+            {pagine ? (
+              <PagedContent
+                key={`${onglet}-${sujetActifData?.index ?? 0}`}
+                reflow={taille}
+                onPageChange={() => {
+                  // La sélection est restée sur l'ancienne page : on l'oublie, barre comprise.
+                  window.getSelection()?.removeAllRanges();
+                  setSelection(null);
+                }}
+              >
+                <MarkdownContent content={contenuActif || ""} variant="epreuve" trackSourcePositions />
+              </PagedContent>
+            ) : (
+              <div className="relative">
+                <MarkdownContent content={contenuActif || ""} variant="epreuve" trackSourcePositions />
+              </div>
+            )}
           </div>
 
-          <TailleTexteFlottante taille={taille} onChange={changerTaille} />
+          <TailleTexteFlottante taille={taille} onChange={changerTaille} extra={<BasculePages pagine={pagine} onChange={changerAffichage} />} />
 
           {/* Barre de sélection : TOUJOURS affichée (découvrabilité) — les
               actions compte y sont désactivées avec leur motif en info-bulle ;
