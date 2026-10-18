@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from datetime import timedelta
 from typing import Optional
@@ -574,9 +575,30 @@ def get_admin_conversation(db: Session, email: str, epreuve_id: str) -> Optional
     )
 
 
-def create_admin_conversation(db: Session, email: str, epreuve_id: str) -> AdminAIConversationORM:
-    """Crée la conversation roulante d'un admin sur une épreuve."""
-    conv = AdminAIConversationORM(email=email, epreuve_id=epreuve_id, label="Discussion admin", messages_json="[]")
+# Libellé par défaut d'une conversation (remplacé par le début de la première question).
+LABEL_CONVERSATION_DEFAUT = "Discussion admin"
+# Plafond de messages d'une conversation : au-delà, on en commence une nouvelle (jamais de perte silencieuse).
+MAX_MESSAGES_CONVERSATION = 200
+# Une épreuve pas encore enregistrée n'a pas d'identifiant : ses conversations portent un identifiant RÉSERVÉ
+# `brouillon-<32 hex>` (aucune épreuve réelle n'en a un), transféré vers l'épreuve à sa première sauvegarde.
+BROUILLON_RE = re.compile(r"^brouillon-[0-9a-f]{32}$")
+JOURS_CONSERVATION_BROUILLON = 30
+
+
+def libelle_conversation(question: str) -> str:
+    """Titre d'une conversation : début de la première question (une ligne, 60 caractères)."""
+    ligne = " ".join(question.split())
+    return ligne if len(ligne) <= 60 else ligne[:59].rstrip() + "…"
+
+
+def create_admin_conversation(
+    db: Session, email: str, epreuve_id: str, conv_id: str | None = None
+) -> AdminAIConversationORM:
+    """Crée une conversation d'un admin sur une épreuve (ou sur un brouillon). `conv_id` : identifiant choisi par le
+    client (création idempotente : une relance après coupure réseau ne crée pas de doublon)."""
+    conv = AdminAIConversationORM(email=email, epreuve_id=epreuve_id, label=LABEL_CONVERSATION_DEFAUT, messages_json="[]")
+    if conv_id:
+        conv.id = conv_id
     db.add(conv)
     db.commit()
     db.refresh(conv)
@@ -588,14 +610,81 @@ def update_admin_conversation(
     db: Session,
     conv: AdminAIConversationORM,
     messages: list[dict],
+    label: str | None = None,
 ) -> AdminAIConversationORM:
     """Remplace intégralement les messages d'une conversation admin
-    (sérialisés en JSON) et rafraîchit l'horodatage."""
+    (sérialisés en JSON) et rafraîchit l'horodatage ; `label` renomme la conversation."""
     conv.messages_json = json.dumps(messages, ensure_ascii=False)
+    if label:
+        conv.label = label
     conv.updated_at = utc_now()
     db.commit()
     db.refresh(conv)
     return conv
+
+
+def list_admin_conversations(db: Session, email: str, epreuve_id: str) -> list[AdminAIConversationORM]:
+    """Toutes les conversations d'un admin sur une épreuve (ou un brouillon), la plus récemment active d'abord."""
+    return (
+        db.query(AdminAIConversationORM)
+        .filter(AdminAIConversationORM.email == email, AdminAIConversationORM.epreuve_id == epreuve_id)
+        .order_by(AdminAIConversationORM.updated_at.desc(), AdminAIConversationORM.created_at.desc())
+        .all()
+    )
+
+
+def get_admin_conversation_by_id(db: Session, email: str, conv_id: str) -> Optional[AdminAIConversationORM]:
+    """Une conversation par identifiant — toujours restreinte à son propriétaire (un admin ne lit jamais celle d'un autre)."""
+    return (
+        db.query(AdminAIConversationORM)
+        .filter(AdminAIConversationORM.id == conv_id, AdminAIConversationORM.email == email)
+        .first()
+    )
+
+
+def admin_conversation_id_exists(db: Session, conv_id: str) -> bool:
+    return db.query(AdminAIConversationORM.id).filter(AdminAIConversationORM.id == conv_id).first() is not None
+
+
+def transfer_admin_conversations(db: Session, email: str, de: str, vers: str) -> int:
+    """Rattache à l'épreuve `vers` toutes les conversations de CET admin portées par le brouillon `de`
+    (première sauvegarde d'une épreuve). Idempotent : une seconde exécution transfère 0 conversation."""
+    n = (
+        db.query(AdminAIConversationORM)
+        .filter(AdminAIConversationORM.email == email, AdminAIConversationORM.epreuve_id == de)
+        .update({AdminAIConversationORM.epreuve_id: vers}, synchronize_session=False)
+    )
+    db.commit()
+    return n
+
+
+def purge_old_drafts(db: Session, email: str, jours: int = JOURS_CONSERVATION_BROUILLON) -> int:
+    """Supprime les conversations de brouillon de cet admin inactives depuis `jours` jours (épreuve jamais enregistrée)."""
+    limite = utc_now() - timedelta(days=jours)
+    n = (
+        db.query(AdminAIConversationORM)
+        .filter(
+            AdminAIConversationORM.email == email,
+            AdminAIConversationORM.epreuve_id.like("brouillon-%"),
+            AdminAIConversationORM.updated_at < limite,
+        )
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return n
+
+
+def admin_conversation_summary(conv: AdminAIConversationORM) -> dict:
+    """Résumé pour la liste : sans les messages (ils se lisent à la sélection)."""
+    messages = json.loads(conv.messages_json or "[]")
+    return {
+        "id": conv.id,
+        "epreuve_id": conv.epreuve_id,
+        "label": conv.label,
+        "nb_messages": len(messages),
+        "created_at": conv.created_at.isoformat() if conv.created_at else None,
+        "updated_at": conv.updated_at.isoformat() if conv.updated_at else None,
+    }
 
 
 def delete_admin_conversation(db: Session, conv: AdminAIConversationORM) -> None:

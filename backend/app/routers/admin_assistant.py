@@ -3,21 +3,24 @@ Server-Sent Events (SSE), réservée aux sessions admin.
 
 Deux voies (mêmes événements que l'assistant élève) :
 
-- PERSISTÉE : `epreuve_id` présent — la conversation « roulante » de cet
-  admin sur cette épreuve est relue/recréée, le message de l'admin est
+- PERSISTÉE : `epreuve_id` présent (id d'une épreuve enregistrée, ou identifiant
+  réservé `brouillon-<32 hex>` d'une épreuve pas encore enregistrée). Un admin a
+  PLUSIEURS conversations par épreuve, désignées par `conversation_id` (choisi par
+  le client : création idempotente) ; sans `conversation_id`, comportement
+  historique (la plus récente, ou création). Le message de l'admin est
   écrit IMMÉDIATEMENT (jamais perdu), et l'événement final `done` porte
   l'objet conversation persisté. Chaque tentative renvoie une charge utile
   IDENTIQUE : le serveur réconcilie au préalable les messages persistés
   avec l'`historique` de la charge (le résidu d'une tentative interrompue
   n'est jamais dupliqué) — même convention que l'assistant élève.
-- ÉPHÉMÈRE : sans `epreuve_id` (épreuve pas encore enregistrée) — rien
-  n'est persisté, `done` porte `conversation: null`.
+- ÉPHÉMÈRE : sans `epreuve_id` — rien n'est persisté, `done` porte `conversation: null`
+  (le client actuel fournit toujours un `epreuve_id`).
 """
 from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
@@ -29,6 +32,7 @@ from ..core.logging_config import get_logger
 from ..core.rate_limit import SlidingWindowLimiter, client_ip
 from ..core import store
 from ..db import get_db, utc_now
+from ..db_models import EpreuveORM
 from .deps import require_admin
 
 router = APIRouter(prefix="/api/admin/assistant", tags=["admin-assistant"])
@@ -74,9 +78,19 @@ class AdminAskIn(BaseModel):
     # d'édition) tout en refusant les charges aberrantes ; `role` et
     # `content` sont bornés pour la même raison (une seule chaîne géante
     # suffit à saturer la mémoire).
-    historique: list[dict] = Field(default_factory=list, max_length=100)
+    historique: list[dict] = Field(default_factory=list, max_length=store.MAX_MESSAGES_CONVERSATION)
     epreuve: dict = Field(default_factory=dict)
     epreuve_id: str | None = Field(default=None, max_length=64)
+    # Conversation à poursuivre (ou à créer : identifiant tiré par le client, 32 hex).
+    conversation_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+    @field_validator("epreuve_id")
+    @classmethod
+    def epreuve_id_valide(cls, v: str | None) -> str | None:
+        # Le préfixe « brouillon- » est RÉSERVÉ aux épreuves non enregistrées : forme stricte exigée.
+        if v and v.startswith("brouillon-") and not store.BROUILLON_RE.match(v):
+            raise ValueError("identifiant de brouillon invalide")
+        return v
 
     @field_validator("question")
     @classmethod
@@ -156,6 +170,48 @@ def admin_delete_conversation(
     return {"ok": True}
 
 
+@router.get("/conversations/{epreuve_id}")
+def admin_list_conversations(
+    epreuve_id: str, db: Session = Depends(get_db), lock=Depends(require_admin)
+) -> dict:
+    """Toutes les conversations de CET admin sur cette épreuve (ou sur son brouillon), la plus récemment active
+    d'abord — sans les messages (voir `GET /conv/{id}`). Les brouillons abandonnés depuis plus de 30 jours sont purgés."""
+    if store.BROUILLON_RE.match(epreuve_id):
+        store.purge_old_drafts(db, lock.email)
+    convs = store.list_admin_conversations(db, lock.email, epreuve_id)
+    return {"conversations": [store.admin_conversation_summary(c) for c in convs]}
+
+
+@router.get("/conv/{conv_id}")
+def admin_get_conversation_by_id(conv_id: str, db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
+    """Une conversation avec ses messages. Null si elle n'existe pas ou n'appartient pas à cet admin."""
+    conv = store.get_admin_conversation_by_id(db, lock.email, conv_id)
+    return {"conversation": store.admin_conversation_to_dict(conv) if conv else None}
+
+
+@router.delete("/conv/{conv_id}")
+def admin_delete_conversation_by_id(conv_id: str, db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
+    """Suppression EXPLICITE d'une conversation (« Nouvelle conversation » ne supprime plus rien). Idempotent."""
+    conv = store.get_admin_conversation_by_id(db, lock.email, conv_id)
+    if conv:
+        store.delete_admin_conversation(db, conv)
+    return {"ok": True}
+
+
+class TransfertIn(BaseModel):
+    de: str = Field(pattern=r"^brouillon-[0-9a-f]{32}$")
+    vers: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/conv/transfer")
+def admin_transfer_conversations(payload: TransfertIn, db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
+    """Première sauvegarde d'une épreuve : rattache à celle-ci les conversations de son brouillon. Idempotent
+    (une seconde exécution transfère 0 conversation) ; ne touche que les conversations de CET admin."""
+    if db.get(EpreuveORM, payload.vers) is None:
+        raise HTTPException(404, "Épreuve introuvable.")
+    return {"transferred": store.transfer_admin_conversations(db, lock.email, payload.de, payload.vers)}
+
+
 @router.post("/ask")
 async def admin_ask(payload: AdminAskIn, request: Request, lock=Depends(require_admin), db: Session = Depends(get_db)) -> StreamingResponse:
     """Réponse streamée de l'assistant admin (mêmes événements que
@@ -176,13 +232,25 @@ async def admin_ask(payload: AdminAskIn, request: Request, lock=Depends(require_
     persiste = bool(payload.epreuve_id)
     conv = None
     if persiste:
-        conv = store.get_admin_conversation(db, lock.email, payload.epreuve_id)
-        if not conv:
-            conv = store.create_admin_conversation(db, lock.email, payload.epreuve_id)
+        # Voie persistée : l'historique est conservé INTÉGRALEMENT (jamais tronqué à 20 comme avant : une longue
+        # conversation perdait ses plus anciens messages). Plafond explicite plutôt que perte silencieuse.
+        attendus = list(payload.historique)
+        if len(attendus) + 2 > store.MAX_MESSAGES_CONVERSATION:
+            raise HTTPException(409, "Conversation pleine : commence une nouvelle conversation.")
+        if payload.conversation_id:
+            conv = store.get_admin_conversation_by_id(db, lock.email, payload.conversation_id)
+            if conv is None:
+                # Identifiant jamais vu : création. Un identifiant déjà pris par un AUTRE admin n'est pas réutilisable.
+                if store.admin_conversation_id_exists(db, payload.conversation_id):
+                    raise HTTPException(404, "Conversation introuvable.")
+                conv = store.create_admin_conversation(db, lock.email, payload.epreuve_id, conv_id=payload.conversation_id)
+        else:
+            conv = store.get_admin_conversation(db, lock.email, payload.epreuve_id)
+            if not conv:
+                conv = store.create_admin_conversation(db, lock.email, payload.epreuve_id)
         # Réconciliation : ramène les messages persistés à l'`historique`
         # attendu par le client (base) — le résidu d'une tentative
         # interrompue ne doit pas être dupliqué par une réémission.
-        attendus = _historique_borne(payload.historique)
         if json.loads(conv.messages_json or "[]") != attendus:
             conv = store.update_admin_conversation(db, conv, attendus)
         messages = attendus + [{"role": "user", "content": payload.question, "ts": utc_now().isoformat()}]
@@ -190,7 +258,9 @@ async def admin_ask(payload: AdminAskIn, request: Request, lock=Depends(require_
         # pour ne jamais le perdre si le flux échoue ; la réponse sera
         # écrite à la fin dans event_stream() (la seconde écriture écrase la
         # première avec les deux messages).
-        conv = store.update_admin_conversation(db, conv, messages)
+        # Le titre de la conversation est le début de sa première question.
+        titre = store.libelle_conversation(payload.question) if not attendus and conv.label == store.LABEL_CONVERSATION_DEFAUT else None
+        conv = store.update_admin_conversation(db, conv, messages, label=titre)
     else:
         messages = _historique_borne(payload.historique) + [{"role": "user", "content": payload.question}]
 
@@ -226,7 +296,7 @@ async def admin_ask(payload: AdminAskIn, request: Request, lock=Depends(require_
 
         local_db = SessionLocal()
         try:
-            fresh_conv = store.get_admin_conversation(local_db, lock.email, payload.epreuve_id)
+            fresh_conv = store.get_admin_conversation_by_id(local_db, lock.email, conv_id)
             if fresh_conv is None:
                 yield f"data: {json.dumps({'type': 'error', 'message': 'Discussion introuvable (supprimée entre-temps).'})}\n\n"
                 return

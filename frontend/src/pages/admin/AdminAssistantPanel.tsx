@@ -1,5 +1,5 @@
 import { Avatar, INPUT_MAX_HEIGHT_PX, MessageComposer } from "../../components/chat/ChatParts";
-import { Bot, Check, Pencil, Plus, RotateCcw, X } from "lucide-react";
+import { Bot, Check, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { assistantSignature, ASSISTANT_TITRE, type Message } from "../../components/AssistantPanel";
@@ -12,6 +12,9 @@ import {
   extraireModifications,
   resumeEpreuveName,
   type AdminEpreuveSnapshot,
+  conversationPleine,
+  nouvelIdConversation,
+  type ConversationResume,
   type ModificationFormulaire,
   type ModificationsEpreuve,
 } from "../../lib/adminAssistant";
@@ -35,14 +38,16 @@ const cleMessage = (index: number, contenu: string) => `${index}:${contenu.trim(
 
 /**
  * Tiroir droit de l'assistant du back-office, ouvert depuis l'onglet
- * Épreuves. Deux modes :
- * - PERSISTÉ (`epreuveId` fourni — épreuve déjà enregistrée) : la
- *   conversation « roulante » de CET admin sur ce dossier est rechargeée à
- *   l'ouverture (`GET /api/admin/assistant/conversation/{id}`), réécrite à
- *   chaque `done` du flux, et « Nouvelle conversation » la purge côté
- *   serveur (`DELETE`).
- * - ÉPHÉMÈRE (épreuve pas encore enregistrée) : la liste des messages vit
- *   dans l'état du composant, perdue à la fermeture ; rien n'est stocké.
+ * Épreuves. TOUT est mémorisé côté serveur, par admin :
+ * - une épreuve a PLUSIEURS conversations (liste déroulante) ; la plus
+ *   récemment active est rouverte à l'ouverture ; « Nouvelle conversation »
+ *   n'efface RIEN (l'ancienne reste dans la liste) ; la suppression est
+ *   explicite (bouton dédié, avec confirmation) ;
+ * - une épreuve pas encore enregistrée a un identifiant de BROUILLON réservé
+ *   (`contexteId`) : ses conversations sont déjà persistées et suivent
+ *   l'épreuve à sa première sauvegarde (transfert fait par le parent) ;
+ * - l'identifiant d'une conversation est tiré ICI (création idempotente côté
+ *   serveur : une relance après coupure réseau ne crée pas de doublon).
  *
  * Le formulaire d'édition est resnapshotté à CHAQUE envoi : la prop `form`
  * (réactualisée par EpreuvesPanel à chaque frappe) est lue au moment de
@@ -58,7 +63,7 @@ const cleMessage = (index: number, contenu: string) => `${index}:${contenu.trim(
 export function AdminAssistantPanel({
   form,
   statut,
-  epreuveId,
+  contexteId,
   dossier,
   sujetActif,
   onClose,
@@ -69,9 +74,9 @@ export function AdminAssistantPanel({
   /** Formulaire d'édition COURANT (hors `statut`, porté par la prop éponyme). */
   form: Omit<AdminEpreuveSnapshot, "statut">;
   statut: string;
-  /** Id de l'épreuve EN SAUVEGARDE : la conversation est persistée côté
-   * serveur. Absent = mode éphémère (rien n'est stocké). */
-  epreuveId?: string;
+  /** Où ranger les conversations : l'id de l'épreuve enregistrée, sinon l'identifiant de BROUILLON réservé de
+   * l'épreuve en cours de création (jamais vide : tout est persisté). */
+  contexteId: string;
   onClose: () => void;
   /** Change quand l'éditeur passe à une AUTRE épreuve (pas à la première sauvegarde de la même) : la conversation
    * en cours est alors abandonnée. */
@@ -95,6 +100,15 @@ export function AdminAssistantPanel({
   const [queue, setQueue] = useState<string[]>([]);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [enChargement, setEnChargement] = useState(false);
+  // Conversations de ce contexte (la plus récemment active d'abord) et conversation affichée. Une conversation
+  // vierge a déjà son identifiant ; elle n'apparaît dans la liste qu'une fois la première question envoyée.
+  const [conversations, setConversations] = useState<ConversationResume[]>([]);
+  const [convId, setConvId] = useState(nouvelIdConversation);
+  const convIdRef = useRef(convId);
+  const changerConversation = (id: string) => {
+    convIdRef.current = id;
+    setConvId(id);
+  };
   // Application automatique des modifications proposées (réglage mémorisé) ; coupée = boutons « Appliquer ».
   const [auto, setAuto] = useState(lireAuto);
   // Ce qui a été appliqué, par message de l'assistant de CETTE session (clé : rang + texte). Un message rechargé
@@ -145,6 +159,7 @@ export function AdminAssistantPanel({
     dossierPrecedent.current = dossier;
     abortRef.current?.abort();
     abortRef.current = null;
+    changerConversation(nouvelIdConversation());
     setMessages([]);
     setAppliques({});
     setQueue([]);
@@ -153,31 +168,31 @@ export function AdminAssistantPanel({
     setSending(false);
   }, [dossier]);
 
-  // Mode PERSISTÉ : recharge la conversation roulante de CET admin sur cette
-  // épreuve au montage (id, labels, horodatages inclus) — le tiroir rouvre
-  // exactement là où on l'avait laissé.
+  const versMessages = (c: AdminConversation): Message[] =>
+    c.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content, ts: m.ts }));
+
+  // Au montage et quand le contexte change (autre épreuve, ou brouillon → épreuve à la première sauvegarde) :
+  // liste des conversations de CET admin. On garde la conversation affichée si elle y figure (cas du transfert à
+  // la première sauvegarde) ; sinon on rouvre la plus récemment active — le tiroir reprend là où on l'a laissé.
   useEffect(() => {
-    if (!epreuveId) return;
     let annule = false;
     setEnChargement(true);
     void (async () => {
       try {
-        const { conversation } = await api.get<{ conversation: AdminConversation | null }>(
-          `/api/admin/assistant/conversation/${epreuveId}`
+        const { conversations: liste } = await api.get<{ conversations: ConversationResume[] }>(
+          `/api/admin/assistant/conversations/${contexteId}`
         );
         if (annule) return;
-        if (conversation) {
-          setMessages(
-            conversation.messages.map((m) => ({
-              role: m.role === "assistant" ? "assistant" : "user",
-              content: m.content,
-              ts: m.ts,
-            }))
-          );
+        setConversations(liste);
+        const garder = liste.some((c) => c.id === convIdRef.current) && messagesRef.current.length > 0;
+        if (!garder && liste.length > 0 && messagesRef.current.length === 0) {
+          const { conversation } = await api.get<{ conversation: AdminConversation | null }>(`/api/admin/assistant/conv/${liste[0].id}`);
+          if (annule || !conversation) return;
+          changerConversation(conversation.id);
+          setMessages(versMessages(conversation));
         }
       } catch {
-        // Conversation introuvable ou serveur injoignable : panneau vide,
-        // la première question recréera la conversation côté serveur.
+        // Serveur injoignable : panneau vide, la première question créera la conversation.
       } finally {
         if (!annule) setEnChargement(false);
       }
@@ -185,7 +200,8 @@ export function AdminAssistantPanel({
     return () => {
       annule = true;
     };
-  }, [epreuveId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contexteId]);
 
   // Échap ferme le tiroir (même ergonomie que le panneau de l'élève).
   useEffect(() => {
@@ -222,20 +238,55 @@ export function AdminAssistantPanel({
     el.style.height = `${Math.min(el.scrollHeight, INPUT_MAX_HEIGHT_PX)}px`;
   }, [input]);
 
+  /** Repart d'une page blanche SANS rien supprimer : la conversation en cours reste dans la liste. */
   function nouvelleConversation() {
     if (sending) return;
+    changerConversation(nouvelIdConversation());
     setMessages([]);
     setAppliques({});
     setErreurStream(null);
     setQueue([]);
-    // Mode persisté : purge côté serveur (le prochain envoi recrée une
-    // conversation vierge). BEST-EFFORT : un échec réseau n'empêche pas
-    // d'effacer l'écran — mais alors ne réapparaîtra pas la conversation
-    // à la prochaine ouverture du tiroir.
-    if (epreuveId) {
-      void api.del(`/api/admin/assistant/conversation/${epreuveId}`).catch(() => undefined);
-    }
     requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  /** Ouvre une conversation de la liste (ses messages sont relus sur le serveur). */
+  async function ouvrirConversation(id: string) {
+    if (sending || id === convIdRef.current) return;
+    try {
+      const { conversation } = await api.get<{ conversation: AdminConversation | null }>(`/api/admin/assistant/conv/${id}`);
+      if (!conversation) {
+        setConversations((l) => l.filter((c) => c.id !== id));
+        return;
+      }
+      changerConversation(conversation.id);
+      setMessages(versMessages(conversation));
+      setAppliques({});
+      setErreurStream(null);
+      setQueue([]);
+    } catch {
+      setErreurStream(t("adm_ai.conversation_illisible"));
+    }
+  }
+
+  /** Suppression EXPLICITE (confirmée) de la conversation affichée ; on rouvre alors la suivante, ou une page blanche. */
+  async function supprimerConversation() {
+    const courante = conversations.find((c) => c.id === convIdRef.current);
+    if (sending || !courante) return;
+    if (!window.confirm(t("adm_ai.supprimer_confirmation", { titre: courante.label }))) return;
+    try {
+      await api.del(`/api/admin/assistant/conv/${courante.id}`);
+    } catch {
+      setErreurStream(t("adm_ai.suppression_impossible"));
+      return;
+    }
+    const restantes = conversations.filter((c) => c.id !== courante.id);
+    setConversations(restantes);
+    if (restantes.length > 0) {
+      changerConversation("");
+      await ouvrirConversation(restantes[0].id);
+    } else {
+      nouvelleConversation();
+    }
   }
 
   /** Soumission depuis le champ de saisie : si une réponse est déjà en
@@ -270,7 +321,12 @@ export function AdminAssistantPanel({
    * applicatives du flux et les 4xx ne sont pas relancées. */
   async function applyExchange(question: string, base: Message[]) {
     if (sending) return;
-    const payload = buildAdminAskPayload({ ...form, statut, sujetActif }, base, question, epreuveId);
+    // Le serveur refuse au-delà de 200 messages : on le dit AVANT d'envoyer (et de perdre la question).
+    if (conversationPleine(base.length)) {
+      setErreurStream(t("adm_ai.conversation_pleine"));
+      return;
+    }
+    const payload = buildAdminAskPayload({ ...form, statut, sujetActif }, base, question, contexteId, convIdRef.current);
     const nowIso = new Date().toISOString();
 
     setMessages([...base, { role: "user", content: question, ts: nowIso }, { role: "assistant", content: "", ts: nowIso }]);
@@ -307,14 +363,14 @@ export function AdminAssistantPanel({
       // Mode persisté : le serveur renvoie la conversation mise à jour ; ses messages (ts inclus) sont la
       // source de vérité et remplacent l'état local.
       onDone: (event) => {
-        if (!event.conversation) return;
-        setMessages(
-          event.conversation.messages.map((m) => ({
-            role: m.role === "assistant" ? "assistant" : "user",
-            content: m.content,
-            ts: m.ts,
-          }))
-        );
+        const c = event.conversation;
+        if (!c) return;
+        setMessages(versMessages(c));
+        // La liste suit sans rechargement : cette conversation passe en tête (la plus récemment active).
+        setConversations((liste) => [
+          { id: c.id, epreuve_id: contexteId, label: c.label, nb_messages: c.messages.length, created_at: c.created_at ?? null, updated_at: c.updated_at ?? null },
+          ...liste.filter((x) => x.id !== c.id),
+        ]);
       },
     });
 
@@ -399,7 +455,7 @@ export function AdminAssistantPanel({
             <div className="min-w-0">
               <h2 className="font-serif-brand text-sm leading-tight">{ASSISTANT_TITRE}</h2>
               <p className="font-mono-tag text-[10px] text-slate">
-                {assistantSignature()} · back-office · {epreuveId ? t("adm_ai.discussion_enregistree") : t("adm_ai.ephemere_rien_n_est_enregistre")}
+                {assistantSignature()} · back-office · {t("adm_ai.discussion_enregistree")}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -407,7 +463,7 @@ export function AdminAssistantPanel({
                 type="button"
                 onClick={nouvelleConversation}
                 disabled={messages.length === 0 || sending}
-                title={t("adm_ai.nouvelle_conversation_efface_l_echange")}
+                title={t("adm_ai.nouvelle_conversation_aide")}
                 className="relative flex h-8 items-center gap-1 rounded-full border border-ink-soft/25 px-2.5 font-mono-tag text-[10px] text-ink-soft after:absolute after:-inset-1.5 after:rounded-full after:content-[''] disabled:opacity-40"
               >
                 <Plus size={12} strokeWidth={2} aria-hidden="true" />
@@ -429,6 +485,35 @@ export function AdminAssistantPanel({
           <p className="mt-1.5 font-mono-tag text-[10px] text-ink-soft">
             {t("adm_ai.contexte_epreuve_en_cours_resumeepreuvename", { resumeEpreuveName: resumeEpreuveName({ ...form, statut }) })}
           </p>
+          {/* Mémoire : toutes les conversations de cette épreuve (ou de son brouillon), la plus récente d'abord. */}
+          <div className="flex items-center gap-1.5 pb-1">
+            <select
+              aria-label={t("adm_ai.conversations")}
+              value={conversations.some((c) => c.id === convId) ? convId : ""}
+              onChange={(e) => e.target.value && void ouvrirConversation(e.target.value)}
+              disabled={sending || conversations.length === 0}
+              className="min-h-[44px] min-w-0 flex-1 rounded-[2px] border border-ink-soft/25 bg-paper px-2 text-xs text-ink disabled:opacity-60"
+            >
+              {!conversations.some((c) => c.id === convId) && (
+                <option value="">{conversations.length === 0 ? t("adm_ai.aucune_conversation") : t("adm_ai.nouvelle_conversation_option")}</option>
+              )}
+              {conversations.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label} · {c.updated_at ? new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void supprimerConversation()}
+              disabled={sending || !conversations.some((c) => c.id === convId)}
+              title={t("adm_ai.supprimer_conversation")}
+              aria-label={t("adm_ai.supprimer_conversation")}
+              className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink-soft/25 text-ink-soft hover:text-correction disabled:opacity-40"
+            >
+              <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
           <label
             title={t("adm_ai.application_auto_aide")}
             className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-ink-soft"

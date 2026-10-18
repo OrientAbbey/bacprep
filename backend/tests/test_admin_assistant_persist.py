@@ -47,7 +47,11 @@ def test_ephemere_sans_persistance(admin, monkeypatch):
     assert done[0]["conversation"] is None
     from app.db import SessionLocal
     with SessionLocal() as db:
-        assert db.query(AdminAIConversationORM).count() == 0
+        avant = db.query(AdminAIConversationORM).count()
+    _flux(admin, "Q encore")
+    with SessionLocal() as db:
+        # Relatif : la base peut contenir des conversations d'autres tests ; l'échange éphémère n'en ajoute AUCUNE.
+        assert db.query(AdminAIConversationORM).count() == avant
 
 
 def _flux(client, question: str) -> list[dict]:

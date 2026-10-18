@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  brouillonExistant,
   buildAdminAskPayload,
+  conversationPleine,
   extraireModifications,
+  lireBrouillon,
+  MAX_MESSAGES_CONVERSATION,
   nettoyerHistorique,
+  nouvelIdConversation,
+  oublierBrouillon,
   resumeEpreuveName,
 } from "./adminAssistant";
 
@@ -211,5 +217,56 @@ describe("extraireModifications", () => {
       corrige: "Corrigé revu.",
       form: { annee: "2023" },
     });
+  });
+});
+
+describe("mémoire des conversations", () => {
+  const stockage = () => {
+    const d: Record<string, string> = {};
+    return { d, getItem: (k: string) => d[k] ?? null, setItem: (k: string, v: string) => void (d[k] = v), removeItem: (k: string) => void delete d[k] };
+  };
+
+  it("identifiant de conversation : 32 caractères hexadécimaux, différent à chaque appel", () => {
+    const a = nouvelIdConversation();
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(nouvelIdConversation()).not.toBe(a);
+  });
+
+  it("le brouillon est créé une fois, mémorisé, puis oublié après transfert", () => {
+    const s = stockage();
+    expect(brouillonExistant(s)).toBeNull(); // rien créé tant qu'on ne le demande pas
+    const b = lireBrouillon(s);
+    expect(b).toMatch(/^brouillon-[0-9a-f]{32}$/);
+    expect(lireBrouillon(s)).toBe(b); // stable d'un appel (ou d'un rechargement) à l'autre
+    expect(brouillonExistant(s)).toBe(b);
+    oublierBrouillon(s);
+    expect(brouillonExistant(s)).toBeNull();
+    expect(lireBrouillon(s)).not.toBe(b); // le brouillon suivant est neuf
+  });
+
+  it("une valeur mémorisée corrompue est remplacée ; stockage cassé ou absent sans erreur", () => {
+    const s = stockage();
+    s.d.assistantAdminBrouillon = "brouillon-pas-valide";
+    expect(brouillonExistant(s)).toBeNull();
+    expect(lireBrouillon(s)).toMatch(/^brouillon-[0-9a-f]{32}$/);
+    const casse = { getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); } };
+    expect(lireBrouillon(casse)).toMatch(/^brouillon-[0-9a-f]{32}$/);
+    expect(brouillonExistant(casse)).toBeNull();
+    expect(() => oublierBrouillon(casse)).not.toThrow();
+    expect(lireBrouillon(null)).toMatch(/^brouillon-/);
+  });
+
+  it("conversation pleine : le serveur refuse dès que la question et sa réponse ne tiennent plus", () => {
+    expect(conversationPleine(0)).toBe(false);
+    expect(conversationPleine(MAX_MESSAGES_CONVERSATION - 2)).toBe(false); // 198 + question + réponse = 200 : tient
+    expect(conversationPleine(MAX_MESSAGES_CONVERSATION - 1)).toBe(true); // 199 : refusé par le serveur (409)
+  });
+
+  it("le payload porte l'identifiant de conversation (et le contexte) quand on les fournit", () => {
+    const id = nouvelIdConversation();
+    const p = buildAdminAskPayload(FORM, [], "Q", "brouillon-" + "a".repeat(32), id);
+    expect(p.conversation_id).toBe(id);
+    expect(p.epreuve_id).toBe("brouillon-" + "a".repeat(32));
+    expect("conversation_id" in buildAdminAskPayload(FORM, [], "Q", "e1")).toBe(false);
   });
 });

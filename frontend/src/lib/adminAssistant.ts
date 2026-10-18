@@ -54,7 +54,8 @@ export function buildAdminAskPayload(
   form: AdminEpreuveSnapshot,
   historique: { role: string; content: string }[],
   question: string,
-  epreuve_id?: string
+  epreuve_id?: string,
+  conversation_id?: string
 ): AdminAskPayload {
   const principal = sujetPrincipal(form);
   return {
@@ -64,6 +65,7 @@ export function buildAdminAskPayload(
     // sauvegarde (JSON.stringify omet les membres undefined, mais on évite
     // aussi de créer la clé dans l'objet pour un coup d'œil sans ambiguïté).
     ...(epreuve_id ? { epreuve_id } : {}),
+    ...(conversation_id ? { conversation_id } : {}),
     epreuve: {
       niveau: form.niveau,
       classe: form.classe,
@@ -152,3 +154,67 @@ export function extraireModifications(markdown: string): ModificationsEpreuve {
   }
   return out;
 }
+
+// ---------------------------------------------------------------- mémoire des conversations
+
+/** Identifiant de conversation tiré par le client (32 caractères hexadécimaux) : la création côté serveur est ainsi
+ *  idempotente — une relance après coupure réseau ne crée pas de doublon. */
+export function nouvelIdConversation(): string {
+  const octets = new Uint8Array(16);
+  crypto.getRandomValues(octets);
+  return Array.from(octets, (o) => o.toString(16).padStart(2, "0")).join("");
+}
+
+const CLE_BROUILLON = "assistantAdminBrouillon";
+const BROUILLON_RE = /^brouillon-[0-9a-f]{32}$/;
+
+/** Identifiant RÉSERVÉ du brouillon : une épreuve pas encore enregistrée n'a pas d'identifiant, ses conversations
+ *  sont rangées sous celui-ci (mémorisé : il survit à un rechargement) puis transférées à la première sauvegarde. */
+export function lireBrouillon(stockage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage): string {
+  try {
+    const v = stockage?.getItem(CLE_BROUILLON);
+    if (v && BROUILLON_RE.test(v)) return v;
+  } catch {
+    /* stockage indisponible : identifiant non mémorisé */
+  }
+  const neuf = `brouillon-${nouvelIdConversation()}`;
+  try {
+    stockage?.setItem(CLE_BROUILLON, neuf);
+  } catch {
+    /* idem */
+  }
+  return neuf;
+}
+
+/** Brouillon déjà créé (sans en créer un), ou null. */
+export function brouillonExistant(stockage: Pick<Storage, "getItem"> | null = typeof localStorage === "undefined" ? null : localStorage): string | null {
+  try {
+    const v = stockage?.getItem(CLE_BROUILLON);
+    return v && BROUILLON_RE.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Après transfert vers l'épreuve enregistrée : le prochain brouillon aura un identifiant neuf. */
+export function oublierBrouillon(stockage: Pick<Storage, "removeItem"> | null = typeof localStorage === "undefined" ? null : localStorage) {
+  try {
+    stockage?.removeItem(CLE_BROUILLON);
+  } catch {
+    /* idem */
+  }
+}
+
+/** Une conversation dans la liste (sans ses messages). */
+export interface ConversationResume {
+  id: string;
+  epreuve_id: string;
+  label: string;
+  nb_messages: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/** Au-delà, le serveur refuse (409) : on invite à commencer une nouvelle conversation AVANT d'envoyer. */
+export const MAX_MESSAGES_CONVERSATION = 200;
+export const conversationPleine = (nbMessages: number) => nbMessages + 2 > MAX_MESSAGES_CONVERSATION;

@@ -98,6 +98,13 @@
   réponse (réglage mémorisé), résumé « +3 −1 lignes » par message, bouton Annuler (refusé si le contenu a changé
   depuis), repli manuel, messages rechargés jamais réappliqués, anciens blocs `modification-*` toujours lus (sur
   clic). Tiroir non modal sur grand écran (l'éditeur reste utilisable) ; changer d'épreuve repart d'une conversation vide.
+- **Assistant admin : mémoire des conversations** : plusieurs conversations par épreuve (liste déroulante, la plus
+  récente rouverte à l'ouverture), « Nouvelle conversation » n'efface plus rien, suppression explicite avec
+  confirmation, identifiant de conversation tiré par le client (création idempotente), historique conservé
+  intégralement (plafond explicite de 200 messages au lieu d'une troncature silencieuse à 20). Une épreuve non
+  enregistrée a un brouillon persisté (identifiant réservé `brouillon-<32 hex>`, purgé après 30 jours) transféré à
+  l'épreuve à sa première sauvegarde (`POST /api/admin/assistant/conv/transfer`, idempotent). Anciens points d'accès
+  conservés.
 - **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche

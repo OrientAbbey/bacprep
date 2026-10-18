@@ -174,6 +174,8 @@ export interface AdminAskPayload {
   historique: { role: string; content: string }[];
   epreuve: Record<string, unknown>;
   epreuve_id?: string;
+  /** Conversation à poursuivre ou à créer (identifiant de 32 caractères hexadécimaux tiré par le client). */
+  conversation_id?: string;
 }
 
 export type AdminStreamEvent =

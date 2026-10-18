@@ -7,7 +7,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { CLASSES_SECONDAIRE, EVALUATIONS, NIVEAUX, SERIES_CONNUES, classeLabel } from "../../lib/referentiel";
 import { AdminAssistantPanel } from "./AdminAssistantPanel";
-import type { ModificationFormulaire, ModificationsEpreuve } from "../../lib/adminAssistant";
+import { brouillonExistant, lireBrouillon, oublierBrouillon, type ModificationFormulaire, type ModificationsEpreuve } from "../../lib/adminAssistant";
 import { appliquerEdits, statsLignes, type BlocEdit, type CibleEdit, type EditAppliquee, type PlanEdits, type ResultatApplication } from "../../lib/editsAssistant";
 import { ecrireMode, lireMode, ModeEditeur } from "../../lib/modeEditeur";
 import { authHeaders, Asset, ContentBlock, DocumentFile, EditableSelect, EMPTY_FORM, EpreuveForm, erreurDetail, escapeRegExp, extraireBaliseImage, Field, remplacerLargeur } from "./shared";
@@ -204,7 +204,9 @@ export function EpreuvesPanel({
         `/api/admin/epreuves/${id}`,
         authHeaders(token)
       );
-      setDossier((d) => d + 1);
+      // Rechargement SILENCIEUX de la même épreuve après un enregistrement : même dossier (la conversation de
+      // l'assistant continue). Une AUTRE épreuve ouvre un nouveau dossier.
+      if (formRef.current.id !== detail.id) setDossier((d) => d + 1);
       setForm({
         id: detail.id,
         niveau: detail.niveau,
@@ -298,6 +300,16 @@ export function EpreuvesPanel({
     if (cree) {
       const res = await api.post<{ id: string }>("/api/admin/epreuves", payload, authHeaders(token));
       id = res.id;
+      // Première sauvegarde : les conversations tenues avec l'assistant sur le brouillon suivent l'épreuve.
+      const brouillon = brouillonExistant();
+      if (brouillon) {
+        try {
+          await api.post("/api/admin/assistant/conv/transfer", { de: brouillon, vers: res.id }, authHeaders(token));
+          oublierBrouillon();
+        } catch {
+          /* le transfert sera retenté à la prochaine création ; les conversations restent sur le brouillon */
+        }
+      }
       setForm((f) => ({ ...f, id: res.id }));
     } else {
       await api.put(`/api/admin/epreuves/${form.id}`, payload, authHeaders(token));
@@ -1211,7 +1223,7 @@ export function EpreuvesPanel({
         <AdminAssistantPanel
           form={form}
           statut={statutForm}
-          epreuveId={form.id}
+          contexteId={form.id ?? lireBrouillon()}
           dossier={dossier}
           sujetActif={sujetActif}
           onClose={() => setAssistantOuvert(false)}

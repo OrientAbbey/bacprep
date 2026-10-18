@@ -948,6 +948,127 @@ def t_assistant_edition(page: Page) -> None:
     page.get_by_role("button", name="Fermer l'assistant").click()
 
 
+def t_assistant_memoire(page: Page) -> None:
+    print("\n[8f] Admin : mémoire des conversations de l'assistant (plusieurs, brouillon, transfert)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.evaluate("localStorage.removeItem('assistantAdminBrouillon')")  # départ propre : aucun brouillon mémorisé
+    page.reload()
+    page.get_by_role("tab", name="Épreuves").click()
+    liste = lambda: page.get_by_role("combobox", name="Conversations de cette épreuve")  # noqa: E731
+    options = lambda: liste().locator("option").all_inner_texts()  # noqa: E731
+    # Texte EXACT d'une bulle de la discussion (les <option> de la liste contiennent aussi le titre + une date).
+    def attendre_options(n: int) -> None:
+        for _ in range(60):
+            if len(options()) == n:
+                return
+            page.wait_for_timeout(250)
+
+    bulle = lambda txt: page.get_by_text(re.compile("^" + re.escape(txt) + "$"))  # noqa: E731
+
+    def demander(q: str, attendu: str) -> None:
+        page.get_by_placeholder(re.compile("Pose ta question sur l'épreuve")).fill(q)
+        page.get_by_role("button", name="Envoyer").click()
+        page.get_by_text(re.compile(attendu)).last.wait_for(timeout=20000)
+        page.wait_for_function("() => ![...document.querySelectorAll('button')].some(b => /Envoyer|Send/.test(b.textContent || '') && b.disabled)", timeout=15000)
+        page.wait_for_timeout(300)
+
+    # --- brouillon : épreuve PAS ENCORE enregistrée, déjà mémorisée
+    page.get_by_label("Contenu Markdown").first.fill("La fonctoin f est continue sur R. La suite converge.")
+    page.get_by_role("button", name="Assistant épreuve").click()
+    check("épreuve non enregistrée : aucune conversation au départ", liste().is_disabled() and "Aucune conversation" in options()[0])
+    demander("[edit-vu] première idée du brouillon", "Vu : ")
+    check("brouillon : la conversation est enregistrée et listée", len(options()) == 1 and options()[0].startswith("[edit-vu] première idée"), str(options()))
+    brouillon = page.evaluate("localStorage.getItem('assistantAdminBrouillon')")
+    check("identifiant de brouillon réservé mémorisé (brouillon-<32 hex>)", bool(re.fullmatch(r"brouillon-[0-9a-f]{32}", brouillon or "")), str(brouillon))
+    api_liste = lambda ident: page.request.get(f"{BASE}/api/admin/assistant/conversations/{ident}").json()["conversations"]  # noqa: E731
+    check("côté serveur : la conversation est bien rangée sous le brouillon", len(api_liste(brouillon)) == 1)
+
+    # --- rechargement : rien n'est perdu
+    page.reload()
+    page.get_by_role("tab", name="Épreuves").click()
+    page.get_by_role("button", name="Assistant épreuve").click()
+    page.get_by_text(re.compile("Vu : ")).last.wait_for(timeout=10000)
+    check("après rechargement : la conversation du brouillon est rouverte avec ses messages", len(options()) == 1 and bulle("[edit-vu] première idée du brouillon").count() == 1)
+
+    # --- « Nouvelle conversation » n'efface rien
+    page.get_by_role("button", name="Nouvelle conversation").first.click()
+    check("nouvelle conversation : page blanche", page.get_by_text("Vu : ").count() == 0)
+    check("… et l'ancienne reste dans la liste", len(options()) == 2 and any("première idée" in o for o in options()), str(options()))
+    demander("[edit-vu] seconde idée", "Vu : ")
+    opts = options()
+    check("deux conversations listées, la plus récente d'abord", len(opts) == 2 and opts[0].startswith("[edit-vu] seconde idée") and opts[1].startswith("[edit-vu] première idée"), str(opts))
+    liste().select_option(index=1)
+    bulle("[edit-vu] première idée du brouillon").wait_for(timeout=10000)
+    check("choisir l'ancienne conversation la rouvre (sans mélanger les messages)", bulle("[edit-vu] seconde idée").count() == 0)
+
+    # --- suppression EXPLICITE (confirmée)
+    liste().select_option(index=0)  # la plus récente : « seconde idée »
+    bulle("[edit-vu] seconde idée").wait_for(timeout=10000)
+    page.once("dialog", lambda d: d.dismiss())
+    page.get_by_role("button", name="Supprimer cette conversation").click()
+    page.wait_for_timeout(300)
+    check("suppression refusée dans la boîte de confirmation : rien n'est supprimé", len(options()) == 2)
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="Supprimer cette conversation").click()
+    attendre_options(1)
+    check("suppression confirmée : seule celle-ci disparaît, l'autre est rouverte", len(options()) == 1 and "première idée" in options()[0] and bulle("[edit-vu] seconde idée").count() == 0)
+    check("côté serveur aussi", len(api_liste(brouillon)) == 1)
+
+    # --- première sauvegarde : le brouillon suit l'épreuve
+    def champ(nom: str, valeur: str) -> None:
+        c = page.get_by_label(re.compile(f"^{nom}")).first
+        c.click()
+        c.fill(valeur)
+        page.keyboard.press("Enter")
+
+    page.get_by_role("button", name="Fermer l'assistant").click()
+    champ("Niveau", "Secondaire")
+    champ("Classe", "Terminale")
+    champ("Évaluation", "SEQUENCE 9")
+    champ("Matière", "Philosophie")
+    champ("Année", "2020")
+    page.get_by_role("button", name="C", exact=True).first.click()
+    page.get_by_role("button", name=re.compile("^Enregistrer")).first.click()
+    page.get_by_text(re.compile("Épreuve créée")).first.wait_for(timeout=15000)
+    page.wait_for_timeout(500)
+    eid = next(e["id"] for e in page.request.get(f"{BASE}/api/admin/epreuves").json() if e["evaluation"] == "SEQUENCE 9")
+    check("première sauvegarde : les conversations du brouillon sont transférées à l'épreuve", len(api_liste(eid)) == 1 and len(api_liste(brouillon)) == 0)
+    check("le brouillon est oublié (le suivant sera neuf)", page.evaluate("localStorage.getItem('assistantAdminBrouillon')") is None)
+    page.get_by_role("button", name="Assistant épreuve").click()
+    bulle("[edit-vu] première idée du brouillon").wait_for(timeout=10000)
+    check("l'assistant rouvert sur l'épreuve enregistrée retrouve la conversation du brouillon (et ses messages)", len(options()) == 1 and "première idée" in options()[0] and page.get_by_text("Vu : ").count() >= 1, str(options()))
+
+    # --- poser une question ENRICHIT la conversation rouverte ; enregistrer de nouveau ne la réinitialise pas
+    demander("[edit-vu] après sauvegarde", "Vu : ")
+    check("la question s'ajoute à la conversation rouverte (une seule conversation, deux questions)", len(options()) == 1 and bulle("[edit-vu] première idée du brouillon").count() == 1 and bulle("[edit-vu] après sauvegarde").count() == 1)
+    page.get_by_role("button", name="Fermer l'assistant").click()
+    page.get_by_role("button", name=re.compile("^Enregistrer")).first.click()
+    page.get_by_text(re.compile("Épreuve mise à jour")).first.wait_for(timeout=15000)
+    page.get_by_role("button", name="Assistant épreuve").click()
+    bulle("[edit-vu] après sauvegarde").wait_for(timeout=10000)
+    check("après un nouvel enregistrement : la conversation est intacte", len(options()) == 1 and bulle("[edit-vu] première idée du brouillon").count() == 1, str(options()))
+    # enregistrer PENDANT que le tiroir est ouvert : la conversation affichée n'est pas réinitialisée (même dossier)
+    page.get_by_label("Contenu Markdown").first.click(position={"x": 40, "y": 20})
+    page.keyboard.type(" ajout")
+    page.get_by_role("button", name=re.compile("^Enregistrer")).first.focus()  # le tiroir peut recouvrir le bouton : clavier
+    page.keyboard.press("Enter")
+    for _ in range(40):  # l'enregistrement a bien eu lieu côté serveur
+        d = page.request.get(f"{BASE}/api/admin/epreuves/{eid}").json()
+        if "ajout" in (d.get("sujets") or [{}])[0].get("contenu_markdown", ""):
+            break
+        page.wait_for_timeout(250)
+    page.wait_for_timeout(600)
+    check("épreuve réellement enregistrée tiroir ouvert", "ajout" in (d.get("sujets") or [{}])[0].get("contenu_markdown", ""))
+    check("enregistrer tiroir ouvert : la discussion affichée reste en place", bulle("[edit-vu] après sauvegarde").count() == 1 and len(options()) == 1)
+    page.get_by_role("button", name="Fermer l'assistant").click()
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -1228,7 +1349,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
