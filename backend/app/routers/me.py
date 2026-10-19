@@ -1,13 +1,27 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+import base64
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from ..core import referentiel, store
+from ..core.avatars import (
+    AVATAR_MIME,
+    AVATAR_SIZE,
+    MAX_AVATAR_BYTES,
+    AvatarError,
+    avatar_key,
+    avatar_url,
+    process_avatar,
+    purger_avatar,
+)
 from ..core.logging_config import get_logger
+from ..core.storage import StorageError, get_storage
 from ..core.subscriptions import SCOPE_LABELS, scope_of, subs_to_out
 from ..db import get_db, utc_now
 from ..db_models import (
+    AdminAIConversationORM,
     AIConversationORM,
     ConsultationORM,
     EpreuveORM,
@@ -50,6 +64,7 @@ def profil(db: Session = Depends(get_db), user=Depends(require_user)) -> dict:
         "classe": user.classe,
         "etablissement": user.etablissement,
         "membre_depuis": user.created_at,
+        "avatar_url": avatar_url(user),
         "abonnements": [o.model_dump() for o in subs_to_out(db, subs)],
         "total_depense_fcfa": total_depense,
     }
@@ -227,6 +242,66 @@ def delete_note(note_id: str, db: Session = Depends(get_db), user=Depends(requir
     return {"ok": True}
 
 
+# ---------- Photo de profil ----------
+
+@router.post("/avatar")
+def envoyer_avatar(
+    file: UploadFile = File(...), db: Session = Depends(get_db), user=Depends(require_user)
+) -> dict:
+    """Envoie ou remplace la photo de profil. La validation porte sur le CONTENU (JPEG/PNG/WebP, ni SVG ni image
+    animée, poids et dimensions bornés) ; l'image est recadrée en carré 256×256 et ses métadonnées (EXIF…) sont
+    supprimées avant stockage. Réponse : la nouvelle URL signée."""
+    raw = file.file.read(MAX_AVATAR_BYTES + 1)  # on ne lit jamais plus que la limite + 1 octet
+    try:
+        data = process_avatar(raw)
+    except AvatarError as exc:
+        log.info("Photo refusée (%s) pour %s : %s", exc.code, user.id, exc)
+        if exc.code == "trop_lourde":
+            raise HTTPException(413, "Photo trop volumineuse (2 Mo maximum)") from exc
+        if exc.code == "trop_grande":
+            raise HTTPException(422, "Photo trop grande (4 096 pixels maximum par côté)") from exc
+        if exc.code == "trop_petite":
+            raise HTTPException(422, "Photo trop petite (64 pixels minimum par côté)") from exc
+        if exc.code == "anime":
+            raise HTTPException(415, "Les images animées ne sont pas acceptées") from exc
+        raise HTTPException(415, "Format non pris en charge : envoie une photo JPEG, PNG ou WebP") from exc
+    try:
+        get_storage().put_bytes(avatar_key(user.id), data, AVATAR_MIME)
+    except StorageError as exc:
+        log.error("Stockage de la photo impossible pour %s : %s", user.id, exc)
+        raise HTTPException(503, "Stockage indisponible pour le moment — réessaie") from exc
+    user.avatar_version = abs(user.avatar_version or 0) + 1
+    db.commit()
+    return {"avatar_url": avatar_url(user)}
+
+
+@router.delete("/avatar")
+def supprimer_avatar(db: Session = Depends(get_db), user=Depends(require_user)) -> dict:
+    """Retire la photo de profil (retour aux initiales). Idempotent."""
+    purger_avatar(user)
+    if (user.avatar_version or 0) > 0:
+        user.avatar_version = -user.avatar_version  # « supprimée » : le compteur est conservé (voir UserORM)
+    db.commit()
+    return {"avatar_url": None}
+
+
+def _export_avatar(user) -> dict | None:
+    """Portabilité : la photo elle-même (WebP en base64), pas seulement sa mention."""
+    if (user.avatar_version or 0) <= 0:
+        return None
+    try:
+        octets = get_storage().get_bytes(avatar_key(user.id))
+    except (StorageError, FileNotFoundError, KeyError):
+        return {"presente": True, "contenu_base64": None}
+    return {
+        "presente": True,
+        "mime": AVATAR_MIME,
+        "largeur": AVATAR_SIZE,
+        "hauteur": AVATAR_SIZE,
+        "contenu_base64": base64.b64encode(octets).decode("ascii"),
+    }
+
+
 # ---------- RGPD : portabilité & effacement ----------
 
 
@@ -260,6 +335,7 @@ def export_donnees(db: Session = Depends(get_db), user=Depends(require_user)) ->
             "consent_notes": user.consent_notes,
             "banni": user.banni,
         },
+        "photo_profil": _export_avatar(user),
         "notes": [
             _note_to_out(n, None) | {"epreuve": epreuves.get(n.epreuve_id)}
             for n in db.query(NoteORM).filter(NoteORM.user_id == user.id).all()
@@ -300,6 +376,9 @@ def supprimer_compte(db: Session = Depends(get_db), user=Depends(require_user)) 
     strictement, plus de divergence anonymisation/effacement. La session
     courante et les autres sessions sont révoquées."""
     u_id = user.id
+    purger_avatar(user)
+    # Un admin qui supprime son propre compte emporte aussi ses conversations avec l'assistant (rangées par e-mail).
+    db.query(AdminAIConversationORM).filter(AdminAIConversationORM.email == user.email).delete()
     db.query(SessionORM).filter(SessionORM.user_id == u_id).delete()
     db.query(KickoutNoticeORM).filter(KickoutNoticeORM.user_id == u_id).delete()
     db.query(NoteORM).filter(NoteORM.user_id == u_id).delete()

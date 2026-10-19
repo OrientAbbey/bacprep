@@ -2,9 +2,9 @@
 
 | Niveau | Commande | Base |
 |---|---|---|
-| Backend (338 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
+| Backend (394 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
 | Backend sur **PostgreSQL** | `TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1/bacprep_test pytest` (ajouter `DB_SSLMODE=disable` si le serveur n'a pas SSL) | PostgreSQL (celui de la production) |
-| Frontend (vitest, 175 tests) | `cd frontend && npm test` | — |
+| Frontend (vitest, 212 tests) | `cd frontend && npm test` | — |
 | **Bout en bout** (Chromium bureau + mobile) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
 
 Le scénario de bout en bout (`backend/scripts_dev/e2e_playwright.py`) crée ses données par l'API puis
@@ -29,7 +29,7 @@ nouveau code dessus (`tests/test_migration.py` couvre le cas de la colonne `plan
 
 ## Accessibilité (axe-core)
 `backend/scripts_dev/a11y_axe.py` audite les écrans principaux (accueil, connexion, catalogue, lecteur,
-abonnement, profil, 5 onglets admin, éditeur « Texte et rendu », lecteur en mode pages) en bureau et mobile et échoue sur toute violation d'impact
+abonnement, profil, 5 onglets admin, éditeur « Texte et rendu », lecteur en mode pages, assistant d'épreuve, profil avec photo) en bureau et mobile et échoue sur toute violation d'impact
 « serious » ou « critical » (contraste, rôles ARIA, noms accessibles). Prérequis : serveur de test
 démarré, données créées par `e2e_playwright.py`, `npm i axe-core` (variable `AXE_JS`).
 

@@ -60,6 +60,27 @@ def parcours(page: Page, tag: str) -> None:
     page.goto(f"{e2e.BASE}/profil")
     page.wait_for_selector("text=Abonnements")
     audit(page, f"{tag} profil")
+    # profil AVEC photo et avec un message d'erreur d'envoi affichés
+    import tempfile
+    from io import BytesIO
+
+    from PIL import Image
+
+    def _fichier(nom: str, contenu: bytes) -> str:
+        chemin = os.path.join(tempfile.mkdtemp(), nom)
+        with open(chemin, "wb") as f:
+            f.write(contenu)
+        return chemin
+
+    buf = BytesIO()
+    Image.new("RGB", (300, 300), (30, 90, 160)).save(buf, "PNG")
+    page.locator("input[type=file]").set_input_files(_fichier("p.png", buf.getvalue()))
+    page.locator("img[src*='/api/avatars/']").first.wait_for(timeout=10000)
+    page.locator("input[type=file]").set_input_files(_fichier("faux.png", b"<html>x</html>"))
+    page.get_by_role("alert").first.wait_for(timeout=10000)
+    audit(page, f"{tag} profil avec photo et message d'erreur")
+    page.get_by_role("button", name="Supprimer la photo").click()
+    page.get_by_text("Ajouter une photo").wait_for()
 
 
 def admin(page: Page, tag: str) -> None:

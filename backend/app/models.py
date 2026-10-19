@@ -30,6 +30,8 @@ class UserOut(BaseModel):
     # Consentements (NULL = pas encore demandé, la modale doit s'afficher).
     consent_ia: Optional[bool] = None
     consent_notes: Optional[bool] = None
+    # URL signée de la photo de profil (None = initiales).
+    avatar_url: Optional[str] = None
 
 
 class ConsentementIn(BaseModel):

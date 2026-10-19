@@ -1069,6 +1069,116 @@ def t_assistant_memoire(page: Page) -> None:
     page.get_by_role("button", name="Fermer l'assistant").click()
 
 
+def t_avatar(page: Page) -> None:
+    print("\n[10] Photo de profil : envoi, affichage, refus, repli, suppression, vue admin")
+    import os
+    import tempfile
+    from io import BytesIO
+
+    from PIL import Image
+
+    def fichier(nom: str, contenu: bytes) -> str:
+        chemin = os.path.join(tempfile.mkdtemp(), nom)
+        with open(chemin, "wb") as f:
+            f.write(contenu)
+        return chemin
+
+    def png(couleur, w=640, h=400) -> bytes:
+        b = BytesIO()
+        im = Image.new("RGB", (w, h), couleur)
+        im.paste((255, 255, 255), (w // 2 - 20, 0, w // 2 + 20, h))  # liseré blanc central : survit au recadrage carré
+        im.save(b, "PNG")
+        return b.getvalue()
+
+    email = f"photo.{int(time.time())}@test.cm"
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=email, nom="Photo Test")
+    page.goto(f"{BASE}/profil")
+    lien = page.get_by_role("link", name=re.compile("Profil de"))
+    entete_img = lambda: lien.locator("img")  # noqa: E731
+    check("sans photo : initiales dans l'en-tête, aucune image", lien.inner_text().strip() == "PT" and entete_img().count() == 0)
+    page.get_by_text("Ajouter une photo").wait_for()
+
+    # --- envoi d'un PNG généré (640×400 → carré 256×256)
+    champ = page.locator("input[type=file]")
+    champ.set_input_files(fichier("rouge.png", png((200, 30, 30))))
+    entete_img().wait_for(timeout=10000)
+    page.wait_for_function("() => [...document.images].filter(i => i.src.includes('/api/avatars/')).every(i => i.complete && i.naturalWidth === 256 && i.naturalHeight === 256)", timeout=10000)
+    url1 = entete_img().get_attribute("src")
+    check("après l'envoi : la photo apparaît dans l'en-tête ET sur la page de profil, en 256×256", page.locator("img[src*='/api/avatars/']").count() >= 2 and "v=1" in url1)
+    check("bouton devenu « Changer la photo » + « Supprimer la photo »", page.get_by_text("Changer la photo").is_visible() and page.get_by_role("button", name="Supprimer la photo").is_visible())
+    r = page.request.get(f"{BASE}{url1}")
+    check("l'URL signée est servie en WebP avec cache immuable et ETag", r.status == 200 and r.headers["content-type"] == "image/webp" and "immutable" in r.headers["cache-control"] and r.headers.get("etag") == '"av1"')
+    check("l'image servie est un WebP carré 256×256 sans EXIF", (lambda im: im.size == (256, 256) and not im.getexif())(Image.open(BytesIO(r.body()))))
+    check("revalidation : If-None-Match → 304", page.request.get(f"{BASE}{url1}", headers={"If-None-Match": '"av1"'}).status == 304)
+    page.reload()
+    entete_img().wait_for(timeout=10000)
+    check("la photo survit au rechargement", entete_img().get_attribute("src") == url1)
+
+    # --- refus : côté client (type, poids) puis côté serveur (contenu)
+    champ = page.locator("input[type=file]")
+    champ.set_input_files(fichier("anime.gif", b"GIF89a" + bytes(40)))
+    check("GIF refusé immédiatement côté client (message dans une alerte)", "Format non pris en charge" in page.get_by_role("alert").first.inner_text())
+    bruit = Image.frombytes("RGB", (1300, 1300), os.urandom(1300 * 1300 * 3))
+    b = BytesIO()
+    bruit.save(b, "PNG")
+    champ.set_input_files(fichier("lourde.png", b.getvalue()))
+    check("photo de plus de 2 Mo refusée côté client", "2 Mo" in page.get_by_role("alert").first.inner_text())
+    champ.set_input_files(fichier("faux.png", b"<html><script>alert(1)</script></html>"))
+    page.get_by_role("alert").filter(has_text="JPEG, PNG ou WebP").wait_for(timeout=10000)
+    check("faux PNG (HTML déguisé) refusé par le SERVEUR sur son contenu, message affiché", entete_img().get_attribute("src") == url1)
+
+    # --- anglais : l'indication et le message d'erreur serveur sont traduits
+    page.get_by_role("button", name="EN").first.click()
+    page.get_by_text("Change photo").wait_for()
+    champ.set_input_files(fichier("faux2.png", b"<html>x</html>"))
+    page.get_by_role("alert").filter(has_text="Unsupported format").wait_for(timeout=10000)
+    check("en anglais : libellés et refus serveur traduits", page.get_by_text("JPEG, PNG or WebP, 2 MB maximum").is_visible())
+    page.get_by_role("button", name="FR").first.click()
+    page.get_by_text("Changer la photo").wait_for()
+
+    # --- remplacement : nouvelle version, l'ancienne URL ne marche plus
+    champ.set_input_files(fichier("bleue.png", png((20, 40, 200), 300, 300)))
+    page.wait_for_function("(u) => { const i = [...document.images].find(i => i.src.includes('/api/avatars/') && !i.src.endsWith(u)); return !!i && i.complete && i.naturalWidth === 256 }", arg=url1, timeout=10000)
+    url2 = entete_img().get_attribute("src")
+    check("remplacement : version 2, l'ancienne URL est invalide", "v=2" in url2 and page.request.get(f"{BASE}{url1}").status == 404 and page.request.get(f"{BASE}{url2}").status == 200)
+
+    # --- vue ADMIN : la photo apparaît dans la liste des utilisateurs
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name=re.compile("Utilisateurs")).click()
+    ligne = page.locator("tr", has_text=email)
+    ligne.wait_for(timeout=10000)
+    ligne.locator("img[src*='/api/avatars/']").wait_for(timeout=10000)
+    check("liste admin : la photo de l'élève s'affiche dans sa ligne", ligne.locator("img[src*='/api/avatars/']").count() == 1)
+    page.context.clear_cookies()
+    connexion_eleve(page, email=email, nom="Photo Test")
+
+    # --- repli sur les initiales si le fichier ne se charge pas (404 simulé)
+    page.route("**/api/avatars/**", lambda route: route.fulfill(status=404, body="{}"))
+    page.goto(f"{BASE}/profil")
+    page.get_by_text("Changer la photo").wait_for()
+    page.wait_for_timeout(600)
+    check("image qui ne charge pas : repli sur les initiales (en-tête et profil)", entete_img().count() == 0 and lien.inner_text().strip() == "PT" and page.locator("img[src*='/api/avatars/']").count() == 0)
+    page.unroute("**/api/avatars/**")
+
+    # --- suppression
+    page.goto(f"{BASE}/profil")
+    entete_img().wait_for(timeout=10000)
+    page.get_by_role("button", name="Supprimer la photo").click()
+    page.get_by_text("Ajouter une photo").wait_for()
+    entete_img().wait_for(state="detached", timeout=10000)  # l'en-tête relit l'utilisateur juste après la carte de profil
+    check("suppression : retour aux initiales, ancienne URL invalide", entete_img().count() == 0 and lien.inner_text().strip() == "PT" and page.request.get(f"{BASE}{url2}").status == 404)
+    page.reload()
+    page.get_by_text("Ajouter une photo").wait_for()
+    check("la suppression survit au rechargement", entete_img().count() == 0)
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -1349,7 +1459,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_avatar, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

@@ -237,6 +237,8 @@ export interface AdminUtilisateur {
   id: string;
   nom: string;
   email: string;
+  /** URL signée de la photo de profil (null = initiales). */
+  avatar_url?: string | null;
   niveau: string | null;
   classe: string | null;
   etablissement: string | null;

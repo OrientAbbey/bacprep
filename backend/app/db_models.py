@@ -64,6 +64,11 @@ class UserORM(Base):
     # Dernière connexion RÉELLE (posée à chaque login, jamais effacée par une
     # déconnexion — contrairement à la table `sessions`, purgée au logout).
     derniere_connexion = Column(UTCDateTime, nullable=True)
+    # Photo de profil : > 0 = numéro de version (incrémenté à chaque envoi), repris dans l'URL signée pour invalider
+    # les caches ; 0 = jamais de photo ; < 0 = photo supprimée (le compteur est CONSERVÉ : la version ne revient jamais
+    # en arrière, sinon une nouvelle photo reprendrait l'URL — donc le cache « immutable » — d'une ancienne).
+    # L'image elle-même est dans le stockage objet (`avatars/<id>.webp`).
+    avatar_version = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(UTCDateTime, default=utc_now)
 
 

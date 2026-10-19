@@ -19,6 +19,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..core import admin_session, store
+from ..core.avatars import avatar_url, purger_avatar
 from ..core.search import LIKE_ESCAPE, motif_like
 from ..core.config import EXAMPLE_ADMIN_TOKEN, demo_mode, is_prod
 from ..core.logging_config import get_logger
@@ -531,6 +532,7 @@ def _admin_utilisateur_out(u, notes, convs, consults, subs_actifs, depenses, ses
         "id": u.id,
         "nom": u.nom,
         "email": u.email,
+        "avatar_url": avatar_url(u),
         "niveau": u.niveau,
         "classe": u.classe,
         "etablissement": u.etablissement,
@@ -618,6 +620,7 @@ def admin_supprimer_utilisateur(
     if u.email.lower() in admin_session.allowed_emails(db):
         raise HTTPException(400, "Un compte admin ne peut pas être supprimé (révocation d'admin obligatoire d'abord)")
     details = {"user_id": u.id, "email": u.email, "nom": u.nom}
+    purger_avatar(u)
     db.query(SessionORM).filter(SessionORM.user_id == u.id).delete()
     db.query(KickoutNoticeORM).filter(KickoutNoticeORM.user_id == u.id).delete()
     db.query(NoteORM).filter(NoteORM.user_id == u.id).delete()

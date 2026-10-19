@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   CreditCard,
   Database,
+  Camera,
   Edit3,
   FileText,
   GraduationCap,
+  Loader2,
   LogIn,
   Pencil,
   Plus,
@@ -19,6 +21,7 @@ import type { ComponentType } from "react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import { messageErreur } from "../lib/erreurs";
 import type { ActiviteItem, Note, SubscriptionOut } from "../api/types";
 import { useAuth, type User } from "../auth/AuthProvider";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -27,12 +30,14 @@ import { Skeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { CLASSES_SECONDAIRE, NIVEAUX, classeLabel } from "../lib/referentiel";
 import { formatRelativeTime } from "../lib/time";
-import { getInitials } from "../lib/initials";
+import { controlerAvatar } from "../lib/avatar";
+import { UserAvatar } from "../components/UserAvatar";
 import { tStatic, useT, currentLocale } from "../i18n/I18nProvider";
 
 interface Profil {
   email: string;
   nom: string;
+  avatar_url: string | null;
   niveau: string | null;
   classe: string | null;
   etablissement: string | null;
@@ -85,6 +90,46 @@ export function ProfilePage() {
   const [savingProfil, setSavingProfil] = useState(false);
   const { logout, user, refreshConsentement } = useAuth();
   const { showToast } = useToast();
+  // Photo de profil : envoi / suppression (le serveur valide le contenu réel et recadre en carré 256×256).
+  const [photoEnCours, setPhotoEnCours] = useState(false);
+  const [photoErreur, setPhotoErreur] = useState<string | null>(null);
+
+  async function envoyerPhoto(fichier: File) {
+    const probleme = controlerAvatar(fichier);
+    if (probleme) {
+      setPhotoErreur(t(probleme === "type" ? "profile.photo_err_type" : "profile.photo_err_poids"));
+      return;
+    }
+    setPhotoErreur(null);
+    setPhotoEnCours(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", fichier);
+      const { avatar_url } = await api.upload<{ avatar_url: string | null }>("/api/me/avatar", formData);
+      setProfil((p) => (p ? { ...p, avatar_url } : p));
+      await refreshConsentement(); // l'en-tête relit l'utilisateur : la photo y apparaît aussitôt
+      showToast(t("profile.photo_saved"), "success");
+    } catch (err) {
+      setPhotoErreur(messageErreur(err, t, "profile.photo_err_reseau"));
+    } finally {
+      setPhotoEnCours(false);
+    }
+  }
+
+  async function supprimerPhoto() {
+    setPhotoErreur(null);
+    setPhotoEnCours(true);
+    try {
+      await api.del("/api/me/avatar");
+      setProfil((p) => (p ? { ...p, avatar_url: null } : p));
+      await refreshConsentement();
+      showToast(t("profile.photo_removed"), "success");
+    } catch (err) {
+      setPhotoErreur(messageErreur(err, t, "profile.photo_err_reseau"));
+    } finally {
+      setPhotoEnCours(false);
+    }
+  }
   // Consentement : réglages locaux, synchronisés au compte (révocables à
   // tout moment — pratique RGPD).
   const [consentIa, setConsentIa] = useState<boolean>(user?.consent_ia !== false);
@@ -261,17 +306,47 @@ export function ProfilePage() {
       <aside className="h-fit lg:sticky lg:top-24">
       <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-6">
         <div className="flex items-center gap-4">
-          <div
-            aria-hidden="true"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ink font-mono-tag text-lg font-semibold text-paper"
-          >
-            {getInitials(profil.nom)}
-          </div>
+          <UserAvatar nom={profil.nom} url={profil.avatar_url} className="h-20 w-20 text-2xl" />
           <div className="min-w-0">
             <h1 className="font-serif-brand text-2xl">{profil.nom}</h1>
             <p className="text-sm text-ink-soft">{profil.email}</p>
           </div>
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="relative inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-ink-soft/25 px-4 text-sm text-ink focus-within:ring-2 focus-within:ring-ink hover:bg-highlight-soft">
+            <Camera size={14} strokeWidth={1.75} aria-hidden="true" />
+            {profil.avatar_url ? t("profile.photo_change") : t("profile.photo_add")}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={photoEnCours}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = ""; // permet de rechoisir le même fichier après une erreur
+                if (f) void envoyerPhoto(f);
+              }}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+          </label>
+          {profil.avatar_url && (
+            <button
+              type="button"
+              onClick={() => void supprimerPhoto()}
+              disabled={photoEnCours}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm text-ink-soft hover:text-correction disabled:opacity-50"
+            >
+              <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+              {t("profile.photo_remove")}
+            </button>
+          )}
+          {photoEnCours && <Loader2 size={16} className="animate-spin text-ink-soft" aria-label={t("profile.photo_uploading")} />}
+        </div>
+        <p className="mt-1 text-xs text-slate">{t("profile.photo_hint")}</p>
+        {photoErreur && (
+          <p role="alert" className="mt-1 text-sm text-correction">
+            {photoErreur}
+          </p>
+        )}
         {profil.abonnements.length > 0 ? (
           <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-valide px-3 py-1 font-mono-tag text-[10px] text-paper">
             <CheckCircle2 size={11} strokeWidth={2} aria-hidden="true" />

@@ -42,6 +42,7 @@ from .routers import (
     admin_sauvegardes,
     assistant,
     auth,
+    avatars,
     epreuves,
     files,
     me,
@@ -83,6 +84,21 @@ def _ensure_users_role_column() -> None:
     if "role" not in colonnes:
         with engine.begin() as conn:
             conn.execute(sa_text("ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user'"))
+
+
+def _ensure_users_avatar_version() -> None:
+    """Migration minimale et idempotente : ajoute `users.avatar_version` (photo de profil ; 0 = aucune) aux bases
+    créées avant l'avatar. Même syntaxe `ADD COLUMN … NOT NULL DEFAULT` sur SQLite et PostgreSQL."""
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy import text as sa_text
+
+    try:
+        colonnes = {c["name"] for c in sa_inspect(engine).get_columns("users")}
+    except Exception:
+        return
+    if "avatar_version" not in colonnes:
+        with engine.begin() as conn:
+            conn.execute(sa_text("ALTER TABLE users ADD COLUMN avatar_version INTEGER NOT NULL DEFAULT 0"))
 
 
 def _ensure_epreuve_files_sujet_index() -> None:
@@ -248,6 +264,7 @@ async def lifespan(app: FastAPI):
         _check_prod_config()
     Base.metadata.create_all(bind=engine)
     _ensure_users_role_column()
+    _ensure_users_avatar_version()
     _ensure_epreuve_files_sujet_index()
     _ensure_epreuve_files_document_unique()
     _ensure_subscriptions_plan_id()
@@ -440,6 +457,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(auth.router)
 app.include_router(epreuves.router)
 app.include_router(files.router)
+app.include_router(avatars.router)
 app.include_router(subscriptions.router)
 app.include_router(admin_misc.router)
 app.include_router(admin_epreuves.router)

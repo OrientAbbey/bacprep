@@ -14,6 +14,8 @@ export interface User {
   /** Consentements (null = modale pas encore répondue). */
   consent_ia: boolean | null;
   consent_notes: boolean | null;
+  /** URL signée de la photo de profil (null = initiales). */
+  avatar_url?: string | null;
 }
 
 interface AuthContextValue {

@@ -4,6 +4,7 @@ import { ApiError, api } from "../../api/client";
 import { AdminUtilisateur } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Skeleton } from "../../components/Skeleton";
+import { UserAvatar } from "../../components/UserAvatar";
 import { useToast } from "../../components/Toast";
 import { classeLabel } from "../../lib/referentiel";
 import { formatRelativeTime } from "../../lib/time";
@@ -170,8 +171,13 @@ export function UtilisateursPanel({ token }: { token: string }) {
             {rows.map((u) => (
               <tr key={u.id} className={u.banni ? "bg-correction-soft/40" : undefined}>
                 <td className="py-2 pr-3">
-                  <p className="font-medium">{u.nom || "—"}</p>
-                  <p className="font-mono-tag text-[10px] text-slate">{u.email}</p>
+                  <div className="flex items-center gap-2.5">
+                    <UserAvatar nom={u.nom} url={u.avatar_url} className="h-8 w-8 text-[10px]" />
+                    <div className="min-w-0">
+                      <p className="font-medium">{u.nom || "—"}</p>
+                      <p className="font-mono-tag text-[10px] text-slate">{u.email}</p>
+                    </div>
+                  </div>
                   {u.is_admin && (
                     <span
                       className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-tag text-[10px] ${

@@ -6,6 +6,7 @@ import { useTheme } from "../theme/ThemeProvider";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { useT } from "../i18n/I18nProvider";
 import { getInitials } from "../lib/initials";
+import { UserAvatar } from "./UserAvatar";
 import { Logo } from "./Logo";
 import { NotificationsBell } from "./NotificationsBell";
 import { ConnectivityIndicator } from "./ConnectivityIndicator";
@@ -109,9 +110,9 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                     to="/profil"
                     aria-label={`${getInitials(user.nom)}, ${t("nav.profile_of", { nom: user.nom })}`}
                     title={user.nom}
-                    className="relative flex h-9 w-9 items-center justify-center rounded-full bg-ink font-mono-tag text-[11px] font-semibold text-paper after:absolute after:-inset-1 after:rounded-full after:content-['']"
+                    className="relative flex h-9 w-9 items-center justify-center rounded-full after:absolute after:-inset-1 after:rounded-full after:content-['']"
                   >
-                    {getInitials(user.nom)}
+                    <UserAvatar nom={user.nom} url={user.avatar_url} />
                   </Link>
                 </>
               ) : (
@@ -192,9 +193,7 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
                     <span className="font-mono-tag text-[10px] text-slate">{t("nav.notifications")}</span>
                   </div>
                   <Link to="/profil" className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-highlight-soft">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ink font-mono-tag text-[11px] font-semibold text-paper">
-                      {getInitials(user.nom)}
-                    </span>
+                    <UserAvatar nom={user.nom} url={user.avatar_url} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{user.nom || user.email}</span>
                       <span className="block font-mono-tag text-[10px] text-slate">{t("nav.my_profile")}</span>

@@ -105,6 +105,14 @@
   enregistrée a un brouillon persisté (identifiant réservé `brouillon-<32 hex>`, purgé après 30 jours) transféré à
   l'épreuve à sa première sauvegarde (`POST /api/admin/assistant/conv/transfer`, idempotent). Anciens points d'accès
   conservés.
+- **Photo de profil** : `POST` / `DELETE /api/me/avatar` (multipart). Validation du CONTENU (JPEG, PNG, WebP ; SVG,
+  GIF et images animées refusés ; 2 Mo, 4 096 px, 16 Mpx mesurés sur l'en-tête avant décodage), orientation EXIF
+  appliquée puis métadonnées supprimées (image reconstruite), recadrage carré 256×256, WebP. Stockage via
+  `get_storage()` (S3/local), colonne `users.avatar_version` (micro-migration idempotente), service par URL signée
+  (HMAC, domaine distinct des fichiers d'épreuve) avec `ETag` et cache `immutable` ; la version est strictement
+  croissante (jamais de réutilisation d'URL après suppression). Photo dans l'export RGPD, purgée à la suppression du
+  compte (par l'utilisateur ou l'admin). Affichée dans l'en-tête, le profil et la liste admin, avec repli sur les
+  initiales. Un admin qui supprime son compte emporte aussi ses conversations avec l'assistant.
 - **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche
