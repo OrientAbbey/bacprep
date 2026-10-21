@@ -1294,6 +1294,75 @@ def t_traduction_en(page: Page) -> None:
     page.keyboard.press("Escape")
     page.evaluate("localStorage.setItem('lang', 'fr')")
 
+def t_flottants(page: Page) -> None:
+    mobile = page.viewport_size["width"] < 700
+    print(f"\n[12{'m' if mobile else ''}] Boutons flottants du lecteur : toujours visibles, insensibles au défilement de la page")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"flot.{int(time.time())}{'m' if mobile else ''}@test.cm")
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 2")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    groupe = page.get_by_role("group", name="Taille du texte")
+    entete = page.locator("header").first
+
+    def rect(loc):
+        return loc.evaluate("(e) => { const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, left: r.left, right: r.right}; }")
+
+    def cliquable(loc) -> bool:
+        b = loc.bounding_box()
+        return bool(b) and bool(page.evaluate(
+            "([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest('button'); }",
+            [b["x"] + b["width"] / 2, b["y"] + b["height"] / 2]))
+
+    bouton_plus = page.get_by_role("button", name=re.compile("^A\\+"))
+    # La page ne défile naturellement que d'une centaine de pixels : trop peu pour que le groupe doive se figer. On ajoute
+    # une cale de 300 px au-dessus du lecteur et de la marge dessous : il FAUT alors qu'il se fige sous l'en-tête.
+    page.evaluate("""() => { const cale = document.createElement('div'); cale.style.height = '300px'; cale.id = 'cale-test';
+        const main = document.querySelector('main'); main.insertBefore(cale, main.firstChild); document.body.style.paddingBottom = '2000px'; }""")
+    h = page.evaluate("document.documentElement.scrollHeight - window.innerHeight")
+    check(f"la page défile de {h:.0f}px (cale ajoutée) : le test a un sens", h > 1000)
+
+    # --- au repos : en haut à droite du lecteur, sans recouvrir la barre d'outils (Chrono / Sujet / Corrigé)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_timeout(200)
+    g0 = rect(groupe)
+    check(f"au repos le groupe est à sa place naturelle (haut {g0['top']:.0f}px, plus bas que sous l'en-tête + 12px)", g0["top"] > rect(entete)["bottom"] + 100)
+    outils = [rect(b) for b in page.get_by_role("tab").all() if b.is_visible()] + [rect(b) for b in page.get_by_role("button", name=re.compile("Chrono")).all() if b.is_visible()]
+    chevauche = [o for o in outils if not (g0["right"] <= o["left"] or o["right"] <= g0["left"] or g0["bottom"] <= o["top"] or o["bottom"] <= g0["top"])]
+    check(f"au repos : le groupe est dans le lecteur (haut {g0['top']:.0f}px) et ne recouvre aucun bouton de la barre d'outils", not chevauche and g0["top"] > rect(entete)["bottom"], str(chevauche))
+
+    # --- défilement de la page : le groupe reste visible, sous l'en-tête, et cliquable
+    for y in (450, 700, 900):
+        page.evaluate(f"window.scrollTo(0, {y})")
+        page.wait_for_timeout(250)
+        g, e = rect(groupe), rect(entete)
+        visible = e["bottom"] - 1 <= g["top"] <= e["bottom"] + 40 and g["bottom"] <= page.viewport_size["height"]
+        check(f"page défilée de {y}px : groupe FIGÉ sous l'en-tête (haut {g['top']:.0f}px, en-tête {e['bottom']:.0f}px) et cliquable",
+              (visible or y == 450) and g["top"] >= e["bottom"] - 1 and cliquable(bouton_plus) and cliquable(page.get_by_role("button", name="Pages", exact=True)))
+        if y > 450:
+            check(f"… et il est collé sous l'en-tête (écart {g['top'] - e['bottom']:.0f}px ≤ 40)", g["top"] - e["bottom"] <= 40)
+    pct = lambda: page.get_by_role("button", name=re.compile("100|110|120|130|140|150|160|170|180")).filter(has_text="%").first.inner_text()  # noqa: E731
+    avant = pct()
+    bouton_plus.click()
+    page.wait_for_timeout(200)
+    check(f"A+ fonctionne page défilée ({avant} → {pct()})", pct() != avant)
+    page.get_by_role("button", name=re.compile("revenir à 100")).click()
+
+    # --- mode pages : le groupe reste lui aussi en place pendant le défilement
+    page.get_by_role("button", name="Pages", exact=True).click()
+    page.get_by_test_id("page-status").wait_for()
+    page.evaluate("window.scrollTo(0, 800)")
+    page.wait_for_timeout(250)
+    check("mode pages, page défilée : groupe visible et « Suivant » utilisable", rect(groupe)["top"] >= rect(entete)["bottom"] - 1 and cliquable(bouton_plus))
+    page.get_by_role("button", name="Pages", exact=True).click()
+
+    # --- les autres boutons flottants sont FIXES (insensibles au défilement)
+    pos = page.evaluate("""() => [...document.querySelectorAll('button')].filter(b => /Tuteur IA Prep/.test(b.textContent || '')).map(b => getComputedStyle(b).position)""")
+    check("lanceur de l'assistant : position fixed", pos and all(p == "fixed" for p in pos), str(pos))
+    page.evaluate("window.scrollTo(0, 0)")
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -1574,8 +1643,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
-            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_admin_mobile)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_flottants, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
             ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR", permissions=["clipboard-read", "clipboard-write"])

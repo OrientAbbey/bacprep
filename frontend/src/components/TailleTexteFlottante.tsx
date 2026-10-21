@@ -9,7 +9,10 @@ export function TailleTexteFlottante({ taille, onChange, extra }: { taille: numb
   const bouton =
     "flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-sm font-semibold text-ink hover:bg-highlight-soft disabled:opacity-35 disabled:hover:bg-transparent";
   return (
-    <div className="absolute right-6 top-3 z-20 flex items-center gap-2">
+    // Contrôles FLOTTANTS : posés en haut à droite du lecteur, ils se figent sous l'en-tête quand la page défile
+    // (sticky, hauteur nulle : ils ne poussent rien) — toujours visibles et cliquables, sans masquer la barre d'outils.
+    <div className="pointer-events-none sticky z-20 h-0" style={{ top: "var(--header-h, 4.5rem)" }}>
+    <div className="pointer-events-auto absolute right-6 top-3 flex items-center gap-2">
     {extra}
     <div
       role="group"
@@ -33,6 +36,7 @@ export function TailleTexteFlottante({ taille, onChange, extra }: { taille: numb
         <span aria-hidden="true" className="text-base">A</span>
         <span aria-hidden="true">+</span>
       </button>
+    </div>
     </div>
     </div>
   );

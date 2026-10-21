@@ -1,5 +1,5 @@
 import { Menu, Moon, Search, Sun, X } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { useTheme } from "../theme/ThemeProvider";
@@ -15,6 +15,18 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  // Hauteur de l'en-tête collant, exposée en variable CSS (`--header-h`) : les contrôles flottants qui se figent sous
+  // lui pendant le défilement (A−/A+, « Pages ») s'y calent sans valeur magique, quelle que soit la taille d'écran.
+  const enTeteRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = enTeteRef.current;
+    if (!el) return;
+    const maj = () => document.documentElement.style.setProperty("--header-h", `${el.offsetHeight}px`);
+    maj();
+    const ro = new ResizeObserver(maj);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const { theme, toggleTheme } = useTheme();
   const t = useT();
   const [query, setQuery] = useState("");
@@ -44,7 +56,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-ink-soft/15 bg-paper-raised">
+      <header ref={enTeteRef} className="sticky top-0 z-30 border-b border-ink-soft/15 bg-paper-raised">
         {/* Motif signature n°1 : bandeau tricolore, uniquement ici (AppBar) */}
         <div className="flex h-[3px] w-full" aria-hidden="true">
           <div className="flex-1 bg-valide" />
