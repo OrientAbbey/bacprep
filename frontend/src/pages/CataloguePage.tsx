@@ -228,7 +228,7 @@ export function CataloguePage() {
             <>
               <h1 className="font-serif-brand text-2xl">{t("catalogue.search_title")}</h1>
               <p className="text-sm text-ink-soft">
-                {t("catalogue.results_for")} «&nbsp;<strong>{query}</strong>&nbsp;» — {t("catalogue.all_classes")}
+                {t("catalogue.results_for")} {t("typo.open_quote")}<strong>{query}</strong>{t("typo.close_quote")} — {t("catalogue.all_classes")}
               </p>
             </>
           ) : (
@@ -378,7 +378,7 @@ export function CataloguePage() {
       <section aria-label={modeRecherche ? t("catalogue.search_results") : t("catalogue.exams")} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {erreur && !chargement && (
           <div role="alert" className="col-span-full rounded-lg border border-correction/30 bg-correction-soft p-4 text-correction">
-            Le catalogue n'a pas pu être chargé.{" "}
+            {t("catalogue.load_error")}{" "}
             <button
               type="button"
               onClick={() => loadFirstPage()}

@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import sys
 import time
+import traceback
 
 import httpx
 from playwright.sync_api import Page, expect, sync_playwright
@@ -387,7 +388,9 @@ def t_admin(page: Page) -> None:
     page.goto(f"{BASE}/admin")
     page.wait_for_selector("[role=tablist]")
     francais = ("utilisateurs", "paramètres", "signalements", "sauvegardes", "enregistrer", "supprimer", "statistiques",
-                "déconnexion", "journal d'audit", "aucun ", "nouvelle formule", "créer la formule", "chargement")
+                "déconnexion", "journal d'audit", "aucun ", "nouvelle formule", "créer la formule", "chargement",
+                "annuler", "ajouter", "modifier", "obligatoire", "impossible", "uniquement", "tâche", "portée", "abonnement",
+                "en attente", "en cours", "échec", "banni", "admin racine", "format attendu", "téléverser", "choisir")
     for onglet in ("Exams", "Bulk import", "Backups", "Users", "Plans", "Settings", "Notifications", "Reports", "Log"):
         page.get_by_role("tab", name=re.compile(f"^{onglet}")).first.click()
         page.wait_for_timeout(500)
@@ -1141,7 +1144,11 @@ def t_avatar(page: Page) -> None:
     # --- remplacement : nouvelle version, l'ancienne URL ne marche plus
     champ.set_input_files(fichier("bleue.png", png((20, 40, 200), 300, 300)))
     page.wait_for_function("(u) => { const i = [...document.images].find(i => i.src.includes('/api/avatars/') && !i.src.endsWith(u)); return !!i && i.complete && i.naturalWidth === 256 }", arg=url1, timeout=10000)
-    url2 = entete_img().get_attribute("src")
+    for _ in range(40):  # l'en-tête relit l'utilisateur juste après la carte de profil : on attend SA nouvelle image
+        url2 = entete_img().get_attribute("src")
+        if url2 and url2 != url1:
+            break
+        page.wait_for_timeout(250)
     check("remplacement : version 2, l'ancienne URL est invalide", "v=2" in url2 and page.request.get(f"{BASE}{url1}").status == 404 and page.request.get(f"{BASE}{url2}").status == 200)
 
     # --- vue ADMIN : la photo apparaît dans la liste des utilisateurs
@@ -1178,6 +1185,114 @@ def t_avatar(page: Page) -> None:
     page.get_by_text("Ajouter une photo").wait_for()
     check("la suppression survit au rechargement", entete_img().count() == 0)
 
+
+def t_traduction_en(page: Page) -> None:
+    print("\n[11] Traduction : écrans récents en anglais (vérifications positives + marqueurs français)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+
+    def se_connecter(email: str, nom: str) -> None:
+        """Connexion (le bandeau de consentement est cherché en français) puis passage en anglais."""
+        page.goto(f"{BASE}/connexion")
+        page.evaluate("localStorage.setItem('lang', 'fr')")
+        connexion_eleve(page, email=email, nom=nom)
+        page.evaluate("localStorage.setItem('lang', 'en')")
+
+    se_connecter(f"en.{int(time.time())}@test.cm", "English Test")
+
+    def texte(exclure: str = "") -> str:
+        """Texte visible, SANS les contenus de données (épreuves rendues, réponses du faux LLM, champs saisis)."""
+        return page.evaluate("""(excl) => { const c = document.body.cloneNode(true);
+            if (excl) c.querySelectorAll(excl).forEach(e => e.remove());
+            return c.innerText.toLowerCase().replaceAll("copies & corrigés", ""); }""", exclure)  # la marque reste en français
+
+    MARQUEURS = ("supprimer", "enregistrer", "annuler", "ajouter", "modifier", "chargement", "obligatoire", "impossible", "photo de profil",
+                 "toutes les pages", "page par page", "précédent", "suivant", "abonnement", "épreuve", "sujet ", "corrigé", "aucune ")
+
+    # --- profil : photo
+    page.goto(f"{BASE}/profil")
+    page.get_by_text("Add a photo").wait_for()
+    corps = texte()
+    check("profil EN : « Add a photo » et indication en anglais", "jpeg, png or webp, 2 mb maximum" in corps)
+    check("profil EN : lien de l'en-tête nommé en anglais", page.get_by_role("link", name=re.compile("profile$")).count() >= 1,
+          str([a.get_attribute("aria-label") for a in page.locator("header a[aria-label]").all()]))
+
+    # --- recherche : guillemets typographiques anglais
+    page.goto(f"{BASE}/")
+    page.get_by_placeholder(re.compile("Search", re.I)).first.fill("Math")
+    page.keyboard.press("Enter")
+    page.get_by_text(re.compile("Results for")).first.wait_for(timeout=10000)
+    check("recherche EN : guillemets anglais « “Math” » et pas de « » français", "“" in texte() and "«" not in texte())
+
+    # --- lecteur : méta, bouton Pages et navigation
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 2")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    page.get_by_role("button", name="Pages", exact=True).click()
+    page.get_by_test_id("page-status").wait_for()
+    corps = texte(".prose-exam")
+    check("lecteur EN : « Page 1 of N », « Previous », « Next », « SERIES »", re.search(r"page 1 of \d+", corps) and "previous" in corps and "next" in corps and "series" in corps and "séries" not in corps,
+          f"{corps[:600]!r}")
+    page.get_by_role("button", name="Pages", exact=True).click()
+
+    # --- console admin
+    page.context.clear_cookies()
+    se_connecter(ADMIN_EMAIL, "Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name=re.compile("^Exams")).first.click()
+    check("admin EN · éditeur : modes « Text », « Preview », « Text and preview »", all(page.get_by_role("button", name=n, exact=True).first.is_visible() for n in ("Text", "Preview", "Text and preview")))
+    page.locator("summary").filter(has_text=re.compile("Expected format|format", re.I)).first.click()
+    corps = texte("textarea")
+    check("admin EN · aide « format attendu » entièrement en anglais", "headings" in corps and "anchors" in corps and "titres hiérarchisés" not in corps and "le html brut" not in corps)
+    check("admin EN · onglet de sujet « Paper 1 » et bouton de suppression en anglais", page.get_by_role("tab", name="Paper 1").count() + page.get_by_role("button", name=re.compile("^Paper 1")).count() >= 1)
+    page.get_by_label("Markdown content").first.fill("La fonctoin f est continue.")
+    page.get_by_role("button", name=re.compile("assistant", re.I)).filter(has_text=re.compile("Exam", re.I)).first.click()
+    page.get_by_role("combobox", name="Conversations for this paper").wait_for()
+    check("admin EN · assistant : liste des conversations et interrupteur en anglais", page.get_by_role("switch", name="Apply changes automatically").count() == 1 and "no saved conversation" in texte())
+    page.get_by_placeholder(re.compile("Ask|question", re.I)).fill("[edit-faute] fix it")
+    page.get_by_role("button", name=re.compile("^Send")).click()
+    page.get_by_test_id("assistant-resume").wait_for(timeout=20000)
+    resume = page.get_by_test_id("assistant-resume").last.inner_text()
+    check("admin EN · résumé d'application en anglais (« Applied to paper 1 … lines », « Undo »)", "applied to paper 1" in resume.lower() and "lines" in resume and "undo" in resume.lower(), resume)
+    page.get_by_test_id("assistant-resume").last.get_by_role("button", name="Undo").click()
+    check("admin EN · annulation : « Change undone. »", "Change undone." in page.get_by_test_id("assistant-resume").last.inner_text())
+    page.get_by_role("button", name=re.compile("^Close")).first.click()
+
+    # --- onglets : marqueurs français sur le chrome (hors contenus de données)
+    for onglet in ("Bulk import", "Users", "Plans", "Settings", "Backups", "Notifications", "Reports"):
+        page.get_by_role("tab", name=re.compile(f"^{onglet}")).first.click()
+        page.wait_for_timeout(500)
+        corps = texte("textarea, [role=log], .prose-exam" + (", main li" if onglet == "Plans" else ""))  # Plans : noms/descriptions FR+EN = données saisies
+        restes = [m for m in MARQUEURS if m in corps]
+        check(f"admin EN · « {onglet} » : aucun marqueur français", not restes,
+              f"trouvé : {restes} " + " | ".join(corps[max(0, corps.find(m) - 70):corps.find(m) + 50].replace(chr(10), " ") for m in restes))
+        if onglet == "Bulk import":
+            check("admin EN · import : règles en anglais", "markdown files" in corps and "uniquement" not in corps)
+        if onglet == "Plans":
+            page.get_by_role("button", name=re.compile("New plan")).first.click()
+            corps = texte("textarea, [role=log], main li")
+            check("admin EN · formules : formulaire (« Scope », « cannot be changed ») en anglais", "scope" in corps and "portée" not in corps)
+            page.get_by_role("button", name=re.compile("^Cancel")).first.click()
+        if onglet == "Users":
+            check("admin EN · utilisateurs : « Root admin » et consentements en anglais", "root admin" in corps and "ia oui" not in corps and "admin racine" not in corps,
+                  f"root={'root admin' in corps} ia_oui={'ia oui' in corps} racine={'admin racine' in corps} / {corps[:200]!r}")
+    page.screenshot(path=f"{SHOTS}/16-admin-en-recent.png")
+    # --- cloche : le titre des notifications de publication est traduit à la LECTURE (publication fraîche = la plus récente)
+    eid4 = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 4")
+    assert page.request.post(f"{BASE}/api/admin/epreuves/{eid4}/unpublish").ok
+    assert page.request.post(f"{BASE}/api/admin/epreuves/{eid4}/publish").ok
+    page.context.clear_cookies()
+    se_connecter(f"en2.{int(time.time())}@test.cm", "English Two")
+    page.goto(f"{BASE}/")
+    page.get_by_role("button", name=re.compile("notifications", re.I)).first.click()
+    page.wait_for_timeout(700)
+    corps = texte()
+    check("cloche EN : « New exam available » (titre stocké en français, traduit à la lecture)", "new exam available" in corps and "nouvelle épreuve disponible" not in corps, corps[:300])
+    page.keyboard.press("Escape")
+    page.evaluate("localStorage.setItem('lang', 'fr')")
 
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
@@ -1459,7 +1574,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_avatar, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
@@ -1473,7 +1588,9 @@ def main() -> int:
                 try:
                     fn(page)
                 except Exception as exc:  # noqa: BLE001
-                    check(f"{fn.__name__} (exception)", False, str(exc).splitlines()[0][:200])
+                    # Ligne du scénario fautif (la dernière trame de ce fichier dans la pile d'appels).
+                    lignes = [f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.filename.endswith("e2e_playwright.py")]
+                    check(f"{fn.__name__} (exception)", False, f"ligne {lignes[-1] if lignes else '?'} — " + str(exc).splitlines()[0][:200])
                     try:
                         page.screenshot(path=f"{SHOTS}/ERR-{nom[:6]}-{fn.__name__}.png", timeout=4000)
                     except Exception:  # noqa: BLE001 — page figée : on le dit au lieu de masquer l'échec

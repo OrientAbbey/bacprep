@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { dateLongue, heureCourte } from "../lib/dates";
+import { fr, type TranslationKey } from "../i18n/fr";
 import { tStatic, useT } from "../i18n/I18nProvider";
 import { streamAssistantAsk, type AssistantAskPayload, type AssistantStreamEvent } from "../lib/streaming";
 import { detailServeur, streamWithRetry } from "../lib/streamWithRetry";
@@ -69,13 +70,14 @@ function resumeLabel(text: string): string {
 /** Libellés par défaut à ne PAS conserver comme titre une fois que
  * l'élève a posé sa première question (l'onglet prend alors le titre de
  * la question, bien plus reconnaissable que "Discussion générale"). */
-function isDefaultLabel(label: string): boolean {
-  return (
-    label === "Discussion générale" ||
-    label === "Épreuve entière" ||
-    label === "Passage sélectionné" ||
-    label.startsWith("Passage : ")
-  );
+function isDefaultLabel(label: string, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): boolean {
+  // Libellé par défaut dans la langue COURANTE ou en français (anciennes conversations, et le dictionnaire anglais
+  // est chargé à la demande) ; le suffixe « (2) » ajouté pour distinguer deux discussions identiques est ignoré.
+  const base = label.replace(/ \(\d+\)$/, "");
+  const cles: TranslationKey[] = ["assistant.discussion_generale", "assistant.contexte_epreuve_entiere", "assistant.passage_selectionne"];
+  const connus = [...cles.map((k) => t(k)), ...cles.map((k) => (fr as Record<string, string>)[k]), "Épreuve entière"];
+  const prefixes = [t("assistant.passage_label", { texte: "" }), fr["assistant.passage_label"].replace("{texte}", "")];
+  return connus.includes(base) || prefixes.some((p) => label.startsWith(p));
 }
 
 /** Dédoublonne un libellé d'onglet (« Discussion générale » pris →
@@ -207,7 +209,7 @@ export function AssistantPanel({
             {
               id: "ephemere",
               epreuve_id: epreuveId,
-              label: pendingContext ? "Passage : " + resumeLabel(pendingContext) : t("assistant.discussion_ephemere"),
+              label: pendingContext ? t("assistant.passage_label", { texte: resumeLabel(pendingContext) }) : t("assistant.discussion_ephemere"),
               contexte: pendingContext ?? fullEpreuveContext,
               messages: [],
               created_at: new Date().toISOString(),
@@ -226,7 +228,7 @@ export function AssistantPanel({
           // à la place — l'élève vient expressément pour celle-ci).
           setActiveId(ouvrirConversationId);
         } else if (pendingContext) {
-          await createConversation(pendingContext, labelUnique("Passage : " + resumeLabel(pendingContext), convs));
+          await createConversation(pendingContext, labelUnique(t("assistant.passage_label", { texte: resumeLabel(pendingContext) }), convs));
         } else if (convs.length > 0) {
           setActiveId(convs[convs.length - 1].id);
         } else {
@@ -518,7 +520,7 @@ export function AssistantPanel({
         setConversations((prev) => prev.map((c) => (c.id === conversation.id ? conversation : c)));
         // Premier échange : l'onglet prend le titre de la question de l'élève, dédoublonné contre les onglets
         // restants — lu depuis la ref miroir, jamais depuis la closure figée de l'envoi.
-        if (isDefaultLabel(conversation.label)) {
+        if (isDefaultLabel(conversation.label, t)) {
           const nouveau = labelUnique(resumeLabel(question), conversationsRef.current.filter((c) => c.id !== convId));
           void (async () => {
             try {

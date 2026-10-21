@@ -261,7 +261,7 @@ export function EpreuvesPanel({
     const ref = (referentiel?.[scope] ?? []).map((o) => ({ value: o.code, label: o.label || o.code }));
     const chute: { value: string; label: string }[] =
       scope === "niveau"
-        ? NIVEAUX.map((n) => ({ value: n.code, label: n.label }))
+        ? NIVEAUX.map((n) => ({ value: n.code, label: t(n.cle) }))
         : scope === "classe"
           ? CLASSES_SECONDAIRE.map((c) => ({ value: c.code, label: c.label }))
           : scope === "evaluation"
@@ -340,9 +340,9 @@ export function EpreuvesPanel({
    * est vide : aucune valeur n'est pré-remplie à la place. */
   function obligatoiresManquants(): string[] {
     const manquants: string[] = [];
-    if (!form.niveau.trim()) manquants.push("Niveau");
-    if (!form.classe.trim()) manquants.push("Classe");
-    if (!form.evaluation.trim()) manquants.push("Évaluation");
+    if (!form.niveau.trim()) manquants.push(t("profile.niveau"));
+    if (!form.classe.trim()) manquants.push(t("profile.classe"));
+    if (!form.evaluation.trim()) manquants.push(t("catalogue.f_eval"));
     if (!form.matiere.trim()) manquants.push(t("catalogue.f_subject"));
     if (!form.annee.trim()) manquants.push(t("catalogue.f_year"));
     if (form.filieres.length === 0) manquants.push(t("adm_exams.series_filieres"));
@@ -797,7 +797,7 @@ export function EpreuvesPanel({
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  ["", "Tous", counts.tous],
+                  ["", t("catalogue.all"), counts.tous],
                   ["publie", t("adm_exams.publiees"), counts.publie],
                   ["a_reviser", t("adm_exams.a_reviser"), counts.a_reviser],
                   ["brouillon", "Brouillons", counts.brouillon],
@@ -1062,7 +1062,7 @@ export function EpreuvesPanel({
           <div role="group" aria-label={t("viewer.subjects_aria")} className="flex flex-wrap items-center gap-1.5">
             {form.sujets.map((s, i) => {
               const actif = s.index === sujetActifData.index;
-              const label = `Sujet ${i + 1}`;
+              const label = t("adm_exams.sujet_n", { n: i + 1 });
               return (
                 <div
                   key={s.index}
@@ -1093,8 +1093,8 @@ export function EpreuvesPanel({
                       e.stopPropagation();
                       removeSujet(s.index);
                     }}
-                    aria-label={`Supprimer ${label.toLowerCase()}`}
-                    title={`Supprimer ${label.toLowerCase()}`}
+                    aria-label={t("adm_exams.supprimer_sujet_n", { n: i + 1 })}
+                    title={t("adm_exams.supprimer_sujet_n", { n: i + 1 })}
                     data-no-activate="true"
                     className={`min-h-[44px] self-stretch px-2 text-paper/60 hover:text-correction ${
                       actif ? "" : "text-ink-soft/60 hover:text-correction"

@@ -55,7 +55,7 @@ export function UtilisateursPanel({ token }: { token: string }) {
   }
 
   async function bannir(u: AdminUtilisateur) {
-    const motif = window.prompt(`Motif du bannissement de ${u.email} (optionnel) :`) ?? "";
+    const motif = window.prompt(t("adm_users.motif_bannissement", { email: u.email })) ?? "";
     try {
       await api.post(`/api/admin/utilisateurs/${u.id}/bannir`, { motif }, authHeaders(token));
       showToast(t("adm_users.email_banni_sa_session_est", { email: u.email }), "success");
@@ -185,12 +185,12 @@ export function UtilisateursPanel({ token }: { token: string }) {
                       }`}
                     >
                       <ShieldCheck size={10} strokeWidth={2} aria-hidden="true" />
-                      {u.racine ? "Admin racine" : t("adm_users.admin_delegue")}
+                      {u.racine ? t("adm_users.admin_racine") : t("adm_users.admin_delegue")}
                     </span>
                   )}
                   {u.banni && (
                     <p className="mt-0.5 font-mono-tag text-[10px] text-correction">
-                      BANNI{u.banni_motif ? ` — ${u.banni_motif}` : ""}
+                      {t("adm_users.banni")}{u.banni_motif ? ` — ${u.banni_motif}` : ""}
                     </p>
                   )}
                 </td>
@@ -212,11 +212,11 @@ export function UtilisateursPanel({ token }: { token: string }) {
                 </td>
                 <td className="py-2 pr-3 text-xs">
                   <span className={u.consent_ia === false ? "text-correction" : "text-valide"}>
-                    IA {u.consent_ia === null ? "?" : u.consent_ia ? "oui" : "non"}
+                    {t("adm_users.consent_ia", { etat: u.consent_ia === null ? "?" : u.consent_ia ? t("common.yes") : t("common.no") })}
                   </span>
                   {" · "}
                   <span className={u.consent_notes === false ? "text-correction" : "text-valide"}>
-                    notes {u.consent_notes === null ? "?" : u.consent_notes ? "oui" : "non"}
+                    {t("adm_users.consent_notes", { etat: u.consent_notes === null ? "?" : u.consent_notes ? t("common.yes") : t("common.no") })}
                   </span>
                 </td>
                 <td className="py-2 pr-3 text-right">{u.notes}</td>

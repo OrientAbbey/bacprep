@@ -506,8 +506,7 @@ export function ViewerPage() {
             </summary>
             <div className="border-t border-ink-soft/15 px-4 py-3">
               <p className="font-mono-tag text-xs text-slate">
-                {epreuve.evaluation} {epreuve.annee} · {epreuve.matiere.toUpperCase()} · SÉRIES{" "}
-                {epreuve.filieres.join(",")}
+                {t("viewer.meta_line", { evaluation: epreuve.evaluation, annee: epreuve.annee, matiere: epreuve.matiere.toUpperCase(), series: epreuve.filieres.join(",") })}
                 {epreuve.duree ? ` · ${epreuve.duree}` : ""}
               </p>
               {!user && (
@@ -544,8 +543,7 @@ export function ViewerPage() {
         ) : (
           <>
             <p className="font-mono-tag text-xs text-slate">
-              {epreuve.evaluation} {epreuve.annee} · {epreuve.matiere.toUpperCase()} · SÉRIES{" "}
-              {epreuve.filieres.join(",")}
+              {t("viewer.meta_line", { evaluation: epreuve.evaluation, annee: epreuve.annee, matiere: epreuve.matiere.toUpperCase(), series: epreuve.filieres.join(",") })}
               {epreuve.duree ? ` · ${epreuve.duree}` : ""}
             </p>
 

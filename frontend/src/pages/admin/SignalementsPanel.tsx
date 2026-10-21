@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { Signalement } from "../../api/types";
 import { useToast } from "../../components/Toast";
-import { MOTIF_LABELS } from "../../lib/motifs";
+import { motifLabel } from "../../lib/motifs";
 import { classeLabel } from "../../lib/referentiel";
 import { formatRelativeTime } from "../../lib/time";
 import { authHeaders } from "./shared";
@@ -84,7 +84,7 @@ export function SignalementsPanel({ token }: { token: string }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Flag size={15} strokeWidth={1.75} aria-hidden="true" className={s.statut === "ouvert" ? "text-correction" : "text-slate"} />
                 <p className="font-medium">
-                  {MOTIF_LABELS[s.motif] ?? s.motif} — {s.matiere} {s.annee} ({classeLabel(s.classe)})
+                  {motifLabel(s.motif, t)} — {s.matiere} {s.annee} ({classeLabel(s.classe)})
                 </p>
                 <span
                   className={`ml-auto rounded-full px-2.5 py-0.5 font-mono-tag text-[10px] ${
@@ -94,7 +94,7 @@ export function SignalementsPanel({ token }: { token: string }) {
                   {s.statut === "ouvert" ? t("adm_reports.open") : t("adm_reports.resolved")}
                 </span>
               </div>
-              {s.message && <p className="mt-2 text-sm text-ink-soft">« {s.message} »</p>}
+              {s.message && <p className="mt-2 text-sm text-ink-soft">{t("typo.open_quote")}{s.message}{t("typo.close_quote")}</p>}
               <p className="mt-2 font-mono-tag text-[10px] text-slate">
                 {s.auteur_email} · {formatRelativeTime(s.created_at)} ·{" "}
                 <Link to={`/epreuve/${s.epreuve_id}`} className="underline hover:text-ink">

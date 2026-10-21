@@ -162,7 +162,7 @@ export function PlansPanel({ token }: { token: string }) {
           className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-4 text-sm"
         >
           {edition === null ? <Plus size={15} strokeWidth={1.75} aria-hidden="true" /> : <X size={15} strokeWidth={1.75} aria-hidden="true" />}
-          {edition === null ? t("adm_plans.nouvelle_formule") : "Annuler"}
+          {edition === null ? t("adm_plans.nouvelle_formule") : t("common.cancel")}
         </button>
       </div>
 
@@ -176,7 +176,7 @@ export function PlansPanel({ token }: { token: string }) {
         >
           <div>
             <label htmlFor="plan-scope" className="mb-1 block font-mono-tag text-[10px] text-ink-soft">
-              Portée {edition.id !== null && "(non modifiable)"}
+              {t("adm_plans.portee")} {edition.id !== null && t("adm_plans.non_modifiable")}
             </label>
             <select
               id="plan-scope"
@@ -205,7 +205,7 @@ export function PlansPanel({ token }: { token: string }) {
           </label>
           <div className="sm:col-span-2">
             <button type="submit" className="min-h-[44px] rounded-full bg-ink px-6 text-sm font-medium text-paper">
-              {edition.id === null ? t("adm_plans.creer_la_formule") : "Enregistrer"}
+              {edition.id === null ? t("adm_plans.creer_la_formule") : t("common.save")}
             </button>
           </div>
         </form>
@@ -224,7 +224,7 @@ export function PlansPanel({ token }: { token: string }) {
                 </p>
                 {p.description_fr && <p className="mt-1 text-xs text-ink-soft">{p.description_fr}</p>}
                 <p className="mt-1 text-[11px] text-slate">
-                  {p.nb_abonnements} abonnement(s) · {p.actif ? "visible" : t("adm_plans.masquee")}
+                  {t("adm_plans.nb_abonnements", { n: p.nb_abonnements })} · {p.actif ? t("adm_plans.visible") : t("adm_plans.masquee")}
                   {!p.nom_en && t("adm_plans.pas_de_traduction_anglaise")}
                 </p>
               </div>

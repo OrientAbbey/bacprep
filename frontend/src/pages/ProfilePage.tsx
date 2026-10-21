@@ -350,8 +350,7 @@ export function ProfilePage() {
         {profil.abonnements.length > 0 ? (
           <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-valide px-3 py-1 font-mono-tag text-[10px] text-paper">
             <CheckCircle2 size={11} strokeWidth={2} aria-hidden="true" />
-            {profil.abonnements.length} abonnement{profil.abonnements.length > 1 ? "s" : ""} actif
-            {profil.abonnements.length > 1 ? "s" : ""}
+            {t("profile.active_subscriptions", { n: profil.abonnements.length })}
           </span>
         ) : null}
         <p className="mt-3 text-sm text-slate">
@@ -397,7 +396,7 @@ export function ProfilePage() {
                 <option value="">—</option>
                 {NIVEAUX.map((n) => (
                   <option key={n.code} value={n.code}>
-                    {n.label}
+                    {t(n.cle)}
                   </option>
                 ))}
               </select>
@@ -449,7 +448,7 @@ export function ProfilePage() {
               className="ml-auto flex min-h-[44px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-3 text-xs text-ink-soft hover:border-highlight/50"
             >
               <Pencil size={12} strokeWidth={1.75} aria-hidden="true" />
-              {profil.classe || profil.etablissement ? "Modifier" : t("profile.completer_mes_infos")}
+              {profil.classe || profil.etablissement ? t("profile.modifier") : t("profile.completer_mes_infos")}
             </button>
           </div>
         )}
@@ -678,8 +677,7 @@ function PanneauAbonnements({
               <div className="mt-3 flex items-center gap-3 rounded-lg bg-paper px-4 py-3">
                 <span className="font-serif-brand text-3xl text-ink">{s.epreuves_couvertes}</span>
                 <span className="text-xs text-ink-soft">
-                  épreuve{s.epreuves_couvertes > 1 ? "s" : ""} débloquée
-                  {s.epreuves_couvertes > 1 ? "s" : ""} dans le catalogue
+                  {t("profile.unlocked_exams", { n: s.epreuves_couvertes })}
                 </span>
               </div>
 
@@ -758,7 +756,7 @@ function PanneauNotes({
           )}
           <p className="mt-2 line-clamp-3 text-sm text-ink-soft">{n.contenu.replace(/\s+/g, " ")}</p>
           <p className="mt-2 font-mono-tag text-[10px] text-slate">
-            Modifiée {formatRelativeTime(n.updated_at)}
+            {t("profile.note_modified", { quand: formatRelativeTime(n.updated_at) })}
             {n.epreuve_id && (
               <>
                 {" · "}

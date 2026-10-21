@@ -91,9 +91,9 @@ export function buildAdminAskPayload(
 /** Libellé court de l'épreuve affiché dans le bandeau « Contexte : épreuve
  * en cours » du tiroir (ex. « Mathématiques · 2024 · Terminale · BAC »),
  * avec repli générique si aucun champ n'est rempli. */
-export function resumeEpreuveName(form: AdminEpreuveSnapshot): string {
+export function resumeEpreuveName(form: AdminEpreuveSnapshot, repli = "épreuve en cours"): string {
   const bits = [form.matiere, form.annee, form.classe, form.evaluation].filter((b) => b.trim());
-  return bits.join(" · ") || "épreuve en cours";
+  return bits.join(" · ") || repli;
 }
 
 /** Champs du formulaire d'édition que l'assistant peut proposer de corriger

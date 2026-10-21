@@ -1,3 +1,4 @@
+import { Rich } from "../components/Rich";
 import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { api, ApiError } from "../api/client";
@@ -323,8 +324,7 @@ export function AdminPage() {
 
       {stats?.demo_en_production && (
         <div role="alert" className="rounded-lg border border-correction/40 bg-correction-soft p-3 text-sm text-correction">
-          <strong>{t("adm.demo_mode_actif_en_production")}</strong> : n'importe quel compte peut s'accorder un abonnement
-          gratuit. Mets <code>{t("adm.demo_mode_false")}</code> sur Render.
+          <Rich text={t("adm.demo_alert")} />
         </div>
       )}
       {stats && <StatsPanel stats={stats} />}

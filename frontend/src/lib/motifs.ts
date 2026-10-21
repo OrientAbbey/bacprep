@@ -1,16 +1,18 @@
-/** Motifs de signalement — source unique partagée par la modale élève
- * (SignalementModal) et le back-office (SignalementsPanel admin).
- * Avant : deux listes séparées à maintenir en double. */
+/** Motifs de signalement — source unique partagée par la modale élève (SignalementModal) et le back-office
+ * (SignalementsPanel). Les libellés sont des clés de traduction (`report.reason_*`), jamais du texte figé. */
 import type { MotifSignalement } from "../api/types";
+import type { TranslationKey } from "../i18n/fr";
 
-export const MOTIFS: { value: MotifSignalement; label: string }[] = [
-  { value: "contenu_illisible", label: "Contenu illisible ou mal formaté" },
-  { value: "erreur_enonce", label: "Erreur dans l'énoncé" },
-  { value: "corrige_manquant", label: "Corrigé manquant ou erroné" },
-  { value: "image_cassee", label: "Image cassée ou absente" },
-  { value: "autre", label: "Autre problème" },
+export const MOTIFS: { value: MotifSignalement; cle: TranslationKey }[] = [
+  { value: "contenu_illisible", cle: "report.reason_contenu_illisible" },
+  { value: "erreur_enonce", cle: "report.reason_erreur_enonce" },
+  { value: "corrige_manquant", cle: "report.reason_corrige_manquant" },
+  { value: "image_cassee", cle: "report.reason_image_cassee" },
+  { value: "autre", cle: "report.reason_autre" },
 ];
 
-export const MOTIF_LABELS: Record<string, string> = Object.fromEntries(
-  MOTIFS.map((m) => [m.value, m.label]),
-);
+/** Libellé d'un motif dans la langue courante ; un motif inconnu (ancienne donnée) est affiché tel quel. */
+export function motifLabel(motif: string, t: (key: TranslationKey) => string): string {
+  const m = MOTIFS.find((x) => x.value === motif);
+  return m ? t(m.cle) : motif;
+}

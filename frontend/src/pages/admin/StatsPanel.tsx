@@ -152,11 +152,11 @@ function StorageDonut({ md, image }: { md: number; image: number }) {
       <div className="space-y-1 text-xs">
         <p className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-highlight" aria-hidden="true" />
-          Documents — {formatBytes(md)}
+          {t("adm_stats.documents_taille", { taille: formatBytes(md) })}
         </p>
         <p className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-valide" aria-hidden="true" />
-          Images — {formatBytes(image)}
+          {t("adm_stats.images_taille", { taille: formatBytes(image) })}
         </p>
         <p className="text-slate">{t("adm_stats.total_formatbytes", { formatBytes: formatBytes(total) })}</p>
       </div>

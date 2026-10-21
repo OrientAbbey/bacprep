@@ -179,7 +179,7 @@ export function NotificationsPanel({ token }: { token: string }) {
                   {typeLabel(n.type)}
                 </span>
               </div>
-              {n.message && <p className="mt-2 text-sm text-ink-soft">« {n.message} »</p>}
+              {n.message && <p className="mt-2 text-sm text-ink-soft">{t("typo.open_quote")}{n.message}{t("typo.close_quote")}</p>}
               <p className="mt-2 font-mono-tag text-[10px] text-slate">
                 {n.epreuve_id ? t("adm_notif.epreuve_liee") : ""}
                 {formatRelativeTime(n.created_at)}

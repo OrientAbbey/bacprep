@@ -154,12 +154,12 @@ export function Combobox({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${label} : ${selected ? selected.label : "Tous"}`}
+        aria-label={`${label} : ${selected ? selected.label : t("catalogue.all")}`}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKeyDown}
         className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 py-2 text-left text-sm text-ink transition-colors hover:border-highlight/50"
       >
-        <span className="truncate">{selected ? selected.label : "Tous"}</span>
+        <span className="truncate">{selected ? selected.label : t("catalogue.all")}</span>
         <ChevronDown size={16} strokeWidth={1.75} className="shrink-0 text-ink-soft" aria-hidden="true" />
       </button>
 

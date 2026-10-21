@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..core import epreuve_files, images, referentiel, referentiel_options, signing
+from ..core import epreuve_files, images, messages, referentiel, referentiel_options, signing
 from ..core.logging_config import get_logger
 from ..db import get_db, utc_now
 from ..db_models import (
@@ -461,7 +461,7 @@ def admin_publish(epreuve_id: str, db: Session = Depends(get_db), lock=Depends(r
     log_admin_event(db, epreuve_id, "published", email=lock.email, details={"statut": "publie"})
     db.add(
         NotificationORM(
-            titre="Nouvelle épreuve disponible",
+            titre=messages.TITRE_PUBLICATION,
             message=(
                 f"{e.matiere or 'Sujet'} — {e.evaluation or ''} {e.annee or ''} ({e.classe or ''})"
             ).strip(),

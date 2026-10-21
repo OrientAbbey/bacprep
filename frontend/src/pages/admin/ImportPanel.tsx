@@ -97,18 +97,16 @@ export function ImportPanel({ token }: { token: string }) {
 {t("adm_import.mon_dossier_2023_terminale_mathematiques")}
         </pre>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-ink-soft">
-          <li>Uniquement des fichiers Markdown (<code>{t("adm_import.md")}</code>) et des images — pas de PDF.</li>
+          <li><Rich text={t("adm_import.regle_formats")} /></li>
           <li>
-            Nom de fichier contenant <code>{t("adm_import.corrige")}</code> → corrigé, sinon sujet. La série est extraite
-            du nom (<code>{t("adm_import.serie_d")}</code>, <code>{t("adm_import.bac_d")}</code>…).
+            <Rich text={t("adm_import.regle_noms")} />
           </li>
           <li>
             {t("adm_import.les_doublons_contenu_identique_sont")}
           </li>
-          <li>Les épreuves importées arrivent en <strong>{t("adm_import.brouillon")}</strong> : à relire puis publier.</li>
+          <li><Rich text={t("adm_import.regle_brouillon")} /></li>
           <li>
-            Alternative en ligne de commande sur le serveur :{" "}
-            <code>{t("adm_import.python_m_app_scripts_importer")}</code>.
+            <Rich text={t("adm_import.regle_cli", { cmd: t("adm_import.python_m_app_scripts_importer") })} />
           </li>
         </ul>
 
@@ -139,7 +137,7 @@ export function ImportPanel({ token }: { token: string }) {
         <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
           <div className="flex items-center justify-between">
             <h3 className="font-serif-brand text-lg">
-              Job <span className="font-mono-tag text-xs">{job.id.slice(0, 8)}</span> — {job.filename}
+              {t("adm_import.job")} <span className="font-mono-tag text-xs">{job.id.slice(0, 8)}</span> — {job.filename}
             </h3>
             <span
               className={`rounded-full px-3 py-1 font-mono-tag text-[10px] ${
@@ -150,10 +148,10 @@ export function ImportPanel({ token }: { token: string }) {
                   : "bg-highlight-soft text-ink"
               }`}
             >
-              {job.status === "pending" && "En attente…"}
-              {job.status === "running" && "Traitement en cours…"}
+              {job.status === "pending" && t("adm_import.en_attente")}
+              {job.status === "running" && t("adm_import.en_cours")}
               {job.status === "done" && t("adm_import.termine")}
-              {job.status === "error" && "Erreur"}
+              {job.status === "error" && t("adm_import.erreur")}
             </span>
           </div>
 

@@ -209,29 +209,14 @@ export function FormatAttendu() {
       <div className="mt-2 space-y-1.5 text-xs text-slate">
         <p>{t("adm_shared.un_sujet_corrige_est_redige")}</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>
-            les <strong>{t("adm_shared.titres_hierarchises")}</strong> <code>#</code>, <code>##</code>, <code>###</code> pour
-            structurer les parties ;
-          </li>
-          <li>les paragraphes, <strong>{t("adm_shared.listes")}</strong> à puces ou numérotées et <strong>{t("adm_shared.tableaux")}</strong> Markdown ;</li>
-          <li>
-            les <strong>{t("adm_shared.formules")}</strong> : <code>$…$</code> en ligne, <code>$$…$$</code> en bloc (environnements
-            LaTeX placés <em>{t("adm_shared.dans")}</em> <code>$$…$$</code>) ;
-          </li>
-          <li>
-            les <strong>{t("adm_shared.images")}</strong> <code>{t("adm_shared.legende_api_files")}</code>, avec une largeur d'affichage
-            optionnelle <code>#w=300</code> (le rendu du lecteur la respecte) ;
-          </li>
-          <li>
-            les <strong>{t("adm_shared.ancres")}</strong> <code>{"{#id}"}</code> après un titre pour les renvois entre
-            énoncés ;
-          </li>
+          <li><Rich text={t("adm_shared.fmt_titres")} /></li>
+          <li><Rich text={t("adm_shared.fmt_listes")} /></li>
+          <li><Rich text={t("adm_shared.fmt_formules")} /></li>
+          <li><Rich text={t("adm_shared.fmt_images")} /></li>
+          <li><Rich text={t("adm_shared.fmt_ancres")} /></li>
           <li><Rich text={t("adm_shared.le_code_court_c_c")} /></li>
         </ul>
-        <p>
-          Le HTML brut est ignoré au rendu, et seuls les liens <code>{t("adm_shared.http_s")}</code>, <code>{t("adm_shared.mailto")}</code> et
-          internes sont conservés. Rien d'autre n'est nécessaire : pas d'en-tête, pas de style.
-        </p>
+        <p><Rich text={t("adm_shared.fmt_html")} /></p>
       </div>
     </details>
   );

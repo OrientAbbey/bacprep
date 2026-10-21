@@ -15,9 +15,10 @@ export function classeLabel(code: string): string {
   return CLASSES_SECONDAIRE.find((c) => c.code === code)?.label ?? code;
 }
 
+/** `cle` : clé de traduction du libellé (voir `niveau.*`). */
 export const NIVEAUX = [
-  { code: "SECONDAIRE", label: "Secondaire" },
-  { code: "PRIMAIRE", label: "Primaire (réservé)" },
+  { code: "SECONDAIRE", cle: "niveau.secondaire" },
+  { code: "PRIMAIRE", cle: "niveau.primaire" },
 ] as const;
 
 /** Types d'évaluation connus — miroir de backend/app/core/referentiel.py:EVALUATIONS */

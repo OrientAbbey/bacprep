@@ -483,7 +483,7 @@ export function AdminAssistantPanel({
           {/* Bandeau contexte : rappelle QUELLE épreuve est snapshottée
               (le contenu réel est renvoyé à chaque envoi, jamais figé). */}
           <p className="mt-1.5 font-mono-tag text-[10px] text-ink-soft">
-            {t("adm_ai.contexte_epreuve_en_cours_resumeepreuvename", { resumeEpreuveName: resumeEpreuveName({ ...form, statut }) })}
+            {t("adm_ai.contexte_epreuve_en_cours_resumeepreuvename", { resumeEpreuveName: resumeEpreuveName({ ...form, statut }, t("adm_ai.epreuve_en_cours")) })}
           </p>
           {/* Mémoire : toutes les conversations de cette épreuve (ou de son brouillon), la plus récente d'abord. */}
           <div className="flex items-center gap-1.5 pb-1">

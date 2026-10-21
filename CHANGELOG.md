@@ -113,6 +113,15 @@
   croissante (jamais de réutilisation d'URL après suppression). Photo dans l'export RGPD, purgée à la suppression du
   compte (par l'utilisateur ou l'admin). Affichée dans l'en-tête, le profil et la liste admin, avec repli sur les
   initiales. Un admin qui supprime son compte emporte aussi ses conversations avec l'assistant.
+- **Traduction FR/EN (reliquat)** : balayage par arbre syntaxique (TypeScript) de tous les littéraux, textes JSX et
+  attributs hors `t(...)`, puis correction : aide « Format attendu » (blocs mélangeant français et anglais),
+  Import, Utilisateurs, Formules, Sauvegardes, Stats, Paramètres, profil, catalogue, lecteur (ligne de séries),
+  « Tous », « Écrire », motifs de signalement du back-office, invite de bannissement, guillemets typographiques,
+  niveaux du référentiel, libellés par défaut des discussions de l'assistant (reconnus dans les deux langues). Titre
+  des notifications de publication traduit À LA LECTURE selon `Accept-Language` (y compris les lignes déjà stockées).
+  E2E « écrans récents en anglais » (22 vérifications) et marqueurs français élargis sur les onglets admin.
+  Non traduits : noms de classes et d'évaluations (noms propres du système scolaire), journaux des tâches d'import
+  (serveur), contenus d'épreuves.
 - **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche

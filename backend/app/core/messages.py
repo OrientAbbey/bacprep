@@ -109,6 +109,19 @@ EN: dict[str, str] = {
 }
 
 
+# Notifications AUTOMATIQUES : titre stocké en français (constante unique, utilisée par le code qui crée la
+# notification), traduit à la lecture. Table distincte de `EN` : ce ne sont pas des messages d'erreur HTTP.
+TITRE_PUBLICATION = "Nouvelle épreuve disponible"
+EN_NOTIFICATIONS: dict[str, str] = {TITRE_PUBLICATION: "New exam available"}
+
+
+def traduire_notification(titre: str, accept_language: str | None) -> str:
+    """Titre d'une notification dans la langue du lecteur ; un titre écrit à la main par un admin reste tel quel."""
+    if accept_language and accept_language.lower().startswith("en"):
+        return EN_NOTIFICATIONS.get(titre, titre)
+    return titre
+
+
 def traduire(detail: str, accept_language: str | None) -> str:
     """Version anglaise de `detail` si la langue demandée est l'anglais, sinon `detail` inchangé."""
     if accept_language and accept_language.lower().startswith("en"):

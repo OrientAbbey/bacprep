@@ -39,10 +39,10 @@ type Phase =
   | { etape: "lecture"; job: SauvegardeJob };
 
 function libelleStatut(status: string): string {
-  if (status === "pending") return "En attente…";
-  if (status === "running") return "En cours…";
+  if (status === "pending") return tStatic("adm_import.en_attente");
+  if (status === "running") return tStatic("adm_backup.en_cours");
   if (status === "done") return tStatic("adm_import.termine");
-  if (status === "error") return "Échec";
+  if (status === "error") return tStatic("adm_backup.echec");
   return status;
 }
 
@@ -393,8 +393,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
             </p>
             {s.modifie_le && (
               <p className="text-xs text-slate">
-                {new Date(s.modifie_le).toLocaleString(currentLocale())} · {s.parties.length} partie
-                {s.parties.length > 1 ? "s" : ""}
+                {new Date(s.modifie_le).toLocaleString(currentLocale())} · {t("adm_backup.n_parties", { n: s.parties.length })}
               </p>
             )}
           </div>
@@ -509,7 +508,7 @@ export function SauvegardesPanel({ token }: { token: string }) {
           <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-serif-brand text-lg">
-                Job <span className="font-mono-tag text-xs">{job.id.slice(0, 8)}</span> —{" "}
+                {t("adm_import.job")} <span className="font-mono-tag text-xs">{job.id.slice(0, 8)}</span> —{" "}
                 {job.kind === "export" ? t("adm_backup.kind_export") : t("adm_backup.kind_restore")}
               </h3>
               <span

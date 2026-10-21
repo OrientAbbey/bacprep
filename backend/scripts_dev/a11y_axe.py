@@ -75,7 +75,7 @@ def parcours(page: Page, tag: str) -> None:
     buf = BytesIO()
     Image.new("RGB", (300, 300), (30, 90, 160)).save(buf, "PNG")
     page.locator("input[type=file]").set_input_files(_fichier("p.png", buf.getvalue()))
-    page.locator("img[src*='/api/avatars/']").first.wait_for(timeout=10000)
+    page.locator("main img[src*='/api/avatars/']").first.wait_for(timeout=15000)  # la carte de profil (l'en-tête mobile est replié)
     page.locator("input[type=file]").set_input_files(_fichier("faux.png", b"<html>x</html>"))
     page.get_by_role("alert").first.wait_for(timeout=10000)
     audit(page, f"{tag} profil avec photo et message d'erreur")

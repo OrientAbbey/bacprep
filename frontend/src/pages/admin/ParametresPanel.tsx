@@ -228,7 +228,7 @@ export function ParametresPanel({ token }: { token: string }) {
                             type="button"
                             onClick={() => setEnEdition({ id: o.id, code: o.code, label: o.label === o.code ? "" : o.label })}
                             title={t("adm_params.renommer_cette_option")}
-                            aria-label={`Renommer ${o.label}`}
+                            aria-label={t("adm_params.renommer_option", { label: o.label })}
                             className="relative flex h-7 w-7 items-center justify-center rounded-full text-ink-soft hover:bg-highlight-soft hover:text-highlight-text after:absolute after:-inset-2 after:rounded-full after:content-['']"
                           >
                             <Pencil size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -303,7 +303,7 @@ export function ParametresPanel({ token }: { token: string }) {
       {aSupprimer && (
         <ConfirmDialog
           tone="danger"
-          title={`Supprimer « ${aSupprimer.option.label} » ?`}
+          title={t("adm_params.supprimer_option_titre", { label: aSupprimer.option.label })}
           message={
             aSupprimer.option.en_usage > 0
               ? t("adm_params.en_usage_epreuve_s_utilisent_2", { en_usage: aSupprimer.option.en_usage })

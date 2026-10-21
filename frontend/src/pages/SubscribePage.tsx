@@ -312,7 +312,7 @@ export function SubscribePage() {
         role="alert"
         className="rounded-lg border border-correction/30 bg-correction-soft p-6 text-correction"
       >
-        La grille tarifaire n'a pas pu être chargée.{" "}
+        {t("subscribepage.tarifs_load_error")}{" "}
         <button type="button" onClick={chargerTarifs} className="underline">
           {t("common.retry")}
         </button>
