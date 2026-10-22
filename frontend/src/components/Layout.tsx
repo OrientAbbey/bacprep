@@ -70,7 +70,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
         <div className="flex w-full items-center gap-3 px-4 py-3 md:px-6 lg:px-8">
           <Link to="/" className="flex items-center gap-2">
             <Logo size={32} />
-            <span className="sr-only font-serif-brand text-lg sm:not-sr-only">{t("nav.brand")}</span>
+            <span className="whitespace-nowrap font-serif-brand text-lg max-sm:sr-only">{t("nav.brand")}</span>
           </Link>
 
           <form onSubmit={submitSearch} className="mx-auto hidden max-w-xs flex-1 md:block">
@@ -98,13 +98,13 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={() => setMenuOpen(true)}
               aria-label={t("nav.open_menu")}
               aria-expanded={menuOpen}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-highlight-soft sm:hidden after:absolute after:-inset-1 after:rounded-full after:content-['']"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-highlight-soft lg:hidden after:absolute after:-inset-1 after:rounded-full after:content-['']"
             >
               <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
             </button>
 
-            {/* Navigation BUREAU (visible dès sm) */}
-            <div className="hidden items-center gap-4 sm:flex">
+            {/* Navigation BUREAU (dès lg : en dessous, l'en-tête d'un compte admin n'y tient pas — le burger prend le relais) */}
+            <div className="hidden items-center gap-4 lg:flex">
               <Link to="/" className="hover:text-ink">{t("nav.home")}</Link>
               <Link to="/abonnement" className="hover:text-ink">{t("nav.subscription")}</Link>
               {/* Console admin : réservée aux comptes de la liste blanche
@@ -157,7 +157,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       {/* Tiroir de navigation MOBILE : Accueil, Abonnement, Admin (si admin),
           recherche et compte — masqué à partir de sm (papillon bureau). */}
       {menuOpen && (
-        <div className="fixed inset-0 z-50 sm:hidden" role="dialog" aria-modal="true" aria-label={t("nav.menu")}>
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t("nav.menu")}>
           <div className="absolute inset-0 bg-ink/40" onClick={() => setMenuOpen(false)} aria-hidden="true" />
           <div className="absolute inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-l border-ink-soft/15 bg-paper p-5 shadow-xl">
             <div className="mb-4 flex items-center justify-between">

@@ -1363,6 +1363,30 @@ def t_flottants(page: Page) -> None:
     page.evaluate("window.scrollTo(0, 0)")
 
 
+def t_en_tete_largeurs(page: Page) -> None:
+    print("\n[13] En-tête et console admin : aucun débordement horizontal à toutes les largeurs intermédiaires")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist], nav")
+    for largeur in (360, 480, 600, 640, 700, 767, 768, 820, 900, 1023, 1024, 1100, 1280):
+        page.set_viewport_size({"width": largeur, "height": 800})
+        page.wait_for_timeout(250)
+        for nom, url in (("console admin", "/admin"), ("accueil", "/"), ("profil", "/profil")):
+            page.goto(f"{BASE}{url}")
+            page.wait_for_selector("header")
+            page.wait_for_timeout(250)
+            d = page.evaluate("""() => { const de = document.documentElement; const marque = [...document.querySelectorAll('header a span')].find(e => /Copies/.test(e.textContent || ''));
+                return {exces: de.scrollWidth - window.innerWidth, hauteur_entete: document.querySelector('header').offsetHeight,
+                        marque_lignes: marque && marque.offsetParent ? Math.round(marque.getBoundingClientRect().height / parseFloat(getComputedStyle(marque).lineHeight)) : 0}; }""")
+            check(f"{largeur}px · {nom} : pas de défilement horizontal (excès {d['exces']}px), marque sur une ligne ({d['marque_lignes']}), en-tête {d['hauteur_entete']}px",
+                  d["exces"] <= 0 and d["marque_lignes"] <= 1 and d["hauteur_entete"] <= 80, str(d))
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -1643,7 +1667,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_flottants, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_flottants, t_en_tete_largeurs, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
@@ -1682,3 +1706,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
