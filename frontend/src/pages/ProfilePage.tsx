@@ -21,7 +21,7 @@ import type { ComponentType } from "react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { messageErreur } from "../lib/erreurs";
+import { messageErreurAvecLimite } from "../lib/erreurs";
 import type { ActiviteItem, Note, SubscriptionOut } from "../api/types";
 import { useAuth, type User } from "../auth/AuthProvider";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -110,7 +110,7 @@ export function ProfilePage() {
       await refreshConsentement(); // l'en-tête relit l'utilisateur : la photo y apparaît aussitôt
       showToast(t("profile.photo_saved"), "success");
     } catch (err) {
-      setPhotoErreur(messageErreur(err, t, "profile.photo_err_reseau"));
+      setPhotoErreur(messageErreurAvecLimite(err, t, "profile.photo_err_reseau"));
     } finally {
       setPhotoEnCours(false);
     }
@@ -125,7 +125,7 @@ export function ProfilePage() {
       await refreshConsentement();
       showToast(t("profile.photo_removed"), "success");
     } catch (err) {
-      setPhotoErreur(messageErreur(err, t, "profile.photo_err_reseau"));
+      setPhotoErreur(messageErreurAvecLimite(err, t, "profile.photo_err_reseau"));
     } finally {
       setPhotoEnCours(false);
     }

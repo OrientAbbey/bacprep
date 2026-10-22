@@ -35,3 +35,10 @@ export function messageErreur(err: unknown, t: (key: TranslationKey) => string, 
   if (categorie === "refuse") return detailServeur(err) ?? t(repli);
   return t(CLES[categorie]);
 }
+
+/** Comme `messageErreur`, mais pour une limite (429) on préfère la raison PRÉCISE du serveur (« Trop d'envois de photo —
+ *  réessaie dans une heure ») au message générique pensé pour la connexion. Sans détail serveur : message générique. */
+export function messageErreurAvecLimite(err: unknown, t: (key: TranslationKey) => string, repli: TranslationKey = "net.err_refused"): string {
+  if (categoriser(err) === "limite") return detailServeur(err) ?? t(CLES.limite);
+  return messageErreur(err, t, repli);
+}

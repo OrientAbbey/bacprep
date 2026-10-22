@@ -11,6 +11,7 @@ captures dans /tmp/shots. Code de sortie ≠ 0 si une vérification échoue.
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 import time
@@ -1186,6 +1187,48 @@ def t_avatar(page: Page) -> None:
     check("la suppression survit au rechargement", entete_img().count() == 0)
 
 
+def t_avatar_limite(page: Page) -> None:
+    print("\n[10b] Photo de profil : limitation de fréquence (10 envois par heure et par compte)")
+    import tempfile
+    from io import BytesIO
+
+    from PIL import Image
+
+    b = BytesIO()
+    Image.new("RGB", (200, 200), (30, 120, 60)).save(b, "PNG")
+    chemin = os.path.join(tempfile.mkdtemp(), "p.png")
+    with open(chemin, "wb") as f:
+        f.write(b.getvalue())
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"limite.{int(time.time())}@test.cm", nom="Limite Test")
+    page.goto(f"{BASE}/profil")
+    champ = page.locator("input[type=file]")
+    page.get_by_text("Ajouter une photo").wait_for()
+    for _ in range(10):
+        champ.set_input_files(chemin)
+        for _ in range(60):  # attend la fin de l'envoi (le champ est désactivé pendant l'envoi)
+            page.wait_for_timeout(100)
+            if champ.is_enabled() and page.get_by_role("alert").count() == 0:
+                break
+    check("10 envois acceptés dans l'heure", page.get_by_role("alert").count() == 0 and page.locator("main img[src*='/api/avatars/']").count() >= 1)
+    champ.set_input_files(chemin)
+    page.get_by_role("alert").filter(has_text="Trop d'envois de photo").wait_for(timeout=10000)
+    check("11e envoi : le message du serveur est affiché (« Trop d'envois de photo — réessaie dans une heure »)", True)
+    check("la photo précédente reste affichée", page.locator("main img[src*='/api/avatars/']").count() >= 1)
+    page.get_by_role("button", name="Supprimer la photo").click()  # la suppression n'est pas limitée
+    page.get_by_text("Ajouter une photo").wait_for()
+    check("la suppression reste possible malgré le quota", page.locator("main img[src*='/api/avatars/']").count() == 0)
+    page.evaluate("localStorage.setItem('lang', 'en')")
+    page.reload()
+    page.get_by_text("Add a photo").wait_for()
+    champ = page.locator("input[type=file]")
+    champ.set_input_files(chemin)
+    page.get_by_role("alert").filter(has_text="Too many photo uploads").wait_for(timeout=10000)
+    check("en anglais : « Too many photo uploads — try again in an hour »", True)
+    page.evaluate("localStorage.setItem('lang', 'fr')")
+
+
 def t_traduction_en(page: Page) -> None:
     print("\n[11] Traduction : écrans récents en anglais (vérifications positives + marqueurs français)")
     page.goto("about:blank")
@@ -1345,7 +1388,6 @@ def t_deux_colonnes(page: Page) -> None:
     page.screenshot(path=f"{SHOTS}/14d-deux-colonnes.png")
 
     # --- seuil de bascule : une colonne sous 960 px de largeur de lecture
-    avant_w = page.evaluate(GEO, HOTE)["w"]
     for vw in (1100, 1060):
         page.set_viewport_size({"width": vw, "height": 800})
         page.wait_for_timeout(500)
@@ -1806,7 +1848,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

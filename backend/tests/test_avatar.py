@@ -331,3 +331,78 @@ def test_une_ancienne_url_ne_redevient_jamais_valide_apres_suppression_puis_nouv
     u2 = _envoyer(moi, _png(300, 300, (0, 0, 255))).json()["avatar_url"]
     assert u1 != u2 and "v=1" in u1 and "v=2" in u2
     assert anonyme.get(u1).status_code == 404 and anonyme.get(u2).status_code == 200
+
+
+# ---------- limitation de fréquence et plafond de taille ----------
+
+def _limite_active(monkeypatch):
+    """conftest désactive les limiteurs : on réactive celui des photos, avec un compteur neuf."""
+    from app.routers import me
+
+    monkeypatch.delenv("AVATAR_RATE_LIMIT", raising=False)
+    me._LIMITE_AVATAR._attempts.clear()
+    return me._LIMITE_AVATAR
+
+
+def test_onze_envois_en_une_heure_refuses_par_compte(moi, monkeypatch):
+    limite = _limite_active(monkeypatch)
+    try:
+        for i in range(10):
+            assert _envoyer(moi, _png(300, 300, (i * 20, 40, 90))).status_code == 200, i
+        r = _envoyer(moi, _png())
+        assert r.status_code == 429 and r.json()["detail"] == "Trop d'envois de photo — réessaie dans une heure"
+        en = moi.post("/api/me/avatar", files={"file": ("p.png", _png(), "image/png")}, headers={"Accept-Language": "en"})
+        assert en.status_code == 429 and en.json()["detail"] == "Too many photo uploads — try again in an hour"
+        # le compte voisin n'est pas touché ; la suppression ne compte pas
+        autre = _eleve(f"limite.{uuid.uuid4().hex[:8]}@test.cm")
+        assert _envoyer(autre, _png()).status_code == 200
+        assert moi.delete("/api/me/avatar").status_code == 200
+    finally:
+        limite._attempts.clear()
+
+
+def test_les_refus_comptent_aussi(moi, monkeypatch):
+    """Décoder une image coûte du CPU : sonder le décodeur avec des fichiers invalides use le quota."""
+    limite = _limite_active(monkeypatch)
+    try:
+        for _ in range(10):
+            assert _envoyer(moi, b"<html>x</html>").status_code == 415
+        assert _envoyer(moi, _png()).status_code == 429  # même une photo valide est refusée : quota épuisé
+    finally:
+        limite._attempts.clear()
+
+
+def test_le_quota_se_reconstitue_apres_une_heure(moi, monkeypatch):
+    import app.core.rate_limit as rl
+
+    limite = _limite_active(monkeypatch)
+    horloge = [1000.0]
+    monkeypatch.setattr(rl.time, "monotonic", lambda: horloge[0])
+    try:
+        for _ in range(10):
+            assert _envoyer(moi, _png()).status_code == 200
+        assert _envoyer(moi, _png()).status_code == 429
+        horloge[0] += 3599
+        assert _envoyer(moi, _png()).status_code == 429  # presque une heure : toujours bloqué
+        horloge[0] += 2
+        assert _envoyer(moi, _png()).status_code == 200  # fenêtre écoulée
+    finally:
+        limite._attempts.clear()
+
+
+def test_corps_trop_gros_refuse_avant_toute_lecture(moi, visiteur):
+    gros = b"\x89PNG" + bytes(3 * 1024 * 1024)
+    r = moi.post("/api/me/avatar", files={"file": ("x.png", gros, "image/png")})
+    assert r.status_code == 413 and "2 Mo" in r.json()["detail"]
+    en = moi.post("/api/me/avatar", files={"file": ("x.png", gros, "image/png")}, headers={"Accept-Language": "en"})
+    assert en.status_code == 413 and en.json()["detail"] == "Photo too large (2 MB maximum)"
+    # refusé AVANT l'authentification : un visiteur ne peut pas faire lire un gros corps au serveur
+    assert visiteur.post("/api/me/avatar", files={"file": ("x.png", gros, "image/png")}).status_code == 413
+    assert moi.get("/api/auth/me").json()["avatar_url"] is None
+
+
+def test_un_fichier_a_la_limite_passe_le_plafond_de_corps(moi):
+    """2 Mo de fichier + enveloppe multipart restent sous le plafond de corps ; c'est alors la route qui tranche."""
+    limite = b"\xff\xd8\xff" + bytes(2 * 1024 * 1024 - 3)
+    r = moi.post("/api/me/avatar", files={"file": ("x.jpg", limite, "image/jpeg")})
+    assert r.status_code == 415  # 2 Mo pile : pas « trop lourd », mais pas une image décodable

@@ -127,6 +127,9 @@
   le passage lu est conservé). Une cale invisible rend atteignable la dernière page quand le nombre de colonnes est impair.
 - **Boutons flottants** A−/A+ et « Pages » : collés sous l'en-tête quand la page défile (sticky, `--header-h` mesuré).
 - **En-tête** : navigation « bureau » dès 1024 px (burger en dessous) — fin du +3 px de défilement horizontal à 640 px.
+- **Photo de profil : limites d'abus** : 10 envois par heure et par compte (les refus comptent ; `AVATAR_RATE_LIMIT=0`
+  désactive en test) ; corps de requête plafonné sur `Content-Length` (2 Mo + enveloppe) AVANT toute lecture, y compris
+  pour un visiteur non connecté ; le message précis du serveur est affiché (429), en français et en anglais.
 - **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche

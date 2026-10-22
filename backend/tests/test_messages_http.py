@@ -12,10 +12,14 @@ APP = Path(__file__).resolve().parents[1] / "app"
 
 
 def _messages_statiques() -> set[str]:
-    """Tous les détails statiques de `HTTPException(code, "texte")` des routeurs et du coeur."""
+    """Tous les détails statiques de `HTTPException(code, "texte")` des routeurs et du coeur, ainsi que les messages des
+    limiteurs (`SlidingWindowLimiter(message="…")` et sa valeur par défaut) : ils finissent eux aussi dans un `detail` 429
+    que le gestionnaire d'erreurs traduit selon Accept-Language."""
     trouves: set[str] = set()
     for f in glob.glob(str(APP / "routers" / "*.py")) + glob.glob(str(APP / "core" / "*.py")):
         source = Path(f).read_text(encoding="utf-8")
+        for m in re.finditer(r'\bmessage(?::\s*str)?\s*=\s*"((?:[^"\\\n]|\\.)*)"', source):
+            trouves.add(json.loads('"' + m.group(1) + '"'))
         for m in re.finditer(r'HTTPException\(\s*(?:status_code=)?\d{3},\s*(?:detail=)?\(?\s*("(?:[^"\\\n]|\\.)*"(?:\s*\n\s*"(?:[^"\\\n]|\\.)*")*)', source):
             parts = re.findall(r'"((?:[^"\\\n]|\\.)*)"', m.group(1))
             trouves.add("".join(json.loads('"' + p + '"') for p in parts))

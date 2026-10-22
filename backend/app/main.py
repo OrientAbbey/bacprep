@@ -454,6 +454,22 @@ async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Erreur interne du serveur"})
 
 
+# Envoi de photo : FastAPI lit TOUT le corps multipart avant d'exécuter la route (et avant l'authentification). On refuse donc
+# sur `Content-Length` avant toute lecture : fichier de 2 Mo + enveloppe multipart. (Un corps sans Content-Length — transfert
+# fragmenté — n'est pas plafonné ici ; la route, elle, ne décode jamais plus de 2 Mo + 1 octet.)
+_MAX_CORPS_AVATAR = 2 * 1024 * 1024 + 64 * 1024
+
+
+@app.middleware("http")
+async def plafonner_corps_avatar(request: Request, call_next):
+    if request.method == "POST" and request.url.path == "/api/me/avatar":
+        longueur = request.headers.get("content-length", "")
+        if longueur.isdigit() and int(longueur) > _MAX_CORPS_AVATAR:
+            detail = messages.traduire("Photo trop volumineuse (2 Mo maximum)", request.headers.get("accept-language"))
+            return JSONResponse({"detail": detail}, status_code=413)
+    return await call_next(request)
+
+
 app.include_router(auth.router)
 app.include_router(epreuves.router)
 app.include_router(files.router)

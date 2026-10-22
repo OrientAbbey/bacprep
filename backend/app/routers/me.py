@@ -17,6 +17,7 @@ from ..core.avatars import (
     purger_avatar,
 )
 from ..core.logging_config import get_logger
+from ..core.rate_limit import SlidingWindowLimiter
 from ..core.storage import StorageError, get_storage
 from ..core.subscriptions import SCOPE_LABELS, scope_of, subs_to_out
 from ..db import get_db, utc_now
@@ -244,6 +245,16 @@ def delete_note(note_id: str, db: Session = Depends(get_db), user=Depends(requir
 
 # ---------- Photo de profil ----------
 
+# Envois de photo : 10 par heure et par COMPTE (les refus comptent : décoder une image coûte du CPU, on ne laisse pas
+# sonder le décodeur). `AVATAR_RATE_LIMIT=0` désactive (tests automatisés), comme les autres limiteurs.
+_LIMITE_AVATAR = SlidingWindowLimiter(
+    max_attempts=10,
+    window_seconds=3600,
+    message="Trop d'envois de photo — réessaie dans une heure",
+    env_switch="AVATAR_RATE_LIMIT",
+)
+
+
 @router.post("/avatar")
 def envoyer_avatar(
     file: UploadFile = File(...), db: Session = Depends(get_db), user=Depends(require_user)
@@ -251,6 +262,7 @@ def envoyer_avatar(
     """Envoie ou remplace la photo de profil. La validation porte sur le CONTENU (JPEG/PNG/WebP, ni SVG ni image
     animée, poids et dimensions bornés) ; l'image est recadrée en carré 256×256 et ses métadonnées (EXIF…) sont
     supprimées avant stockage. Réponse : la nouvelle URL signée."""
+    _LIMITE_AVATAR.check(user.id)
     raw = file.file.read(MAX_AVATAR_BYTES + 1)  # on ne lit jamais plus que la limite + 1 octet
     try:
         data = process_avatar(raw)
