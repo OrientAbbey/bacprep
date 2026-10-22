@@ -122,6 +122,11 @@
   E2E « écrans récents en anglais » (22 vérifications) et marqueurs français élargis sur les onglets admin.
   Non traduits : noms de classes et d'évaluations (noms propres du système scolaire), journaux des tâches d'import
   (serveur), contenus d'épreuves.
+- **Lecture en deux colonnes** : dès 960 px de largeur de lecture, une page affiche deux colonnes (livre ouvert) ; en
+  dessous, une seule (la bascule se fait aussi à la volée : taille du texte, redimensionnement, tiroir de l'assistant,
+  le passage lu est conservé). Une cale invisible rend atteignable la dernière page quand le nombre de colonnes est impair.
+- **Boutons flottants** A−/A+ et « Pages » : collés sous l'en-tête quand la page défile (sticky, `--header-h` mesuré).
+- **En-tête** : navigation « bureau » dès 1024 px (burger en dessous) — fin du +3 px de défilement horizontal à 640 px.
 - **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche

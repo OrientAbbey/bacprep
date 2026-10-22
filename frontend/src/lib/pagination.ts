@@ -28,10 +28,33 @@ export function ecrireAffichage(a: Affichage, stockage: Pick<Storage, "setItem">
   }
 }
 
-/** Nombre de colonnes (pages) à partir de la largeur défilable : n colonnes mesurent n·largeur + (n−1)·écart. */
-export function nombrePages(largeurDefilable: number, largeur: number, ecart = ECART_PAGES): number {
-  if (!(largeur > 0) || !Number.isFinite(largeurDefilable)) return 1;
-  return Math.max(1, Math.round((largeurDefilable + ecart) / (largeur + ecart)));
+/** Largeur de lecture à partir de laquelle une page affiche DEUX colonnes (comme un livre ouvert) : en dessous, des
+ *  colonnes de moins de ~460 px deviendraient inconfortables (lignes trop courtes, formules à l'étroit). */
+export const LARGEUR_DEUX_COLONNES = 960;
+
+export function colonnesPourLargeur(largeurPage: number): 1 | 2 {
+  return largeurPage >= LARGEUR_DEUX_COLONNES ? 2 : 1;
+}
+
+/** Largeur d'une colonne quand une page de `largeurPage` en porte `colonnes` séparées par `ecart`. */
+export function largeurColonne(largeurPage: number, colonnes: number, ecart = ECART_PAGES): number {
+  return (largeurPage - (colonnes - 1) * ecart) / colonnes;
+}
+
+/** Nombre de PAGES à partir de la largeur défilable du flux (n colonnes mesurent n·colonne + (n−1)·écart). Avec deux
+ *  colonnes par page, un nombre impair de colonnes laisse la dernière page à moitié vide : elle compte quand même. */
+export function nombrePages(largeurDefilable: number, largeurPage: number, ecart = ECART_PAGES, colonnes = 1): number {
+  if (!(largeurPage > 0) || !Number.isFinite(largeurDefilable)) return 1;
+  const col = largeurColonne(largeurPage, colonnes, ecart);
+  const nbColonnes = Math.max(1, Math.round((largeurDefilable + ecart) / (col + ecart)));
+  return Math.max(1, Math.ceil(nbColonnes / colonnes));
+}
+
+/** Position (px) du dernier point que la fenêtre doit pouvoir atteindre : fin de la dernière page, même incomplète.
+ *  Une cale invisible posée là rend la dernière page défilable jusqu'à son numéro (sinon `scrollLeft` serait bridé et
+ *  la dernière page, à une seule colonne, s'afficherait décalée sur la précédente). */
+export function finDernierePage(pages: number, largeurPage: number, ecart = ECART_PAGES): number {
+  return Math.max(0, pages * (largeurPage + ecart) - ecart);
 }
 
 /** Ramène un numéro de page (0-based) dans [0, total − 1]. */

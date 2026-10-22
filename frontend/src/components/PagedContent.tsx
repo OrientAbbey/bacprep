@@ -5,16 +5,18 @@ import {
   actionClavier,
   ancrePourPage,
   bornerPage,
+  colonnesPourLargeur,
   directionBalayage,
   ECART_PAGES,
   ElementPage,
+  finDernierePage,
   nombrePages,
   pagePourAncre,
 } from "../lib/pagination";
 
-/** Lecture page par page : le contenu est mis en colonnes CSS de la hauteur de la fenêtre (une colonne = une page) ;
- *  tourner la page = faire défiler la fenêtre d'une colonne. Pas de transform : les coordonnées des sélections
- *  (SelectionBar) restent exactes.
+/** Lecture page par page : le contenu est mis en colonnes CSS de la hauteur de la fenêtre ; une page = UNE colonne sur
+ *  petit écran, DEUX colonnes (livre ouvert) dès 960 px de large. Tourner la page = faire défiler la fenêtre d'une
+ *  page. Pas de transform : les coordonnées des sélections (SelectionBar) restent exactes.
  *
  *  - `reflow` : change quand la mise en page change sans que le contenu change (taille du texte…) → on retrouve,
  *    grâce à une ancre (offset source du premier bloc de la page), la page où ce passage se trouve maintenant ;
@@ -41,6 +43,7 @@ export function PagedContent({
   const ancre = useRef<number | null>(null);
   const toucher = useRef<{ x: number; y: number } | null>(null);
   const pas = dim.w + ECART_PAGES;
+  const colonnes = colonnesPourLargeur(dim.w);
 
   /** Chaque bloc source et la page où il commence (mesure du DOM : appelée aux changements de page seulement). */
   const mesurer = useCallback((): ElementPage[] => {
@@ -113,12 +116,14 @@ export function PagedContent({
   useLayoutEffect(() => {
     const h = hote.current;
     if (!h || dim.w <= 0) return;
-    const n = nombrePages(h.scrollWidth, dim.w);
+    // On mesure le FLUX (colonnes de débordement comprises), pas la fenêtre : la cale de fin de page, posée dans la
+    // fenêtre, fausserait sinon la mesure qui sert à la placer.
+    const n = nombrePages(flux.current?.scrollWidth ?? h.scrollWidth, dim.w, ECART_PAGES, colonnes);
     totalRef.current = n;
     setTotal(n);
     const cible = ancre.current !== null ? pagePourAncre(mesurer(), ancre.current) : pageRef.current;
     poser(bornerPage(cible, n));
-  }, [dim, reflow, tick, mesurer, poser]);
+  }, [dim, colonnes, reflow, tick, mesurer, poser]);
 
   // Défilement non voulu (recherche dans la page, focus sur un lien d'une autre page) : la page affichée suit.
   const surDefilement = () => {
@@ -168,16 +173,26 @@ export function PagedContent({
         style={{ touchAction: "pan-y pinch-zoom" }}
         className="min-h-0 flex-1 overflow-hidden"
       >
-        <div
-          ref={flux}
-          className="paged-flux"
-          style={
-            dim.w > 0
-              ? ({ width: dim.w, height: dim.h, columnWidth: dim.w, columnGap: ECART_PAGES, "--page-h": `${dim.h}px` } as React.CSSProperties)
-              : { visibility: "hidden" }
-          }
-        >
-          {children}
+        <div className="relative" style={{ width: dim.w || undefined }}>
+          <div
+            ref={flux}
+            className="paged-flux"
+            data-colonnes={colonnes}
+            style={
+              dim.w > 0
+                ? ({ width: dim.w, height: dim.h, columnCount: colonnes, columnGap: ECART_PAGES, "--page-h": `${dim.h}px` } as React.CSSProperties)
+                : { visibility: "hidden" }
+            }
+          >
+            {children}
+          </div>
+          {/* Cale invisible : avec deux colonnes par page, un nombre IMPAIR de colonnes laisserait la dernière page
+              incomplète, donc non atteignable (scrollLeft bridé) ; la cale prolonge la zone défilable jusqu'à elle. */}
+          <span
+            aria-hidden="true"
+            data-testid="cale-fin-de-page"
+            style={{ position: "absolute", top: 0, left: Math.max(0, finDernierePage(total, dim.w) - 1), width: 1, height: 1, pointerEvents: "none" }}
+          />
         </div>
       </div>
       <nav aria-label={t("viewer.page_nav_aria")} className="mt-2 flex shrink-0 items-center justify-center gap-3 sm:gap-8">

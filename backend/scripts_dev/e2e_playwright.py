@@ -1294,6 +1294,145 @@ def t_traduction_en(page: Page) -> None:
     page.keyboard.press("Escape")
     page.evaluate("localStorage.setItem('lang', 'fr')")
 
+def t_deux_colonnes(page: Page) -> None:
+    print("\n[4h] Lecture page par page : deux colonnes (livre ouvert) sur grand écran")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"col2.{int(time.time())}@test.cm")
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 2")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    HOTE = "#panel-epreuve [role=group][tabindex='0']"
+    page.get_by_role("button", name="Pages", exact=True).click()
+    statut = page.get_by_test_id("page-status")
+    statut.wait_for()
+    hote = page.locator(HOTE)
+
+    def pages() -> tuple[int, int]:
+        m = re.search(r"Page (\d+) / (\d+)", statut.text_content())
+        return int(m.group(1)), int(m.group(2))
+
+    def colonnes() -> int:
+        return int(page.locator(".paged-flux").get_attribute("data-colonnes"))
+
+    def attendre(n_cols: int) -> None:
+        for _ in range(40):
+            if colonnes() == n_cols:
+                return
+            page.wait_for_timeout(150)
+        page.wait_for_timeout(300)
+
+    QUESTIONS = """(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect();
+        return [...h.querySelectorAll('strong')].filter(e => /^Question \\d+/.test(e.textContent)).map(e => { const r = e.getBoundingClientRect();
+          return { n: Number(e.textContent.match(/\\d+/)[0]), left: Math.round(r.left - hr.left), top: Math.round(r.top) }; })
+          .filter(q => q.left >= -1 && q.left < hr.width); }"""
+    GEO = """(sel) => { const h = document.querySelector(sel); const f = h.querySelector('.paged-flux'); const hr = h.getBoundingClientRect();
+        return { w: hr.width, sl: h.scrollLeft, sw: f.scrollWidth, cale: h.querySelector('[data-testid=cale-fin-de-page]').offsetLeft }; }"""
+
+    # --- deux colonnes côte à côte, dans l'ordre de lecture
+    check("bureau : deux colonnes par page", colonnes() == 2)
+    hote.focus()
+    page.keyboard.press("PageDown")
+    qs = page.evaluate(QUESTIONS, HOTE)
+    gauches = sorted({q["left"] for q in qs})
+    g = page.evaluate(GEO, HOTE)
+    col = (g["w"] - 48) / 2
+    check(f"la page montre deux bandes de texte (x = {gauches}), la seconde décalée d'une colonne + écart ({col + 48:.0f}px)",
+          len(gauches) == 2 and abs((gauches[1] - gauches[0]) - (col + 48)) <= 3, str(qs[:6]))
+    ordre = [q["n"] for q in sorted(qs, key=lambda q: (q["left"] > col / 2, q["top"]))]
+    check(f"ordre de lecture : colonne de gauche puis colonne de droite, sans trou ({ordre[0]}…{ordre[-1]})", ordre == list(range(ordre[0], ordre[0] + len(ordre))), str(ordre))
+    n2 = pages()[1]
+    page.screenshot(path=f"{SHOTS}/14d-deux-colonnes.png")
+
+    # --- seuil de bascule : une colonne sous 960 px de largeur de lecture
+    avant_w = page.evaluate(GEO, HOTE)["w"]
+    for vw in (1100, 1060):
+        page.set_viewport_size({"width": vw, "height": 800})
+        page.wait_for_timeout(500)
+        w = page.evaluate(GEO, HOTE)["w"]
+        attendu = 2 if w >= 960 else 1
+        attendre(attendu)
+        check(f"viewport {vw}px (lecture {w:.0f}px) : {attendu} colonne(s) par page", colonnes() == attendu)
+    n1 = pages()[1]
+    check(f"une colonne donne plus de pages que deux ({n1} contre {n2})", n1 > n2)
+
+    # --- l'ancre survit au changement de nombre de colonnes (A−/A+, redimensionnement, tiroir de l'assistant)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    attendre(2)
+    hote.focus()
+    page.keyboard.press("Home")
+    for _ in range(3):
+        page.keyboard.press("PageDown")
+    INFO = """(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect();
+        const vis = [...h.querySelectorAll('[data-src-start]')].filter(e => { const r = e.getBoundingClientRect(); return r.left >= hr.left - 1 && r.left < hr.right - 1 && r.top >= hr.top - 1 && r.top < hr.bottom; });
+        return { starts: vis.map(e => Number(e.dataset.srcStart)), premier: vis.length ? Number(vis[0].dataset.srcStart) : null }; }"""
+    p_avant, depart = pages()[0], page.evaluate(INFO, HOTE)["premier"]
+    page.set_viewport_size({"width": 1060, "height": 800})
+    attendre(1)
+    page.wait_for_timeout(400)
+    check(f"2 → 1 colonne : le passage lu (page {p_avant}) reste affiché", depart in page.evaluate(INFO, HOTE)["starts"])
+    page.set_viewport_size({"width": 1280, "height": 800})
+    attendre(2)
+    page.wait_for_timeout(400)
+    check("1 → 2 colonnes : toujours le même passage", depart in page.evaluate(INFO, HOTE)["starts"])
+
+    # --- dernière page : atteignable et alignée, même à une seule colonne
+    hote.focus()
+    page.keyboard.press("End")
+    page.wait_for_timeout(200)
+    nn, total = pages()
+    g = page.evaluate(GEO, HOTE)
+    derniere = page.evaluate(QUESTIONS, HOTE)
+    check(f"dernière page ({nn}/{total}) alignée sur son numéro (écart {abs(g['sl'] - (nn - 1) * (g['w'] + 48)):.1f}px)", nn == total and abs(g["sl"] - (nn - 1) * (g["w"] + 48)) <= 2, str(g))
+    check("la dernière question du sujet est visible sur la dernière page", any(q["n"] == 80 for q in derniere), str([q["n"] for q in derniere]))
+    check("la cale de fin de page prolonge la zone défilable jusqu'à la fin de la dernière page", g["cale"] >= (nn - 1) * (g["w"] + 48) + g["w"] - 3, str(g))
+    # Selon la largeur, le flux compte un nombre pair ou impair de colonnes : on balaie plusieurs largeurs pour couvrir
+    # la dernière page À MOITIÉ VIDE (celle que la cale rend atteignable).
+    impairs = 0
+    for vh in (640, 680, 700, 720, 740, 760, 780, 820, 860, 900, 940, 1000):  # la HAUTEUR change le découpage en colonnes
+        vw = 1280
+        page.set_viewport_size({"width": vw, "height": vh})
+        attendre(2)
+        page.wait_for_timeout(300)
+        hote.focus()
+        page.keyboard.press("End")
+        page.wait_for_timeout(150)
+        nn, total = pages()
+        g = page.evaluate(GEO, HOTE)
+        col = (g["w"] - 48) / 2
+        nb_colonnes = round((g["sw"] + 48) / (col + 48))
+        impairs += nb_colonnes % 2
+        ok = nn == total and abs(g["sl"] - (nn - 1) * (g["w"] + 48)) <= 2 and any(q["n"] == 80 for q in page.evaluate(QUESTIONS, HOTE))
+        check(f"viewport {vw}×{vh}px : {nb_colonnes} colonnes ({'impair : dernière page à moitié vide' if nb_colonnes % 2 else 'pair'}), dernière page {nn}/{total} alignée et complète", ok, str(g))
+    check("le balayage a couvert au moins un nombre IMPAIR de colonnes (sinon il ne prouverait rien)", impairs >= 1)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    attendre(2)
+    page.wait_for_timeout(300)
+    hote.focus()
+    page.keyboard.press("Home")
+
+    # --- sélection dans la colonne de DROITE : la barre de l'assistant apparaît à côté du passage
+    pos = page.evaluate("""(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect();
+        const s = [...h.querySelectorAll('strong')].find(e => { const r = e.getBoundingClientRect();
+          return r.left > hr.left + hr.width / 2 && r.right <= hr.right - 5 && r.top >= hr.top + 80 && r.bottom <= hr.bottom - 80; });
+        const r = s.getBoundingClientRect(); return [r.left + 12, r.top + r.height / 2, r.left]; }""", HOTE)
+    page.mouse.dblclick(pos[0], pos[1])
+    barre = page.get_by_role("toolbar", name="Actions sur la sélection")
+    barre.wait_for(timeout=5000)
+    bb = barre.bounding_box()
+    check(f"sélection dans la colonne de droite : barre au bon endroit (sélection x={pos[2]:.0f}, barre x={bb['x']:.0f})", abs(bb["x"] - pos[2]) < 60 and pos[2] > 500)
+    page.get_by_role("button", name="Suivant").click()
+    page.wait_for_timeout(150)
+    check("changer de page oublie la sélection (deux colonnes aussi)", barre.count() == 0)
+
+    # --- mobile : toujours une colonne
+    page.set_viewport_size({"width": 390, "height": 844})
+    attendre(1)
+    check("mobile 390px : une colonne par page", colonnes() == 1)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.get_by_role("button", name="Pages", exact=True).click()
+
+
 def t_flottants(page: Page) -> None:
     mobile = page.viewport_size["width"] < 700
     print(f"\n[12{'m' if mobile else ''}] Boutons flottants du lecteur : toujours visibles, insensibles au défilement de la page")
@@ -1667,7 +1806,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_flottants, t_en_tete_largeurs, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_avatar, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

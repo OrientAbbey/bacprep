@@ -5,7 +5,11 @@ import {
   bornerPage,
   directionBalayage,
   ECART_PAGES,
+  colonnesPourLargeur,
   ecrireAffichage,
+  finDernierePage,
+  largeurColonne,
+  LARGEUR_DEUX_COLONNES,
   lireAffichage,
   nombrePages,
   normaliserAffichage,
@@ -114,5 +118,37 @@ describe("clavier", () => {
     expect(actionClavier({ key: "ArrowLeft", ctrlKey: true })).toBeNull();
     expect(actionClavier({ key: "PageDown", altKey: true })).toBeNull();
     expect(actionClavier({ key: "End", metaKey: true })).toBeNull();
+  });
+});
+
+describe("deux colonnes par page", () => {
+  it("une colonne sous le seuil, deux colonnes au-delà", () => {
+    expect(colonnesPourLargeur(LARGEUR_DEUX_COLONNES - 1)).toBe(1);
+    expect(colonnesPourLargeur(LARGEUR_DEUX_COLONNES)).toBe(2);
+    expect(colonnesPourLargeur(390)).toBe(1);
+    expect(colonnesPourLargeur(1166)).toBe(2);
+  });
+  it("largeur d'une colonne : la page moins les écarts, partagée", () => {
+    expect(largeurColonne(1000, 1)).toBe(1000);
+    expect(largeurColonne(1000, 2)).toBe((1000 - ECART_PAGES) / 2);
+  });
+  it("pages : deux colonnes par page, la dernière même à moitié pleine", () => {
+    const W = 1000;
+    const col = largeurColonne(W, 2);
+    const largeur = (n: number) => n * col + (n - 1) * ECART_PAGES; // flux de n colonnes
+    expect(nombrePages(largeur(2), W, ECART_PAGES, 2)).toBe(1);
+    expect(nombrePages(largeur(3), W, ECART_PAGES, 2)).toBe(2); // 3 colonnes : une page pleine + une demi-page
+    expect(nombrePages(largeur(4), W, ECART_PAGES, 2)).toBe(2);
+    expect(nombrePages(largeur(13), W, ECART_PAGES, 2)).toBe(7);
+    expect(nombrePages(largeur(1), W, ECART_PAGES, 2)).toBe(1);
+  });
+  it("une colonne par page : comportement inchangé", () => {
+    expect(nombrePages(3 * 600 + 2 * ECART_PAGES, 600, ECART_PAGES, 1)).toBe(3);
+  });
+  it("fin de la dernière page : de quoi atteindre son numéro même incomplète", () => {
+    const W = 1000;
+    expect(finDernierePage(1, W)).toBe(W);
+    expect(finDernierePage(7, W)).toBe(7 * (W + ECART_PAGES) - ECART_PAGES);
+    expect(finDernierePage(0, W)).toBe(0);
   });
 });
