@@ -245,3 +245,55 @@ def test_brouillons_abandonnes_purges_apres_30_jours(admin, db, monkeypatch):
     assert _liste(admin, vieux) == []  # purgé à la consultation d'un brouillon
     assert len(_liste(admin, reel)) == 1  # une épreuve réelle n'est JAMAIS purgée
     assert len(_liste(admin, recent)) == 1
+
+
+# ---------- plusieurs brouillons : isolation, liste, adoption ----------
+
+def test_liste_de_tous_les_brouillons_de_l_admin(admin, db, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    b1, b2, reel = _brouillon(), _brouillon(), "epr-pas-un-brouillon"
+    a, b, c = _cid(), _cid(), _cid()
+    _done(_ask(admin, "Première épreuve abandonnée", b1, a))
+    _done(_ask(admin, "Seconde épreuve en cours", b2, b))
+    _done(_ask(admin, "Épreuve réelle", reel, c))
+    autre = _conv_d_un_autre(db, epreuve_id=_brouillon())  # le brouillon d'un autre admin n'apparaît jamais
+    r = admin.get("/api/admin/assistant/brouillons")
+    assert r.status_code == 200
+    ids = [x["id"] for x in r.json()["conversations"]]
+    assert ids.index(b) < ids.index(a)  # la plus récemment active d'abord
+    assert c not in ids and autre.id not in ids
+    assert {x["epreuve_id"] for x in r.json()["conversations"] if x["id"] in (a, b)} == {b1, b2}
+
+
+def test_brouillons_reserves_aux_admins(eleve):
+    assert eleve.get("/api/admin/assistant/brouillons").status_code in (401, 403)
+
+
+def test_poursuivre_un_ancien_brouillon_l_adopte_dans_l_epreuve_en_cours(admin, epreuve_gratuite, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    ancien, courant = _brouillon(), _brouillon()
+    a, b = _cid(), _cid()
+    ca = _done(_ask(admin, "Idée sur l'ancienne épreuve", ancien, a))
+    _done(_ask(admin, "Idée sur la nouvelle", courant, b))
+    # le transfert d'un brouillon ne touche QUE lui : l'ancien reste où il est
+    assert admin.post("/api/admin/assistant/conv/transfer", json={"de": courant, "vers": epreuve_gratuite}).json() == {"transferred": 1}
+    assert len(_liste(admin, ancien)) == 1 and _par_id(admin, b)["epreuve_id"] == epreuve_gratuite
+    # on poursuit l'ancienne conversation depuis un NOUVEAU brouillon : elle est adoptée
+    nouveau = _brouillon()
+    _ask(admin, "Suite de l'ancienne idée", nouveau, a, historique=_base(ca))
+    assert _par_id(admin, a)["epreuve_id"] == nouveau
+    assert [c["id"] for c in _liste(admin, nouveau)] == [a] and _liste(admin, ancien) == []
+    # première sauvegarde de cette nouvelle épreuve : la conversation adoptée la suit
+    assert admin.post("/api/admin/assistant/conv/transfer", json={"de": nouveau, "vers": epreuve_gratuite}).json() == {"transferred": 1}
+    assert {c["id"] for c in _liste(admin, epreuve_gratuite)} == {a, b}
+
+
+def test_une_conversation_d_une_epreuve_reelle_n_est_jamais_deplacee(admin, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    cid = _cid()
+    c = _done(_ask(admin, "Sur l'épreuve A", "epr-reelle-A", cid))
+    _ask(admin, "Posée depuis un autre contexte", "epr-reelle-B", cid, historique=_base(c))
+    assert _par_id(admin, cid)["epreuve_id"] == "epr-reelle-A"  # pas d'adoption hors brouillon

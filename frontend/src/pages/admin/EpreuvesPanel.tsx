@@ -431,6 +431,7 @@ export function EpreuvesPanel({
       action: async () => {
         try {
           await api.del(`/api/admin/epreuves/${id}`, authHeaders(token));
+          oublierBrouillon(); // épreuve supprimée : le prochain brouillon sera neuf
           setDossier((d) => d + 1);
           setForm(EMPTY_FORM);
           setStatutForm("brouillon");
@@ -784,7 +785,7 @@ export function EpreuvesPanel({
             devenait démesurée face au formulaire. */}
         <div className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
           <button
-            onClick={() => { setDossier((d) => d + 1); setForm(EMPTY_FORM); setStatutForm("brouillon"); }}
+            onClick={() => { oublierBrouillon(); setDossier((d) => d + 1); setForm(EMPTY_FORM); setStatutForm("brouillon"); }}
             disabled={enCours !== null}
             className="min-h-[44px] w-full rounded-full border border-ink-soft/25 text-sm disabled:opacity-60"
           >

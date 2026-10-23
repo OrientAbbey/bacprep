@@ -182,6 +182,15 @@ def admin_list_conversations(
     return {"conversations": [store.admin_conversation_summary(c) for c in convs]}
 
 
+@router.get("/brouillons")
+def admin_list_drafts(db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
+    """Les conversations de TOUS les brouillons de cet admin (une épreuve pas encore enregistrée a le sien) : de quoi
+    retrouver, depuis une nouvelle épreuve, une discussion commencée sur une épreuve abandonnée. Purge des brouillons
+    inactifs depuis plus de 30 jours à chaque consultation."""
+    store.purge_old_drafts(db, lock.email)
+    return {"conversations": [store.admin_conversation_summary(c) for c in store.list_admin_drafts(db, lock.email)]}
+
+
 @router.get("/conv/{conv_id}")
 def admin_get_conversation_by_id(conv_id: str, db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
     """Une conversation avec ses messages. Null si elle n'existe pas ou n'appartient pas à cet admin."""
@@ -244,6 +253,11 @@ async def admin_ask(payload: AdminAskIn, request: Request, lock=Depends(require_
                 if store.admin_conversation_id_exists(db, payload.conversation_id):
                     raise HTTPException(404, "Conversation introuvable.")
                 conv = store.create_admin_conversation(db, lock.email, payload.epreuve_id, conv_id=payload.conversation_id)
+            elif conv.epreuve_id != payload.epreuve_id and store.BROUILLON_RE.match(conv.epreuve_id):
+                # ADOPTION : poursuivre ici la conversation d'un ANCIEN brouillon la rattache à l'épreuve en cours (elle
+                # suivra donc sa première sauvegarde). Une conversation d'une autre épreuve RÉELLE n'est jamais déplacée.
+                conv.epreuve_id = payload.epreuve_id
+                db.commit()
         else:
             conv = store.get_admin_conversation(db, lock.email, payload.epreuve_id)
             if not conv:

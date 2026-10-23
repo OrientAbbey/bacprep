@@ -13,6 +13,7 @@ import {
   resumeEpreuveName,
   type AdminEpreuveSnapshot,
   conversationPleine,
+  estBrouillon,
   nouvelIdConversation,
   type ConversationResume,
   type ModificationFormulaire,
@@ -103,6 +104,9 @@ export function AdminAssistantPanel({
   // Conversations de ce contexte (la plus récemment active d'abord) et conversation affichée. Une conversation
   // vierge a déjà son identifiant ; elle n'apparaît dans la liste qu'une fois la première question envoyée.
   const [conversations, setConversations] = useState<ConversationResume[]>([]);
+  // Conversations des AUTRES brouillons de cet admin (épreuves abandonnées) : consultables et adoptables depuis une
+  // nouvelle épreuve, mais jamais mêlées à celles du brouillon en cours (la première sauvegarde ne transfère que lui).
+  const [autresBrouillons, setAutresBrouillons] = useState<ConversationResume[]>([]);
   const [convId, setConvId] = useState(nouvelIdConversation);
   const convIdRef = useRef(convId);
   const changerConversation = (id: string) => {
@@ -184,6 +188,13 @@ export function AdminAssistantPanel({
         );
         if (annule) return;
         setConversations(liste);
+        if (estBrouillon(contexteId)) {
+          const { conversations: tous } = await api.get<{ conversations: ConversationResume[] }>("/api/admin/assistant/brouillons");
+          if (annule) return;
+          setAutresBrouillons(tous.filter((c) => c.epreuve_id !== contexteId));
+        } else {
+          setAutresBrouillons([]);
+        }
         const garder = liste.some((c) => c.id === convIdRef.current) && messagesRef.current.length > 0;
         if (!garder && liste.length > 0 && messagesRef.current.length === 0) {
           const { conversation } = await api.get<{ conversation: AdminConversation | null }>(`/api/admin/assistant/conv/${liste[0].id}`);
@@ -256,6 +267,7 @@ export function AdminAssistantPanel({
       const { conversation } = await api.get<{ conversation: AdminConversation | null }>(`/api/admin/assistant/conv/${id}`);
       if (!conversation) {
         setConversations((l) => l.filter((c) => c.id !== id));
+        setAutresBrouillons((l) => l.filter((c) => c.id !== id));
         return;
       }
       changerConversation(conversation.id);
@@ -270,7 +282,7 @@ export function AdminAssistantPanel({
 
   /** Suppression EXPLICITE (confirmée) de la conversation affichée ; on rouvre alors la suivante, ou une page blanche. */
   async function supprimerConversation() {
-    const courante = conversations.find((c) => c.id === convIdRef.current);
+    const courante = [...conversations, ...autresBrouillons].find((c) => c.id === convIdRef.current);
     if (sending || !courante) return;
     if (!window.confirm(t("adm_ai.supprimer_confirmation", { titre: courante.label }))) return;
     try {
@@ -281,6 +293,7 @@ export function AdminAssistantPanel({
     }
     const restantes = conversations.filter((c) => c.id !== courante.id);
     setConversations(restantes);
+    setAutresBrouillons((l) => l.filter((c) => c.id !== courante.id));
     if (restantes.length > 0) {
       changerConversation("");
       await ouvrirConversation(restantes[0].id);
@@ -371,6 +384,8 @@ export function AdminAssistantPanel({
           { id: c.id, epreuve_id: contexteId, label: c.label, nb_messages: c.messages.length, created_at: c.created_at ?? null, updated_at: c.updated_at ?? null },
           ...liste.filter((x) => x.id !== c.id),
         ]);
+        // Une conversation d'un ancien brouillon poursuivie ici est ADOPTÉE par l'épreuve en cours (côté serveur).
+        setAutresBrouillons((l) => l.filter((x) => x.id !== c.id));
       },
     });
 
@@ -489,24 +504,35 @@ export function AdminAssistantPanel({
           <div className="flex items-center gap-1.5 pb-1">
             <select
               aria-label={t("adm_ai.conversations")}
-              value={conversations.some((c) => c.id === convId) ? convId : ""}
+              value={[...conversations, ...autresBrouillons].some((c) => c.id === convId) ? convId : ""}
               onChange={(e) => e.target.value && void ouvrirConversation(e.target.value)}
-              disabled={sending || conversations.length === 0}
+              disabled={sending || conversations.length + autresBrouillons.length === 0}
               className="min-h-[44px] min-w-0 flex-1 rounded-[2px] border border-ink-soft/25 bg-paper px-2 text-xs text-ink disabled:opacity-60"
             >
-              {!conversations.some((c) => c.id === convId) && (
-                <option value="">{conversations.length === 0 ? t("adm_ai.aucune_conversation") : t("adm_ai.nouvelle_conversation_option")}</option>
+              {![...conversations, ...autresBrouillons].some((c) => c.id === convId) && (
+                <option value="">
+                  {conversations.length + autresBrouillons.length === 0 ? t("adm_ai.aucune_conversation") : t("adm_ai.nouvelle_conversation_option")}
+                </option>
               )}
               {conversations.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label} · {c.updated_at ? new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""}
                 </option>
               ))}
+              {autresBrouillons.length > 0 && (
+                <optgroup label={t("adm_ai.brouillons_precedents")}>
+                  {autresBrouillons.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label} · {c.updated_at ? new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <button
               type="button"
               onClick={() => void supprimerConversation()}
-              disabled={sending || !conversations.some((c) => c.id === convId)}
+              disabled={sending || ![...conversations, ...autresBrouillons].some((c) => c.id === convId)}
               title={t("adm_ai.supprimer_conversation")}
               aria-label={t("adm_ai.supprimer_conversation")}
               className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink-soft/25 text-ink-soft hover:text-correction disabled:opacity-40"

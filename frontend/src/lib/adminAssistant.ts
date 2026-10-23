@@ -186,6 +186,9 @@ export function lireBrouillon(stockage: Pick<Storage, "getItem" | "setItem"> | n
   return neuf;
 }
 
+/** Cet identifiant de contexte est-il celui d'un brouillon (épreuve pas encore enregistrée) ? */
+export const estBrouillon = (contexteId: string) => BROUILLON_RE.test(contexteId);
+
 /** Brouillon déjà créé (sans en créer un), ou null. */
 export function brouillonExistant(stockage: Pick<Storage, "getItem"> | null = typeof localStorage === "undefined" ? null : localStorage): string | null {
   try {

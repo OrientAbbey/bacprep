@@ -633,6 +633,17 @@ def list_admin_conversations(db: Session, email: str, epreuve_id: str) -> list[A
     )
 
 
+def list_admin_drafts(db: Session, email: str, limit: int = 100) -> list[AdminAIConversationORM]:
+    """Toutes les conversations de brouillon de cet admin (épreuves jamais enregistrées), la plus récente d'abord."""
+    return (
+        db.query(AdminAIConversationORM)
+        .filter(AdminAIConversationORM.email == email, AdminAIConversationORM.epreuve_id.like("brouillon-%"))
+        .order_by(AdminAIConversationORM.updated_at.desc(), AdminAIConversationORM.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+
 def get_admin_conversation_by_id(db: Session, email: str, conv_id: str) -> Optional[AdminAIConversationORM]:
     """Une conversation par identifiant — toujours restreinte à son propriétaire (un admin ne lit jamais celle d'un autre)."""
     return (

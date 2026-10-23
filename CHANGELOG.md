@@ -130,6 +130,10 @@
 - **Photo de profil : limites d'abus** : 10 envois par heure et par compte (les refus comptent ; `AVATAR_RATE_LIMIT=0`
   désactive en test) ; corps de requête plafonné sur `Content-Length` (2 Mo + enveloppe) AVANT toute lecture, y compris
   pour un visiteur non connecté ; le message précis du serveur est affiché (429), en français et en anglais.
+- **Brouillons de l'assistant admin** : un identifiant de brouillon PAR nouvelle épreuve (au lieu d'un seul partagé : la
+  première sauvegarde emportait les conversations d'épreuves sans rapport) ; les brouillons précédents restent
+  consultables dans la liste (groupe « Brouillons précédents », `GET /api/admin/assistant/brouillons`) ; poursuivre une
+  ancienne conversation de brouillon l'ADOPTE dans l'épreuve en cours (jamais une conversation d'une épreuve réelle).
 - **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche

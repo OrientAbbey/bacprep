@@ -952,6 +952,13 @@ def t_assistant_edition(page: Page) -> None:
     page.get_by_role("button", name="Fermer l'assistant").click()
 
 
+def purger_brouillons(page: Page) -> None:
+    """État de départ connu : supprime les conversations de brouillon de l'admin connecté (les scénarios précédents en
+    laissent ; la liste les propose désormais dans « Brouillons précédents »)."""
+    for c in page.request.get(f"{BASE}/api/admin/assistant/brouillons").json()["conversations"]:
+        page.request.delete(f"{BASE}/api/admin/assistant/conv/{c['id']}")
+
+
 def t_assistant_memoire(page: Page) -> None:
     print("\n[8f] Admin : mémoire des conversations de l'assistant (plusieurs, brouillon, transfert)")
     page.goto("about:blank")
@@ -961,6 +968,7 @@ def t_assistant_memoire(page: Page) -> None:
     page.locator("#admin-login-token").fill(ADMIN_TOKEN)
     page.locator("#admin-login-token").press("Enter")
     page.wait_for_selector("[role=tablist]")
+    purger_brouillons(page)
     page.evaluate("localStorage.removeItem('assistantAdminBrouillon')")  # départ propre : aucun brouillon mémorisé
     page.reload()
     page.get_by_role("tab", name="Épreuves").click()
@@ -1568,6 +1576,110 @@ def t_en_tete_largeurs(page: Page) -> None:
     page.set_viewport_size({"width": 1280, "height": 800})
 
 
+def t_assistant_brouillons(page: Page) -> None:
+    print("\n[8g] Admin : plusieurs brouillons (un par nouvelle épreuve), liste des précédents, adoption, transfert isolé")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    purger_brouillons(page)
+    page.evaluate("localStorage.removeItem('assistantAdminBrouillon')")
+    page.reload()
+    page.get_by_role("tab", name="Épreuves").click()
+    liste = lambda: page.get_by_role("combobox", name="Conversations de cette épreuve")  # noqa: E731
+    bulle = lambda txt: page.get_by_text(re.compile("^" + re.escape(txt) + "$"))  # noqa: E731
+    jeton = lambda: page.evaluate("localStorage.getItem('assistantAdminBrouillon')")  # noqa: E731
+    api_liste = lambda ident: page.request.get(f"{BASE}/api/admin/assistant/conversations/{ident}").json()["conversations"]  # noqa: E731
+
+    def demander(q: str, attendu: str) -> None:
+        page.get_by_placeholder(re.compile("Pose ta question sur l'épreuve")).fill(q)
+        page.get_by_role("button", name="Envoyer").click()
+        page.get_by_text(re.compile(attendu)).last.wait_for(timeout=20000)
+        page.wait_for_function("() => ![...document.querySelectorAll('button')].some(b => /Envoyer|Send/.test(b.textContent || '') && b.disabled)", timeout=15000)
+        page.wait_for_timeout(300)
+
+    def champ(nom: str, valeur: str) -> None:
+        c = page.get_by_label(re.compile(f"^{nom}")).first
+        c.click()
+        c.fill(valeur)
+        page.keyboard.press("Enter")
+
+    def enregistrer_nouvelle(evaluation: str, annee: str) -> str:
+        page.get_by_role("button", name="Fermer l'assistant").click()
+        champ("Niveau", "Secondaire")
+        champ("Classe", "Terminale")
+        champ("Évaluation", evaluation)
+        champ("Matière", "Philosophie")
+        champ("Année", annee)
+        page.get_by_role("button", name="C", exact=True).first.click()
+        page.get_by_role("button", name=re.compile("^Enregistrer")).first.click()
+        page.get_by_text(re.compile("Épreuve créée")).first.wait_for(timeout=15000)
+        page.wait_for_timeout(500)
+        return next(e["id"] for e in page.request.get(f"{BASE}/api/admin/epreuves").json() if e["evaluation"] == evaluation)
+
+    # --- épreuve n°1 (abandonnée) : sa conversation A
+    page.get_by_role("button", name="Assistant épreuve").click()
+    demander("[edit-vu] idée A de l'épreuve abandonnée", "Vu : ")
+    t1 = jeton()
+    ida = next(c["id"] for c in api_liste(t1))
+    check("brouillon n°1 : conversation A rangée sous son brouillon", re.fullmatch(r"brouillon-[0-9a-f]{32}", t1 or "") and len(api_liste(t1)) == 1)
+
+    # --- « Nouvelle épreuve » : nouveau brouillon, l'ancien reste consultable à part
+    page.get_by_role("button", name="Fermer l'assistant").click()
+    page.get_by_role("button", name="Nouvelle épreuve").click()
+    page.get_by_role("button", name="Assistant épreuve").click()
+    page.get_by_role("group", name="Conversations de cette épreuve").count()
+    page.wait_for_timeout(600)
+    t2 = jeton()
+    check("« Nouvelle épreuve » : un NOUVEAU brouillon (identifiant différent)", t2 != t1 and re.fullmatch(r"brouillon-[0-9a-f]{32}", t2 or ""))
+    check("l'ancienne conversation est proposée dans le groupe « Brouillons précédents », pas mêlée à la nouvelle épreuve",
+          liste().locator("optgroup").count() == 1 and liste().locator("optgroup").get_attribute("label") == "Brouillons précédents"
+          and liste().locator("optgroup option").count() == 1 and "idée A" in liste().locator("optgroup option").inner_text() and bulle("[edit-vu] idée A de l'épreuve abandonnée").count() == 0)
+    demander("[edit-vu] idée B de la nouvelle épreuve", "Vu : ")
+    check("la conversation B est rangée sous le brouillon n°2", len(api_liste(t2)) == 1 and len(api_liste(t1)) == 1)
+
+    # --- première sauvegarde de l'épreuve n°2 : seule B la suit, A reste sur son brouillon
+    eid_x = enregistrer_nouvelle("SEQUENCE 7", "2018")
+    ids_x = [c["id"] for c in api_liste(eid_x)]
+    check("première sauvegarde : SEULE la conversation du brouillon courant est transférée (B)", len(ids_x) == 1 and ids_x[0] != ida and len(api_liste(t1)) == 1 and api_liste(t1)[0]["id"] == ida)
+    check("le brouillon courant est oublié après le transfert", jeton() is None)
+
+    # --- nouvelle épreuve n°3 : on reprend la conversation A depuis le groupe « Brouillons précédents » → adoption
+    page.get_by_role("button", name="Nouvelle épreuve").click()
+    page.get_by_role("button", name="Assistant épreuve").click()
+    page.wait_for_timeout(600)
+    t3 = jeton()
+    check("épreuve n°3 : encore un brouillon neuf", t3 not in (t1, t2) and len(api_liste(t3)) == 0)
+    liste().select_option(index=1)  # le groupe « Brouillons précédents » (index 0 = placeholder)
+    bulle("[edit-vu] idée A de l'épreuve abandonnée").wait_for(timeout=10000)
+    check("la conversation A est rouverte avec ses messages", bulle("[edit-vu] idée A de l'épreuve abandonnée").count() == 1)
+    demander("[edit-vu] suite de l'idée A", "Vu : ")
+    check("poursuivre A l'ADOPTE dans l'épreuve n°3 (rangée sous son brouillon, plus sous l'ancien)", [c["id"] for c in api_liste(t3)] == [ida] and len(api_liste(t1)) == 0)
+    check("la liste ne la propose plus dans « Brouillons précédents »", liste().locator("optgroup").count() == 0)
+    eid_y = enregistrer_nouvelle("SEQUENCE 6", "2017")
+    check("première sauvegarde de l'épreuve n°3 : la conversation adoptée la suit", [c["id"] for c in api_liste(eid_y)] == [ida] and len(api_liste(eid_x)) == 1)
+
+    # --- suppression d'une conversation d'un ancien brouillon depuis la liste
+    page.get_by_role("button", name="Nouvelle épreuve").click()
+    page.get_by_role("button", name="Assistant épreuve").click()
+    demander("[edit-vu] brouillon à jeter", "Vu : ")
+    t4 = jeton()
+    page.get_by_role("button", name="Fermer l'assistant").click()
+    page.get_by_role("button", name="Nouvelle épreuve").click()
+    page.get_by_role("button", name="Assistant épreuve").click()
+    page.wait_for_timeout(600)
+    liste().select_option(index=1)
+    bulle("[edit-vu] brouillon à jeter").wait_for(timeout=10000)
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="Supprimer cette conversation").click()
+    page.wait_for_timeout(500)
+    check("suppression depuis « Brouillons précédents » : disparaît de la liste et du serveur", liste().locator("optgroup").count() == 0 and len(api_liste(t4)) == 0)
+    page.get_by_role("button", name="Fermer l'assistant").click()
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -1848,7 +1960,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

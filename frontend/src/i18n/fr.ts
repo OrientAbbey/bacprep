@@ -834,6 +834,7 @@ export const fr = {
   "adm_ai.epreuve_en_cours": "épreuve en cours",
   "adm_ai.conversations": "Conversations de cette épreuve",
   "adm_ai.aucune_conversation": "Aucune conversation enregistrée",
+  "adm_ai.brouillons_precedents": "Brouillons précédents",
   "adm_ai.nouvelle_conversation_option": "Nouvelle conversation",
   "adm_ai.nouvelle_conversation_aide": "Commence une nouvelle conversation (l'actuelle reste dans la liste)",
   "adm_ai.supprimer_conversation": "Supprimer cette conversation",

@@ -837,6 +837,7 @@ export const en: Dictionary = {
   "adm_ai.epreuve_en_cours": "exam being edited",
   "adm_ai.conversations": "Conversations for this paper",
   "adm_ai.aucune_conversation": "No saved conversation",
+  "adm_ai.brouillons_precedents": "Earlier drafts",
   "adm_ai.nouvelle_conversation_option": "New conversation",
   "adm_ai.nouvelle_conversation_aide": "Start a new conversation (the current one stays in the list)",
   "adm_ai.supprimer_conversation": "Delete this conversation",
