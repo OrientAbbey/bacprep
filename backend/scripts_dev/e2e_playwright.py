@@ -1971,6 +1971,8 @@ def main() -> int:
             for fn in scenarios:
                 if only and fn.__name__ not in only:
                     continue  # E2E_ONLY=t_a,t_b : rejoue seulement ces scénarios (diagnostic)
+                if fn.__name__ in {n for n in os.environ.get("E2E_SKIP", "").split(",") if n}:
+                    continue  # E2E_SKIP=t_a,t_b : ignore ces scénarios (exécution en deux moitiés parallèles)
                 try:
                     fn(page)
                 except Exception as exc:  # noqa: BLE001
