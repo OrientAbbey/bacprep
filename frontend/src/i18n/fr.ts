@@ -930,6 +930,9 @@ export const fr = {
   "adm.group_community": "Communauté",
   "adm.group_system": "Système",
   "adm.section_select": "Section du back-office",
+  "adm.menu_replier": "Replier le menu",
+  "adm.menu_ouvrir": "Menu · {section}",
+  "adm.menu_epingler": "Afficher le menu en permanence",
 
   "adm_list.search": "Rechercher…",
   "adm_list.load_more": "Charger plus",

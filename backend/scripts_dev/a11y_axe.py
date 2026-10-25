@@ -112,6 +112,16 @@ def admin(page: Page, tag: str) -> None:
             page.get_by_test_id("assistant-resume").wait_for(timeout=20000)
             audit(page, f"{tag} admin · assistant d'épreuve (résumé d'application)")
             page.get_by_role("button", name="Fermer l'assistant").click()
+    # Menu des onglets REPLIÉ (grand écran) : bouton « Menu · … » seul, puis volet flottant ouvert, puis épinglage.
+    if page.get_by_role("button", name="Replier le menu").count() and page.get_by_role("button", name="Replier le menu").is_visible():
+        page.get_by_role("button", name="Replier le menu").click()
+        page.get_by_role("button", name=re.compile("^Menu ·")).wait_for()
+        audit(page, f"{tag} admin · menu replié")
+        page.get_by_role("button", name=re.compile("^Menu ·")).click()
+        page.get_by_role("button", name="Afficher le menu en permanence").wait_for()
+        audit(page, f"{tag} admin · menu replié, volet ouvert")
+        page.get_by_role("button", name="Afficher le menu en permanence").click()
+        page.evaluate("localStorage.removeItem('adminMenuReplie')")
 
 
 def main() -> int:

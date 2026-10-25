@@ -134,6 +134,11 @@
   première sauvegarde emportait les conversations d'épreuves sans rapport) ; les brouillons précédents restent
   consultables dans la liste (groupe « Brouillons précédents », `GET /api/admin/assistant/brouillons`) ; poursuivre une
   ancienne conversation de brouillon l'ADOPTE dans l'épreuve en cours (jamais une conversation d'une épreuve réelle).
+- **Console admin : menu des onglets repliable** (grand écran) : « Replier le menu » rend la largeur de la barre
+  latérale au contenu (+232 px à 1280 px, donc éditeur côte à côte plus confortable) ; replié, « Menu · section » ouvre la
+  liste en volet flottant (choix d'un onglet, Échap, clic extérieur, clavier ; hauteur plafonnée pour ne pas passer sous
+  le bouton flottant de l'assistant), collé sous l'en-tête au défilement, avec un bouton pour la ré-épingler. État
+  mémorisé ; menu déroulant inchangé sur petit écran.
 - **Sécurité** : regex d'e-mail du filtre de journalisation quadratique (ReDoS : 200 ko gelaient l'API) corrigée.
 - **Accessibilité** : nom accessible contenant le texte visible (WCAG 2.5.3, règle active depuis axe-core 4.14) pour le
   logo, la cloche, l'avatar, A−/A+, le chrono, les cartes d'épreuve et les boutons des assistants ; badge de la cloche

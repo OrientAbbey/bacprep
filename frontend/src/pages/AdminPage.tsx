@@ -1,3 +1,4 @@
+import { ecrireMenuReplie, lireMenuReplie } from "../lib/adminMenu";
 import { Rich } from "../components/Rich";
 import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
@@ -67,6 +68,13 @@ export function AdminPage() {
 
   // Navigation clavier des onglets (pattern WAI-ARIA) : flèches droite/
   // gauche, Origine (Home) et Fin circulent dans l'ordre visuel affiché.
+  // Menu des onglets replié (préférence mémorisée) : le contenu récupère la largeur de la barre latérale.
+  const [menuReplie, setMenuReplie] = useState(lireMenuReplie);
+  const changerMenuReplie = (replie: boolean) => {
+    setMenuReplie(replie);
+    ecrireMenuReplie(replie);
+  };
+
   function onTabsKeyDown(e: React.KeyboardEvent, current: Onglet) {
     const order = ONGLETS;
     const idx = order.indexOf(current);
@@ -329,9 +337,11 @@ export function AdminPage() {
       )}
       {stats && <StatsPanel stats={stats} />}
 
-      <div className="lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+      <div className={`lg:grid lg:items-start ${menuReplie ? "lg:grid-cols-[minmax(0,1fr)] lg:gap-3" : "lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-8"}`}>
       <AdminNav
         tab={tab}
+        replie={menuReplie}
+        onChangerReplie={changerMenuReplie}
         onSelect={setTab}
         onKeyDown={onTabsKeyDown}
         libelle={(o) => {

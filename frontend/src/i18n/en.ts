@@ -933,6 +933,9 @@ export const en: Dictionary = {
   "adm.group_community": "Community",
   "adm.group_system": "System",
   "adm.section_select": "Back office section",
+  "adm.menu_replier": "Collapse menu",
+  "adm.menu_ouvrir": "Menu · {section}",
+  "adm.menu_epingler": "Keep the menu visible",
 
   "adm_list.search": "Search…",
   "adm_list.load_more": "Load more",

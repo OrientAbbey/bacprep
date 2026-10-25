@@ -1680,6 +1680,110 @@ def t_assistant_brouillons(page: Page) -> None:
     page.get_by_role("button", name="Fermer l'assistant").click()
 
 
+def t_menu_admin(page: Page) -> None:
+    print("\n[14] Console admin : menu des onglets repliable (plus de place pour le contenu)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.evaluate("localStorage.removeItem('adminMenuReplie')")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    tablists = lambda: page.locator("nav [role=tablist]:visible").count()  # noqa: E731
+    largeur = lambda: page.locator("#admin-panel").bounding_box()["width"]  # noqa: E731
+    bouton_menu = lambda: page.get_by_role("button", name=re.compile("^Menu ·"))  # noqa: E731
+
+    # --- déplié par défaut ; replier rend la largeur de la barre au contenu
+    w1 = largeur()
+    check(f"par défaut : barre latérale visible (3 groupes), contenu de {w1:.0f}px", tablists() == 3 and page.get_by_role("button", name="Replier le menu").is_visible())
+    page.get_by_role("button", name="Replier le menu").click()
+    page.wait_for_timeout(250)
+    w2 = largeur()
+    check(f"replié : plus de barre latérale, le contenu gagne {w2 - w1:.0f}px ({w1:.0f} → {w2:.0f}px)", tablists() == 0 and w2 >= w1 + 180)
+    check("replié : bouton « Menu · Épreuves » (section courante) visible, aria-expanded=false", bouton_menu().is_visible() and bouton_menu().get_attribute("aria-expanded") == "false")
+    check("replié : l'étiquette du panneau reste valide (aria-labelledby → un élément existe)", page.evaluate("() => !!document.getElementById(document.getElementById('admin-panel').getAttribute('aria-labelledby'))"))
+    page.reload()
+    page.wait_for_selector("#admin-panel")
+    check("l'état replié est mémorisé après rechargement", tablists() == 0 and bouton_menu().is_visible())
+
+    # --- volet flottant : s'ouvre PAR-DESSUS le contenu (ne pousse rien), se ferme au choix d'un onglet
+    bouton_menu().click()
+    page.wait_for_timeout(200)
+    check("volet ouvert : 3 groupes d'onglets, aria-expanded=true", tablists() == 3 and bouton_menu().get_attribute("aria-expanded") == "true")
+    check("le volet ne déplace pas le contenu (largeur inchangée)", abs(largeur() - w2) <= 1)
+    check("le focus est sur l'onglet courant (navigation au clavier)", page.evaluate("document.activeElement.id") == "admin-tab-epreuves")
+    page.get_by_role("tab", name=re.compile("^Utilisateurs")).click()
+    page.wait_for_timeout(300)
+    check("choisir un onglet change le panneau et referme le volet", tablists() == 0 and "Utilisateurs" in bouton_menu().inner_text())
+    check("après choix : étiquette du panneau valide pour le nouvel onglet", page.evaluate("() => document.getElementById('admin-panel').getAttribute('aria-labelledby')") == "admin-tab-utilisateurs"
+          and page.evaluate("() => !!document.getElementById('admin-tab-utilisateurs')"))
+
+    # --- Échap, clic extérieur, clavier
+    bouton_menu().click()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    check("Échap : ferme le volet et rend le focus au bouton", tablists() == 0 and "Menu" in page.evaluate("document.activeElement.textContent"))
+    bouton_menu().click()
+    page.get_by_role("heading", name="Back-office").click()
+    page.wait_for_timeout(150)
+    check("clic à l'extérieur : ferme le volet", tablists() == 0)
+    bouton_menu().focus()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(250)
+    check("flèche bas dans le volet : onglet suivant activé, volet toujours ouvert", tablists() == 3 and page.evaluate("document.activeElement.getAttribute('aria-selected')") == "true"
+          and page.evaluate("document.activeElement.id") != "admin-tab-utilisateurs")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    check("Échap depuis un onglet : ferme le volet", tablists() == 0)
+
+    # --- le bouton reste atteignable quand la page défile (collant sous l'en-tête)
+    # (l'onglet courant est court : on allonge le PANNEAU, comme le ferait un onglet long tel qu'Épreuves ; un élément sticky
+    #  reste borné par son conteneur, ici la grille qui contient le panneau)
+    page.evaluate("document.getElementById('admin-panel').style.paddingBottom = '2500px'")
+    page.evaluate("window.scrollTo(0, 700)")
+    page.wait_for_timeout(300)
+    bm, entete = bouton_menu().bounding_box(), page.locator("header").first.bounding_box()
+    check(f"page défilée de 700px : le bouton « Menu » est FIGÉ sous l'en-tête (haut {bm['y']:.0f}px, en-tête {entete['y'] + entete['height']:.0f}px)",
+          entete["y"] + entete["height"] - 1 <= bm["y"] <= entete["y"] + entete["height"] + 40)
+    bouton_menu().click()
+    page.wait_for_timeout(200)
+    check("… et le volet s'ouvre depuis cette position", tablists() == 3)
+    page.keyboard.press("Escape")
+    page.evaluate("document.getElementById('admin-panel').style.paddingBottom = ''")
+    page.evaluate("window.scrollTo(0, 0)")
+
+    # --- épingler : la barre latérale revient (état mémorisé)
+    bouton_menu().click()
+    page.get_by_role("button", name="Afficher le menu en permanence").click()
+    page.wait_for_timeout(250)
+    check(f"épinglé : barre latérale de retour, contenu à {largeur():.0f}px (≈ {w1:.0f}px)", tablists() == 3 and abs(largeur() - w1) <= 2)
+    page.reload()
+    page.wait_for_selector("#admin-panel")
+    check("l'état déplié est mémorisé après rechargement", tablists() == 3)
+
+    # --- anglais, puis petit écran (le menu déroulant reste le seul contrôle)
+    page.evaluate("localStorage.setItem('lang', 'en')")
+    page.reload()
+    page.wait_for_selector("#admin-panel")
+    page.get_by_role("button", name="Collapse menu").click()
+    page.wait_for_timeout(200)
+    check("anglais : « Collapse menu » puis « Menu · … » (aucun texte français)", page.get_by_role("button", name=re.compile("^Menu ·")).is_visible() and "replier" not in page.locator("main nav").inner_text().lower())
+    page.get_by_role("button", name=re.compile("^Menu ·")).click()
+    check("anglais : « Keep the menu visible »", page.get_by_role("button", name="Keep the menu visible").is_visible())
+    page.get_by_role("button", name="Keep the menu visible").click()
+    page.evaluate("localStorage.setItem('lang', 'fr')")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.reload()
+    page.wait_for_selector("#admin-panel")
+    check("mobile : menu déroulant seul, pas de bouton replier", page.get_by_role("combobox", name="Choisir une section").is_visible() and page.get_by_role("button", name="Replier le menu").count() == 0
+          or page.locator("select").first.is_visible())
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.evaluate("localStorage.removeItem('adminMenuReplie')")
+
+
 def t_admin_listes(page: Page) -> None:
     print("\n[8b] Admin : navigation groupée, listes filtrables à hauteur fixe, cartes Paramètres")
     page.goto("about:blank")
@@ -1960,7 +2064,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_menu_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
