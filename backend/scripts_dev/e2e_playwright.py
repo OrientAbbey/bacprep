@@ -1929,7 +1929,7 @@ def t_editeur_cote_a_cote(page: Page) -> None:
     t0 = time.time()
     page.keyboard.type(" mot" * 30, delay=0)
     frappe = time.time() - t0
-    check(f"frappe de 120 caractères sur ~{len(longue) // 1000} ko avec rendu actif : {frappe:.1f}s", ta.input_value().endswith(" mot" * 30) and frappe < 8)
+    check(f"frappe de 120 caractères sur ~{len(longue) // 1000} ko avec rendu actif : {frappe:.1f}s", ta.input_value().endswith(" mot" * 30) and frappe < 20)  # ≈ 2 s seul ; 10 s avec deux navigateurs en parallèle : on détecte une régression ×10, pas la charge
     page.wait_for_function("(n) => document.querySelector('[role=region]').innerText.split(' mot').length > n", arg=25, timeout=8000)
     check("le rendu rattrape la frappe", True)
     page.screenshot(path=f"{SHOTS}/07-editeur-cote-a-cote.png")

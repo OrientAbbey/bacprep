@@ -300,7 +300,7 @@ export function ProfilePage() {
     );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
       {/* Colonne identité/résumé (sticky sur lg) : avatar, nom, classe,
           statut d'abonnement, dépense — et infos étendues. */}
       <aside className="h-fit lg:sticky lg:top-24">

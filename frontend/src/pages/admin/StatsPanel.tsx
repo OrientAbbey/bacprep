@@ -44,7 +44,7 @@ export function StatsPanel({ stats }: { stats: AdminStats }) {
           sub={`${stats.stockage?.nb_fichiers ?? 0} fichiers`}
         />
       </div>
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-3">
         <div className="rounded-lg border border-ink-soft/15 bg-paper-raised p-4">
           <p className="mb-2 font-mono-tag text-[10px] text-slate">{t("adm_stats.epreuves_publiees_par_classe")}</p>
           <EpreuvesParClasseChart data={parClasse} />

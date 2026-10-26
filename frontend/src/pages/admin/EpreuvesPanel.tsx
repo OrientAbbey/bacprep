@@ -778,7 +778,7 @@ export function EpreuvesPanel({
 
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
         {/* Colonne gauche : sur grand écran elle reste visible (sticky) et sa
             hauteur est plafonnée à celle de la fenêtre ; seule la liste défile.
             Sans cela, la colonne s'allongeait avec le nombre d'épreuves et
