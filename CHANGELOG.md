@@ -122,7 +122,7 @@
   E2E « écrans récents en anglais » (22 vérifications) et marqueurs français élargis sur les onglets admin.
   Non traduits : noms de classes et d'évaluations (noms propres du système scolaire), journaux des tâches d'import
   (serveur), contenus d'épreuves.
-- **Lecture en deux colonnes** : dès 960 px de largeur de lecture, une page affiche deux colonnes (livre ouvert) ; en
+- **Lecture en deux colonnes** *(remplacé par la feuille A4, voir plus bas)* : dès 960 px de largeur de lecture, une page affiche deux colonnes (livre ouvert) ; en
   dessous, une seule (la bascule se fait aussi à la volée : taille du texte, redimensionnement, tiroir de l'assistant,
   le passage lu est conservé). Une cale invisible rend atteignable la dernière page quand le nombre de colonnes est impair.
 - **Boutons flottants** A−/A+ et « Pages » : collés sous l'en-tête quand la page défile (sticky, `--header-h` mesuré).
@@ -146,6 +146,25 @@
 - **Qualité** : lint (UP038) corrigé ; rapport axe détaillé (4 cibles par violation) ; audit axe de l'éditeur
   « Texte et rendu » et du lecteur en mode pages ; E2E : +60 vérifications (éditeur, pages, images, tactile réel CDP,
   largeurs fractionnaires, recouvrement par les boutons flottants).
+- **Mise en page : grilles à 360 px** : pistes de grille `minmax(0,1fr)` explicites sous `lg` — plus de débordement horizontal
+  (en-tête et console admin sans défilement horizontal de 360 à 1280 px, vérifié par E2E).
+- **Console admin : mode plein écran** : bouton « Plein écran » (à côté de « Déconnexion ») ; masque l'en-tête et le pied du site, le
+  titre, les statistiques, le menu des onglets et la liste des épreuves ; il ne reste qu'une barre fine « Back-office · section » avec
+  « Quitter le plein écran » (aussi Échap, sans effet dans un champ de saisie ou une boîte de dialogue). Sur 1280 px, le panneau gagne
+  232 px et l'éditeur davantage (liste des épreuves comprise : 638 → 1174 px mesurés). Quitter la page quitte le plein écran. Mécanisme
+  commun `lib/immersif` (attribut `data-immersif` sur `<html>`, repères `data-chrome`).
+- **Lecteur : feuille A4** (remplace la lecture « deux colonnes dès 960 px ») : en mode pages, la zone libre est mesurée et une feuille
+  A4 portrait est centrée (hauteur = zone, largeur = hauteur/√2) ; **double page** avec filet quand la zone peut porter deux feuilles ;
+  sur téléphone, toute la largeur. La largeur d'une feuille ne descend pas sous 360 px (lisibilité) : sur un écran bas, la feuille
+  s'écarte alors des proportions A4. En défilement continu : feuille de 210 mm au plus, centrée, sur fond neutre, marge `clamp(1rem, 6vw, 2.4cm)`.
+  Le **filigrane** est désormais dans la feuille, par-dessus le texte, et couvre toute sa hauteur (il ne couvrait que le premier écran).
+  `lib/pagination` : `dimensionsFeuille`, `zoneTexte`, `RATIO_A4`, `LARGEUR_MIN_FEUILLE` à la place de `colonnesPourLargeur`.
+- **Lecteur : immersion** : bouton « Immersion » (à côté de « Pages » et A−/A+, `aria-pressed`) qui masque l'en-tête, le pied de page
+  et le bloc de métadonnées ; le lecteur occupe `100dvh − 3rem` (au lieu de −7 rem) ; Échap pour quitter (après avoir fermé
+  l'assistant, une note ou un signalement s'ils sont ouverts) ; changer de page ou recharger quitte l'immersion (rien n'est mémorisé).
+- **Qualité** : E2E 407 → **466** contrôles (feuille A4, filigrane vérifié par comparaison de pixels avec/sans, immersion, plein écran admin ;
+  seuil de double page recalculé depuis la mesure du cadre) ; axe 42 → **48** états ; vitest 224 → 233 ; `a11y_axe.py` accepte `AXE_SEED=1`
+  sur une base neuve.
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

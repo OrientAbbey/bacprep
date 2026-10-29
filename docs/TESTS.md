@@ -2,10 +2,10 @@
 
 | Niveau | Commande | Base |
 |---|---|---|
-| Backend (397 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
+| Backend (406 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
 | Backend sur **PostgreSQL** | `TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1/bacprep_test pytest` (ajouter `DB_SSLMODE=disable` si le serveur n'a pas SSL) | PostgreSQL (celui de la production) |
-| Frontend (vitest, 214 tests) | `cd frontend && npm test` | — |
-| **Bout en bout** (Chromium bureau + mobile) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
+| Frontend (vitest, 233 tests) | `cd frontend && npm test` | — |
+| **Bout en bout** (Chromium bureau + mobile, 466 contrôles) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
 
 Le scénario de bout en bout (`backend/scripts_dev/e2e_playwright.py`) crée ses données par l'API puis
 parcourt l'interface : bascule FR/EN, catalogue regroupé, lecteur (KaTeX), paywall, abonnement,
@@ -15,6 +15,19 @@ Il échoue aussi sur toute **erreur JavaScript, réponse HTTP ≥ 400 inattendue
 Captures écrites dans `/tmp/shots`.
 
 Prérequis E2E : `pip install playwright && playwright install chromium`.
+
+### Exécution en deux moitiés parallèles
+Le scénario complet dure plus de 5 minutes. On le coupe en deux processus, chacun avec **son serveur et sa base** (le
+scénario `seed()` crée ses données, deux processus sur la même base se marcheraient dessus) :
+- `E2E_ONLY=t_a,t_b` : ne rejoue que ces scénarios (aussi pour le diagnostic) ;
+- `E2E_SKIP=t_a,t_b` : rejoue tout sauf ceux-là.
+
+Moitié A (180 contrôles) : `E2E_ONLY=t_i18n_et_accueil,t_404,t_catalogue,t_lecteur,t_assistant_eleve,t_abonnement,t_profil,t_anglais,t_legal,t_admin,t_admin_listes,t_editeur_cote_a_cote,t_assistant_edition,t_assistant_memoire,t_assistant_brouillons`.
+Moitié B (286 contrôles) : la même liste en `E2E_SKIP`. Total : **466**. Mesuré : ≈ 270 s en parallèle (un `timeout` trop court
+coupe silencieusement la moitié B). La ligne fautive de chaque exception est affichée ; captures d'erreur dans `/tmp/shots/ERR-*.png`.
+
+Les scénarios partagent la base : chacun crée ses propres utilisateurs/épreuves (jamais de compteur absolu ni de compte global).
+Ils laissent des brouillons de conversation : `purger_brouillons(page)` les compte en début de scénario concerné.
 
 `run_e2e.sh` démarre aussi un **faux serveur LLM** (`scripts_dev/fake_llm.py`, compatible OpenAI,
 branché via `GROQ_BASE_URL`) : l'assistant élève (réponse en flux) et l'assistant admin
@@ -31,7 +44,9 @@ nouveau code dessus (`tests/test_migration.py` couvre le cas de la colonne `plan
 `backend/scripts_dev/a11y_axe.py` audite les écrans principaux (accueil, connexion, catalogue, lecteur,
 abonnement, profil, 5 onglets admin, éditeur « Texte et rendu », lecteur en mode pages, assistant d'épreuve, profil avec photo) en bureau et mobile et échoue sur toute violation d'impact
 « serious » ou « critical » (contraste, rôles ARIA, noms accessibles). Prérequis : serveur de test
-démarré, données créées par `e2e_playwright.py`, `npm i axe-core` (variable `AXE_JS`).
+démarré, `npm i axe-core` (variable `AXE_JS`), et des données d'essai : celles de `e2e_playwright.py`, ou, sur une base **neuve**,
+`AXE_SEED=1` (le script les crée lui-même ; sans elles l'audit s'arrête au catalogue). Résultat actuel : **48/48** états sans violation grave
+(dont lecteur en immersion, pages et défilement, et console admin en plein écran).
 
 ## Ce que le bout en bout ne couvre pas
 - Seul **Chromium** est testé (Firefox et WebKit ne sont pas installables dans l'environnement de développement).
@@ -39,3 +54,14 @@ démarré, données créées par `e2e_playwright.py`, `npm i axe-core` (variable
   appareil physique ; l'appui long de sélection sur mobile n'est pas simulé.
 - Axe est lancé avec la dernière version d'`axe-core` (4.14 au moment de la rédaction) : des règles peuvent être ajoutées
   par une version ultérieure.
+- La feuille A4 respecte une largeur minimale (360 px) : sur un écran bas (ex. 1280×800 en lecture normale, zone libre ≈ 450 px de haut)
+  la double page est plus large qu'une A4 ; les proportions exactes (0,707 par feuille) sont testées à 1440×1000 et en immersion.
+  Le rendu sur un vrai appareil (densités de pixels, barres d'adresse mobiles, `dvh`) n'est pas couvert.
+- Le filigrane est vérifié par comparaison de pixels (avec / sans) sur Chromium ; son opacité (0,04) le rend discret à l'œil,
+  l'appréciation visuelle reste manuelle.
+- L'assistant est testé avec le **faux LLM** uniquement : un vrai modèle peut rater la syntaxe SEARCH/REPLACE, et le contexte porté à
+  40 000 caractères peut être refusé par le palier gratuit de Groq.
+- Le limiteur d'envoi de photos est **en mémoire** : il est testé sur un seul processus ; un corps de requête sans `Content-Length`
+  n'est pas plafonné avant lecture.
+- Les noms de classes/évaluations et les journaux d'import ne sont pas traduits ; le balayage de traduction (AST) ne voit pas les textes
+  construits dynamiquement.
