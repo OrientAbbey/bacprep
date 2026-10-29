@@ -749,7 +749,7 @@ export function ContentBlock({
                 {mode === "rendu" && <BasculePages pagine={pagine} onChange={setPagine} />}
               </div>
               {mode === "rendu" && pagine ? (
-                <div role="region" aria-labelledby={renduId} className="flex h-[min(70vh,40rem)] flex-col rounded-lg border border-ink-soft/15 p-3">
+                <div role="region" aria-labelledby={renduId} className="flex h-[min(70vh,40rem)] flex-col rounded-lg border border-ink-soft/15 bg-ink/5 p-2">
                   <PagedContent reflow={markdownRendu.length}>
                     <MarkdownContent content={markdownRendu} variant="epreuve" trackSourcePositions />
                   </PagedContent>

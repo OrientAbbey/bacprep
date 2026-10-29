@@ -11,8 +11,10 @@ import { Chronometre } from "../components/Chronometre";
 import { MarkdownContent } from "../components/MarkdownContent";
 import { NoteEditor } from "../components/NoteEditor";
 import { SelectionBar } from "../components/SelectionBar";
+import { BasculeImmersion } from "../components/BasculeImmersion";
 import { BasculePages } from "../components/BasculePages";
 import { PagedContent } from "../components/PagedContent";
+import { definirImmersif, echapQuitteImmersion, useImmersif } from "../lib/immersif";
 import { ecrireAffichage, lireAffichage } from "../lib/pagination";
 import { SignalementModal } from "../components/SignalementModal";
 import { ViewerSkeleton } from "../components/Skeleton";
@@ -81,6 +83,9 @@ export function ViewerPage() {
     ecrireAffichage(p ? "pages" : "defilement");
     setSelection(null);
   }, []);
+  // Immersion : en-tête, pied de page et métadonnées masqués (attribut sur <html>, voir lib/immersif).
+  const [immersif, setImmersif] = useImmersif();
+  useEffect(() => () => definirImmersif(false), []);
   const changerTaille = useCallback((t: number) => {
     setTaille(t);
     ecrireTaille(t);
@@ -306,6 +311,18 @@ export function ViewerPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [epreuve, user, sujetActifData]);
 
+  // Échap quitte l'immersion, sauf si on tape dans un champ ou si l'assistant / une boîte de dialogue est ouvert(e) :
+  // Échap sert d'abord à les fermer.
+  useEffect(() => {
+    if (!immersif) return;
+    function onEchap(e: KeyboardEvent) {
+      if (e.key !== "Escape" || assistantOpen || noteOuverte || signalementOuvert) return;
+      if (echapQuitteImmersion(e.target as HTMLElement | null)) setImmersif(false);
+    }
+    window.addEventListener("keydown", onEchap);
+    return () => window.removeEventListener("keydown", onEchap);
+  }, [immersif, assistantOpen, noteOuverte, signalementOuvert, setImmersif]);
+
   function onTabsKeyDown(e: React.KeyboardEvent, current: Onglet) {
     const order: Onglet[] = ["sujet", "corrige"];
     const idx = order.indexOf(current);
@@ -386,8 +403,10 @@ export function ViewerPage() {
     onSaveAsNote: (contenu: string, contexte: string) => setNoteOuverte({ contexte, contenu }),
   };
 
+  const filigrane = <Watermark label={`${user?.email ?? t("viewer.guest")} · ${new Date().toLocaleString(locale)}`} />;
+
   return (
-    <div className={`flex flex-col ${mobile ? "h-[calc(100dvh-6rem)]" : "h-[calc(100dvh-7rem)]"}`}>
+    <div className={`flex flex-col ${immersif ? "h-[calc(100dvh-3rem)]" : mobile ? "h-[calc(100dvh-6rem)]" : "h-[calc(100dvh-7rem)]"}`}>
       {/* Rangées d'en-tête FIXES (ne défilent pas) : tout l'espace vertical
           restant est réservé au panneau de lecture ci-dessous. */}
       <div className="shrink-0">
@@ -486,7 +505,7 @@ export function ViewerPage() {
             permanente ; on ne conserve que le strict minimum (titre + onglets,
             ci-dessus). L'épreuve gagne ainsi toute la place. */}
         {mobile ? (
-          <details className="group mb-3 overflow-hidden rounded-lg border border-ink-soft/15 bg-paper-raised">
+          <details data-chrome className="group mb-3 overflow-hidden rounded-lg border border-ink-soft/15 bg-paper-raised">
             <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2">
               <ChevronRight
                 size={13}
@@ -541,7 +560,7 @@ export function ViewerPage() {
             </div>
           </details>
         ) : (
-          <>
+          <div data-chrome>
             <p className="font-mono-tag text-xs text-slate">
               {t("viewer.meta_line", { evaluation: epreuve.evaluation, annee: epreuve.annee, matiere: epreuve.matiere.toUpperCase(), series: epreuve.filieres.join(",") })}
               {epreuve.duree ? ` · ${epreuve.duree}` : ""}
@@ -583,7 +602,7 @@ export function ViewerPage() {
                 </Link>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
 
@@ -603,15 +622,15 @@ export function ViewerPage() {
             onCopy={onCopy}
             onContextMenu={(e) => e.preventDefault()}
             style={{ "--exam-scale": taille } as React.CSSProperties}
-            className={`absolute inset-0 rounded-lg border border-ink-soft/15 bg-paper-raised p-6 ${
-              pagine ? "flex flex-col overflow-hidden pt-14" : "overflow-y-auto"
+            className={`absolute inset-0 rounded-lg border border-ink-soft/15 bg-ink/5 ${
+              pagine ? "flex flex-col overflow-hidden p-2 pt-12 sm:p-3 sm:pt-12" : "overflow-y-auto p-2 sm:p-4"
             }`}
           >
-            <Watermark label={`${user?.email ?? t("viewer.guest")} · ${new Date().toLocaleString(locale)}`} />
             {pagine ? (
               <PagedContent
                 key={`${onglet}-${sujetActifData?.index ?? 0}`}
                 reflow={taille}
+                filigrane={filigrane}
                 onPageChange={() => {
                   // La sélection est restée sur l'ancienne page : on l'oublie, barre comprise.
                   window.getSelection()?.removeAllRanges();
@@ -621,13 +640,25 @@ export function ViewerPage() {
                 <MarkdownContent content={contenuActif || ""} variant="epreuve" trackSourcePositions />
               </PagedContent>
             ) : (
-              <div className="relative">
+              // Feuille A4 en défilement continu : centrée, largeur bornée (210 mm), marge à la mode d'une page imprimée.
+              // Le filigrane est DANS la feuille : il en couvre toute la hauteur, pas seulement le premier écran.
+              <div
+                data-testid="feuille"
+                className="relative mx-auto max-w-[210mm] bg-paper-raised shadow-md ring-1 ring-ink-soft/10"
+                style={{ padding: "clamp(1rem, 6vw, 2.4cm)" }}
+              >
                 <MarkdownContent content={contenuActif || ""} variant="epreuve" trackSourcePositions />
+                {filigrane}
               </div>
             )}
           </div>
 
-          <TailleTexteFlottante taille={taille} onChange={changerTaille} extra={<BasculePages pagine={pagine} onChange={changerAffichage} />} />
+          <TailleTexteFlottante taille={taille} onChange={changerTaille} extra={
+              <>
+                <BasculeImmersion actif={immersif} onChange={setImmersif} />
+                <BasculePages pagine={pagine} onChange={changerAffichage} />
+              </>
+            } />
 
           {/* Barre de sélection : TOUJOURS affichée (découvrabilité) — les
               actions compte y sont désactivées avec leur motif en info-bulle ;

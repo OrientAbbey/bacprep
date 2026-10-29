@@ -28,12 +28,38 @@ export function ecrireAffichage(a: Affichage, stockage: Pick<Storage, "setItem">
   }
 }
 
-/** Largeur de lecture à partir de laquelle une page affiche DEUX colonnes (comme un livre ouvert) : en dessous, des
- *  colonnes de moins de ~460 px deviendraient inconfortables (lignes trop courtes, formules à l'étroit). */
-export const LARGEUR_DEUX_COLONNES = 960;
+/** Proportions d'une feuille A4 en portrait (297 / 210 = √2). */
+export const RATIO_A4 = Math.SQRT2;
+/** Largeur minimale d'une feuille : en dessous (fenêtre très basse), des lignes trop courtes — on renonce alors aux
+ *  proportions A4 plutôt qu'à la lisibilité. */
+export const LARGEUR_MIN_FEUILLE = 360;
 
-export function colonnesPourLargeur(largeurPage: number): 1 | 2 {
-  return largeurPage >= LARGEUR_DEUX_COLONNES ? 2 : 1;
+export interface Feuille {
+  /** 1 = une feuille ; 2 = double page (livre ouvert : deux colonnes séparées par un filet). */
+  colonnes: 1 | 2;
+  /** Dimensions EXTÉRIEURES de la feuille (marges comprises). */
+  largeur: number;
+  hauteur: number;
+  /** Marge intérieure (px) : la zone de texte est la feuille moins deux marges. */
+  marge: number;
+}
+
+/** Feuille de lecture pour une zone disponible de `largeurCadre × hauteurCadre` : A4 PORTRAIT (la hauteur de la feuille est
+ *  celle de la zone, sa largeur en découle), centrée ; DEUX feuilles côte à côte (double page) quand la zone peut en
+ *  porter deux ; sur un écran plus étroit que la feuille (téléphone), elle prend toute la largeur. */
+export function dimensionsFeuille(largeurCadre: number, hauteurCadre: number): Feuille {
+  if (!(largeurCadre > 0) || !(hauteurCadre > 0)) return { colonnes: 1, largeur: 0, hauteur: 0, marge: 0 };
+  const ideale = Math.max(hauteurCadre / RATIO_A4, LARGEUR_MIN_FEUILLE);
+  const double = largeurCadre >= 2 * ideale;
+  const largeur = double ? 2 * ideale : Math.min(largeurCadre, ideale);
+  const parFeuille = largeur / (double ? 2 : 1);
+  const marge = Math.round(Math.min(44, Math.max(14, parFeuille * 0.08)));
+  return { colonnes: double ? 2 : 1, largeur, hauteur: hauteurCadre, marge };
+}
+
+/** Zone de texte (px) à l'intérieur d'une feuille. */
+export function zoneTexte(f: Feuille): { largeur: number; hauteur: number } {
+  return { largeur: Math.max(0, f.largeur - 2 * f.marge), hauteur: Math.max(0, f.hauteur - 2 * f.marge) };
 }
 
 /** Largeur d'une colonne quand une page de `largeurPage` en porte `colonnes` séparées par `ecart`. */

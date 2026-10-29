@@ -53,7 +53,13 @@ def parcours(page: Page, tag: str) -> None:
     page.get_by_role("button", name="Pages", exact=True).click()  # lecture page par page
     page.get_by_test_id("page-status").wait_for()
     audit(page, f"{tag} lecteur page par page")
+    page.get_by_role("button", name="Immersion", exact=True).click()  # immersion : en-tête et pied de page masqués
+    page.wait_for_timeout(400)
+    audit(page, f"{tag} lecteur page par page, immersion")
     page.get_by_role("button", name="Pages", exact=True).click()
+    page.wait_for_timeout(300)
+    audit(page, f"{tag} lecteur en défilement, immersion")
+    page.get_by_role("button", name="Immersion", exact=True).click()
     page.goto(f"{e2e.BASE}/abonnement")
     page.wait_for_selector("text=FCFA")
     audit(page, f"{tag} abonnement")

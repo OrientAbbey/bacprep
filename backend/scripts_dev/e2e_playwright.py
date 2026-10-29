@@ -635,7 +635,8 @@ def t_pages(page: Page) -> None:
 
     # --- redimensionnement et tiroir de l'assistant
     avant = page.evaluate(INFO, HOTE)
-    page.set_viewport_size({"width": 900, "height": 700})
+    # (la feuille dépend de la HAUTEUR : 900×700 laissait la largeur minimale de feuille inchangée — on change donc la hauteur)
+    page.set_viewport_size({"width": 900, "height": 1000})
     page.wait_for_timeout(500)
     apres = page.evaluate(INFO, HOTE)
     check("redimensionnement : pagination recalculée, colonne alignée", abs(apres["sl"] - (pages()[0] - 1) * (apres["w"] + 48)) < 2 and apres["w"] != avant["w"], f"{avant} / {apres}")
@@ -1395,16 +1396,27 @@ def t_deux_colonnes(page: Page) -> None:
     n2 = pages()[1]
     page.screenshot(path=f"{SHOTS}/14d-deux-colonnes.png")
 
-    # --- seuil de bascule : une colonne sous 960 px de largeur de lecture
-    for vw in (1100, 1060):
-        page.set_viewport_size({"width": vw, "height": 800})
+    # --- seuil de bascule : DEUX feuilles quand le cadre est au moins 2 × max(hauteur/√2, 360) de large (la hauteur compte)
+    CADRE = """() => { const c = document.querySelector('[data-testid=feuille]').parentElement.parentElement; return [c.clientWidth, c.clientHeight]; }"""
+    vus = set()
+    for vw, vh in ((1100, 800), (1100, 1100), (1060, 1100)):
+        page.set_viewport_size({"width": vw, "height": vh})
         page.wait_for_timeout(500)
-        w = page.evaluate(GEO, HOTE)["w"]
-        attendu = 2 if w >= 960 else 1
+        cw, ch = page.evaluate(CADRE)
+        attendu = 2 if cw >= 2 * max(ch / 2**0.5, 360) else 1
+        vus.add(attendu)
         attendre(attendu)
-        check(f"viewport {vw}px (lecture {w:.0f}px) : {attendu} colonne(s) par page", colonnes() == attendu)
+        check(f"viewport {vw}×{vh}px (cadre {cw}×{ch}px, seuil {2 * max(ch / 2**0.5, 360):.0f}px) : {attendu} colonne(s) par page", colonnes() == attendu)
+    check("le balayage a couvert les DEUX cas (une et deux colonnes), sinon il ne prouverait rien", vus == {1, 2}, str(vus))
+    # même hauteur, largeur différente : une seule feuille donne plus de pages que deux
+    page.set_viewport_size({"width": 1100, "height": 1000})
+    attendre(2)
+    n2 = pages()[1]
+    page.set_viewport_size({"width": 900, "height": 1000})
+    attendre(1)
+    page.wait_for_timeout(300)
     n1 = pages()[1]
-    check(f"une colonne donne plus de pages que deux ({n1} contre {n2})", n1 > n2)
+    check(f"à hauteur égale, une feuille donne plus de pages que deux ({n1} contre {n2})", n1 > n2)
 
     # --- l'ancre survit au changement de nombre de colonnes (A−/A+, redimensionnement, tiroir de l'assistant)
     page.set_viewport_size({"width": 1280, "height": 800})
@@ -1417,7 +1429,7 @@ def t_deux_colonnes(page: Page) -> None:
         const vis = [...h.querySelectorAll('[data-src-start]')].filter(e => { const r = e.getBoundingClientRect(); return r.left >= hr.left - 1 && r.left < hr.right - 1 && r.top >= hr.top - 1 && r.top < hr.bottom; });
         return { starts: vis.map(e => Number(e.dataset.srcStart)), premier: vis.length ? Number(vis[0].dataset.srcStart) : null }; }"""
     p_avant, depart = pages()[0], page.evaluate(INFO, HOTE)["premier"]
-    page.set_viewport_size({"width": 1060, "height": 800})
+    page.set_viewport_size({"width": 770, "height": 800})  # cadre < 2 × 360 px : une seule feuille
     attendre(1)
     page.wait_for_timeout(400)
     check(f"2 → 1 colonne : le passage lu (page {p_avant}) reste affiché", depart in page.evaluate(INFO, HOTE)["starts"])
@@ -2055,6 +2067,142 @@ def t_chrono_son(page: Page) -> None:
 
 
 
+def _ouvrir_lecteur(page: Page, prefixe: str) -> str:
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"{prefixe}.{int(time.time())}@test.cm")
+    eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 2")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    return eid
+
+
+def t_feuille_a4(page: Page) -> None:
+    mobile = page.viewport_size["width"] < 700
+    print(f"\n[4i{'m' if mobile else ''}] Lecteur : feuille A4 (proportions, double page, filigrane par-dessus la feuille)")
+    _ouvrir_lecteur(page, f"a4.{'m' if mobile else 'd'}")
+    GEO = """() => { const f = document.querySelector('[data-testid=feuille]'); const r = f.getBoundingClientRect(); const cs = getComputedStyle(f);
+        const cadre = f.parentElement.parentElement; const c = cadre.getBoundingClientRect(); const pan = document.querySelector('#panel-epreuve');
+        const flux = f.querySelector('.paged-flux'); const hote = f.querySelector('[role=group]');
+        const svg = f.querySelector(':scope > svg'); const sr = svg ? svg.getBoundingClientRect() : null;
+        return { w: r.width, h: r.height, x: r.left, y: r.top, cadre: [c.left, c.top, c.width, c.height], bg: cs.backgroundColor, pan: getComputedStyle(pan).backgroundColor,
+                 col: flux ? Number(flux.dataset.colonnes) : 1, regle: flux ? getComputedStyle(flux).columnRuleStyle : null,
+                 pad: parseFloat(cs.paddingLeft), hote: hote ? [hote.getBoundingClientRect().width, hote.getBoundingClientRect().height] : null,
+                 svg: sr ? [sr.left, sr.top, sr.width, sr.height] : null, svgApres: svg && hote ? !!(hote.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING) : null,
+                 panScroll: [pan.clientHeight, pan.scrollHeight] }; }"""
+
+    # --- défilement continu : feuille centrée, 210 mm au plus, sur fond neutre ; le filigrane couvre TOUTE la feuille
+    g = page.evaluate(GEO)
+    check(f"défilement : une feuille au plus large que 210 mm ({g['w']:.0f}px ≤ 794px)", g["w"] <= 794.7)
+    check("défilement : la feuille se détache du fond du lecteur (couleurs différentes)", g["bg"] != g["pan"], f"{g['bg']} / {g['pan']}")
+    if not mobile:
+        gauche, droite = g["x"] - g["cadre"][0], (g["cadre"][0] + g["cadre"][2]) - (g["x"] + g["w"])
+        check(f"défilement : feuille centrée (marges {gauche:.0f}px / {droite:.0f}px)", abs(gauche - droite) <= 2 and gauche > 10)
+    check(f"défilement : la feuille est plus haute que l'écran ({g['h']:.0f}px > {g['panScroll'][0]}px) : le test du filigrane a un sens", g["h"] > g["panScroll"][0] + 200)
+    check(f"défilement : le filigrane couvre toute la hauteur de la feuille ({g['svg'][3]:.0f}px = {g['h']:.0f}px), pas seulement le premier écran",
+          g["svg"] is not None and abs(g["svg"][3] - g["h"]) <= 2 and abs(g["svg"][2] - g["w"]) <= 2, str(g["svg"]))
+
+    # --- page par page : feuille A4 portrait ; double page quand la zone peut en porter deux
+    if not mobile:
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.wait_for_timeout(300)
+    page.get_by_role("button", name="Pages", exact=True).click()
+    page.get_by_test_id("page-status").wait_for()
+    page.wait_for_timeout(400)
+    g = page.evaluate(GEO)
+    cw, ch = g["cadre"][2], g["cadre"][3]
+    if mobile:
+        check(f"mobile : une seule feuille, sur toute la largeur du cadre ({g['w']:.0f}px / {cw:.0f}px)", g["col"] == 1 and g["w"] >= cw - 1 and g["regle"] == "none")
+    else:
+        par_feuille = g["w"] / g["col"]
+        check(f"bureau 1440×1000 : double page ({g['col']} feuilles) dans un cadre {cw:.0f}×{ch:.0f}px", g["col"] == 2, str(g))
+        check(f"chaque feuille a les proportions d'une A4 portrait : {par_feuille:.0f} × {g['h']:.0f}px = {par_feuille / g['h']:.3f} (A4 : 0,707)", abs(par_feuille / g["h"] - 0.7071) < 0.01)
+        check(f"la feuille occupe toute la hauteur libre ({g['h']:.0f}px = {ch:.0f}px)", abs(g["h"] - ch) <= 1)
+        gauche, droite = g["x"] - g["cadre"][0], (g["cadre"][0] + g["cadre"][2]) - (g["x"] + g["w"])
+        check(f"la double page est centrée (marges {gauche:.0f}px / {droite:.0f}px)", abs(gauche - droite) <= 2)
+        check("double page : un filet sépare les deux colonnes", g["regle"] == "solid", str(g["regle"]))
+    check(f"la fenêtre de texte = la feuille moins deux marges ({g['hote'][0]:.0f} = {g['w'] - 2 * g['pad']:.0f}px)", abs(g["hote"][0] - (g["w"] - 2 * g["pad"])) <= 1 and abs(g["hote"][1] - (g["h"] - 2 * g["pad"])) <= 1)
+    check("le filigrane est rendu DANS la feuille, après le texte (donc par-dessus)", bool(g["svgApres"]) and g["svg"] is not None and abs(g["svg"][3] - g["h"]) <= 2)
+
+    # Visible pour de vrai ? On photographie la feuille avec et sans filigrane : les pixels doivent différer (et seulement à cause de lui).
+    from io import BytesIO
+
+    from PIL import Image, ImageChops
+
+    zone = {"x": g["x"] + 2, "y": g["y"] + 2, "width": g["w"] - 4, "height": g["h"] - 4}
+    page.mouse.move(0, 0)
+    avec = Image.open(BytesIO(page.screenshot(clip=zone))).convert("RGB")
+    page.evaluate("document.querySelector('[data-testid=feuille] > svg').style.visibility = 'hidden'")
+    sans = Image.open(BytesIO(page.screenshot(clip=zone))).convert("RGB")
+    page.evaluate("document.querySelector('[data-testid=feuille] > svg').style.visibility = ''")
+    diff = ImageChops.difference(avec, sans).getbbox()
+    check("le filigrane se voit sur la feuille (les pixels changent quand on le masque)", diff is not None)
+    page.get_by_role("button", name="Pages", exact=True).click()
+    if not mobile:
+        page.set_viewport_size({"width": 1280, "height": 800})
+
+
+def t_immersion_lecteur(page: Page) -> None:
+    mobile = page.viewport_size["width"] < 700
+    print(f"\n[4j{'m' if mobile else ''}] Lecteur : immersion (en-tête, pied de page et métadonnées masqués)")
+    _ouvrir_lecteur(page, f"imm.{'m' if mobile else 'd'}")
+    bouton = page.get_by_role("button", name="Immersion", exact=True)
+    entete, pied = page.locator("header").first, page.locator("footer").first
+    meta = page.locator("main [data-chrome]").first
+    pan = page.locator("#panel-epreuve")
+    haut = lambda: pan.bounding_box()["height"]  # noqa: E731
+    cliquable = lambda loc: page.evaluate(  # noqa: E731
+        "([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest('button'); }",
+        [loc.bounding_box()["x"] + loc.bounding_box()["width"] / 2, loc.bounding_box()["y"] + loc.bounding_box()["height"] / 2])
+
+    check("au départ : en-tête, pied de page et métadonnées visibles, bouton « Immersion » non enfoncé",
+          entete.is_visible() and pied.is_visible() and meta.is_visible() and bouton.get_attribute("aria-pressed") == "false")
+    h0 = haut()
+    bouton.click()
+    page.wait_for_timeout(300)
+    h1 = haut()
+    check("immersion : bouton enfoncé", bouton.get_attribute("aria-pressed") == "true")
+    check("immersion : en-tête, pied de page et métadonnées masqués", not entete.is_visible() and not pied.is_visible() and not meta.is_visible())
+    check(f"immersion : le lecteur gagne de la hauteur ({h0:.0f} → {h1:.0f}px)", h1 >= h0 + 40)
+    check("immersion : la page ne défile plus (le lecteur occupe exactement l'écran)", page.evaluate("document.documentElement.scrollHeight <= window.innerHeight + 2"))
+    check("immersion : le bouton reste atteignable et cliquable (rien ne le recouvre)", bouton.is_visible() and cliquable(bouton) and bouton.bounding_box()["y"] >= 0)
+    check("immersion : les contrôles flottants se calent en haut (--header-h = 0)", page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--header-h').trim()") == "0px")
+
+    # feuille A4 en immersion : plus de place, donc des proportions A4 même sur un écran bas
+    page.get_by_role("button", name="Pages", exact=True).click()
+    page.get_by_test_id("page-status").wait_for()
+    page.wait_for_timeout(400)
+    g = page.evaluate("""() => { const f = document.querySelector('[data-testid=feuille]'); const r = f.getBoundingClientRect(); return [r.width, r.height, Number(f.dataset.colonnes)]; }""")
+    if not mobile:
+        check(f"immersion + pages : feuille aux proportions A4 ({g[0] / g[2]:.0f} × {g[1]:.0f}px = {g[0] / g[2] / g[1]:.3f}) même à 1280×800", abs(g[0] / g[2] / g[1] - 0.7071) < 0.01, str(g))
+    page.get_by_role("button", name="Pages", exact=True).click()
+
+    # Échap : sert d'abord à fermer l'assistant ; ensuite seulement il quitte l'immersion
+    page.get_by_role("button", name="Ouvrir Tuteur IA Prep").first.click()
+    page.wait_for_timeout(500)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("Échap avec l'assistant ouvert : ferme l'assistant, reste en immersion", page.get_by_role("button", name="Immersion", exact=True).get_attribute("aria-pressed") == "true" and not entete.is_visible())
+    page.locator("body").click(position={"x": 2, "y": 2})
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("Échap : quitte l'immersion, l'en-tête et le pied de page reviennent", bouton.get_attribute("aria-pressed") == "false" and entete.is_visible() and pied.is_visible() and meta.is_visible())
+    check(f"… et le lecteur retrouve sa hauteur ({haut():.0f} ≈ {h0:.0f}px)", abs(haut() - h0) <= 2)
+
+    # Quitter la page quitte l'immersion (sinon le menu serait introuvable) ; rechargement : pas de mémorisation
+    bouton.click()
+    page.wait_for_timeout(200)
+    page.evaluate("history.pushState({}, '', '/catalogue'); window.dispatchEvent(new PopStateEvent('popstate'))")
+    page.wait_for_timeout(500)
+    check("changer de page (navigation interne) quitte l'immersion", page.evaluate("document.documentElement.dataset.immersif === undefined") and entete.is_visible())
+    page.go_back()
+    page.wait_for_selector(".prose-exam")
+    page.get_by_role("button", name="Immersion", exact=True).click()
+    page.reload()
+    page.wait_for_selector(".prose-exam")
+    check("rechargement : l'immersion n'est pas mémorisée (l'en-tête est là)", entete.is_visible() and page.evaluate("document.documentElement.dataset.immersif === undefined"))
+
+
 def t_plein_ecran_admin(page: Page) -> None:
     print("\n[14b] Console admin : mode plein écran (contenu en pleine largeur, Échap pour sortir)")
     page.goto("about:blank")
@@ -2119,8 +2267,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
-            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
             ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR", permissions=["clipboard-read", "clipboard-write"])

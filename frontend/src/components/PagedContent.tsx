@@ -1,23 +1,27 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/I18nProvider";
 import {
   actionClavier,
   ancrePourPage,
   bornerPage,
-  colonnesPourLargeur,
+  dimensionsFeuille,
   directionBalayage,
   ECART_PAGES,
   ElementPage,
   finDernierePage,
   nombrePages,
   pagePourAncre,
+  zoneTexte,
 } from "../lib/pagination";
 
-/** Lecture page par page : le contenu est mis en colonnes CSS de la hauteur de la fenêtre ; une page = UNE colonne sur
- *  petit écran, DEUX colonnes (livre ouvert) dès 960 px de large. Tourner la page = faire défiler la fenêtre d'une
- *  page. Pas de transform : les coordonnées des sélections (SelectionBar) restent exactes.
+/** Lecture page par page sur une FEUILLE A4 : on mesure la zone libre (`cadre`), `dimensionsFeuille` en tire une feuille
+ *  portrait centrée (hauteur = zone, largeur = hauteur/√2) — ou une double page quand la zone peut porter deux feuilles,
+ *  ou toute la largeur sur téléphone. Le contenu est mis en colonnes CSS dans la fenêtre `hote`, de taille explicite
+ *  (la feuille moins ses marges) ; une page = UNE colonne, ou DEUX en double page. Tourner la page = faire défiler la
+ *  fenêtre d'une page. Pas de transform : les coordonnées des sélections (SelectionBar) restent exactes.
  *
+ *  - `filigrane` : rendu DANS la feuille, par-dessus le texte (la feuille est opaque : posé derrière, il serait caché) ;
  *  - `reflow` : change quand la mise en page change sans que le contenu change (taille du texte…) → on retrouve,
  *    grâce à une ancre (offset source du premier bloc de la page), la page où ce passage se trouve maintenant ;
  *  - nouveau contenu (autre sujet, corrigé…) : le parent change la `key` du composant → retour à la page 1 ;
@@ -26,15 +30,18 @@ export function PagedContent({
   children,
   reflow,
   onPageChange,
+  filigrane,
 }: {
   children: ReactNode;
   reflow?: string | number;
   onPageChange?: (page: number) => void;
+  filigrane?: ReactNode;
 }) {
   const t = useT();
+  const cadre = useRef<HTMLDivElement>(null);
   const hote = useRef<HTMLDivElement>(null);
   const flux = useRef<HTMLDivElement>(null);
-  const [dim, setDim] = useState({ w: 0, h: 0 });
+  const [zoneLibre, setZoneLibre] = useState({ w: 0, h: 0 });
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(1);
   const [tick, setTick] = useState(0); // incrémenté quand une image ou une police finit de charger
@@ -42,8 +49,15 @@ export function PagedContent({
   const totalRef = useRef(1);
   const ancre = useRef<number | null>(null);
   const toucher = useRef<{ x: number; y: number } | null>(null);
+  const feuille = useMemo(() => dimensionsFeuille(zoneLibre.w, zoneLibre.h), [zoneLibre]);
+  const colonnes = feuille.colonnes;
+  // Zone de texte arrondie à l'entier : des pas de page fractionnaires dériveraient d'une page à l'autre.
+  const zone = useMemo(() => {
+    const z = zoneTexte(feuille);
+    return { w: Math.floor(z.largeur), h: Math.floor(z.hauteur) };
+  }, [feuille]);
+  const dim = zone;
   const pas = dim.w + ECART_PAGES;
-  const colonnes = colonnesPourLargeur(dim.w);
 
   /** Chaque bloc source et la page où il commence (mesure du DOM : appelée aux changements de page seulement). */
   const mesurer = useCallback((): ElementPage[] => {
@@ -77,21 +91,23 @@ export function PagedContent({
     [poser, mesurer, onPageChange]
   );
 
-  // Taille de la fenêtre (redimensionnement, ouverture du tiroir de l'assistant…).
+  // Taille de la zone libre (redimensionnement, ouverture du tiroir de l'assistant, immersion…). On observe le CADRE,
+  // jamais la feuille : sa taille ne dépend pas du contenu, donc pas de boucle de mesure.
   useEffect(() => {
-    const h = hote.current;
-    if (!h) return;
+    const c = cadre.current;
+    if (!c) return;
     let raf = 0;
     const lire = () => {
-      const r = h.getBoundingClientRect();
-      if (r.width >= 1 && r.height >= 1) setDim((d) => (d.w === r.width && d.h === r.height ? d : { w: r.width, h: r.height }));
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (w >= 1 && h >= 1) setZoneLibre((d) => (d.w === w && d.h === h ? d : { w, h }));
     };
     lire();
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(lire);
     });
-    ro.observe(h);
+    ro.observe(c);
     return () => {
       ro.disconnect();
       cancelAnimationFrame(raf);
@@ -123,7 +139,7 @@ export function PagedContent({
     setTotal(n);
     const cible = ancre.current !== null ? pagePourAncre(mesurer(), ancre.current) : pageRef.current;
     poser(bornerPage(cible, n));
-  }, [dim, colonnes, reflow, tick, mesurer, poser]);
+  }, [dim.w, dim.h, colonnes, reflow, tick, mesurer, poser]);
 
   // Défilement non voulu (recherche dans la page, focus sur un lien d'une autre page) : la page affichée suit.
   const surDefilement = () => {
@@ -159,41 +175,60 @@ export function PagedContent({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div
-        ref={hote}
-        role="group"
-        aria-label={t("viewer.content_aria")}
-        tabIndex={0}
-        onKeyDown={surTouche}
-        onScroll={surDefilement}
-        onTouchStart={(e) => {
-          toucher.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        }}
-        onTouchEnd={surFinToucher}
-        style={{ touchAction: "pan-y pinch-zoom" }}
-        className="min-h-0 flex-1 overflow-hidden"
-      >
-        <div className="relative" style={{ width: dim.w || undefined }}>
-          <div
-            ref={flux}
-            className="paged-flux"
-            data-colonnes={colonnes}
-            style={
-              dim.w > 0
-                ? ({ width: dim.w, height: dim.h, columnCount: colonnes, columnGap: ECART_PAGES, "--page-h": `${dim.h}px` } as React.CSSProperties)
-                : { visibility: "hidden" }
-            }
-          >
-            {children}
+      <div ref={cadre} className="relative min-h-0 flex-1">
+        {feuille.largeur > 0 && (
+          <div className="absolute inset-0 flex justify-center">
+            <div
+              data-testid="feuille"
+              data-colonnes={colonnes}
+              className="relative shrink-0 bg-paper-raised shadow-md ring-1 ring-ink-soft/10"
+              style={{ width: feuille.largeur, height: feuille.hauteur, padding: feuille.marge }}
+            >
+              <div
+                ref={hote}
+                role="group"
+                aria-label={t("viewer.content_aria")}
+                tabIndex={0}
+                onKeyDown={surTouche}
+                onScroll={surDefilement}
+                onTouchStart={(e) => {
+                  toucher.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }}
+                onTouchEnd={surFinToucher}
+                style={{ width: dim.w, height: dim.h, touchAction: "pan-y pinch-zoom" }}
+                className="overflow-hidden"
+              >
+                <div className="relative" style={{ width: dim.w }}>
+                  <div
+                    ref={flux}
+                    className="paged-flux"
+                    data-colonnes={colonnes}
+                    style={
+                      {
+                        width: dim.w,
+                        height: dim.h,
+                        columnCount: colonnes,
+                        columnGap: ECART_PAGES,
+                        columnRule: colonnes === 2 ? "1px solid color-mix(in srgb, var(--color-ink-soft) 30%, transparent)" : undefined,
+                        "--page-h": `${dim.h}px`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {children}
+                  </div>
+                  {/* Cale invisible : avec deux colonnes par page, un nombre IMPAIR de colonnes laisserait la dernière page
+                      incomplète, donc non atteignable (scrollLeft bridé) ; la cale prolonge la zone défilable jusqu'à elle. */}
+                  <span
+                    aria-hidden="true"
+                    data-testid="cale-fin-de-page"
+                    style={{ position: "absolute", top: 0, left: Math.max(0, finDernierePage(total, dim.w) - 1), width: 1, height: 1, pointerEvents: "none" }}
+                  />
+                </div>
+              </div>
+              {filigrane}
+            </div>
           </div>
-          {/* Cale invisible : avec deux colonnes par page, un nombre IMPAIR de colonnes laisserait la dernière page
-              incomplète, donc non atteignable (scrollLeft bridé) ; la cale prolonge la zone défilable jusqu'à elle. */}
-          <span
-            aria-hidden="true"
-            data-testid="cale-fin-de-page"
-            style={{ position: "absolute", top: 0, left: Math.max(0, finDernierePage(total, dim.w) - 1), width: 1, height: 1, pointerEvents: "none" }}
-          />
-        </div>
+        )}
       </div>
       <nav aria-label={t("viewer.page_nav_aria")} className="mt-2 flex shrink-0 items-center justify-center gap-3 sm:gap-8">
         <button type="button" onClick={() => aller(page - 1)} disabled={page <= 0} className={bouton}>

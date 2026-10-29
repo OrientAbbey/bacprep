@@ -5,11 +5,13 @@ import {
   bornerPage,
   directionBalayage,
   ECART_PAGES,
-  colonnesPourLargeur,
+  dimensionsFeuille,
   ecrireAffichage,
   finDernierePage,
   largeurColonne,
-  LARGEUR_DEUX_COLONNES,
+  LARGEUR_MIN_FEUILLE,
+  RATIO_A4,
+  zoneTexte,
   lireAffichage,
   nombrePages,
   normaliserAffichage,
@@ -121,12 +123,49 @@ describe("clavier", () => {
   });
 });
 
-describe("deux colonnes par page", () => {
-  it("une colonne sous le seuil, deux colonnes au-delà", () => {
-    expect(colonnesPourLargeur(LARGEUR_DEUX_COLONNES - 1)).toBe(1);
-    expect(colonnesPourLargeur(LARGEUR_DEUX_COLONNES)).toBe(2);
-    expect(colonnesPourLargeur(390)).toBe(1);
-    expect(colonnesPourLargeur(1166)).toBe(2);
+describe("feuille A4", () => {
+  it("une feuille A4 portrait : la hauteur de la zone, la largeur en découle (297/210)", () => {
+    const f = dimensionsFeuille(800, 640);
+    expect(f.colonnes).toBe(1);
+    expect(f.hauteur).toBe(640);
+    expect(f.largeur).toBeCloseTo(640 / RATIO_A4, 5);
+    expect(f.largeur / f.hauteur).toBeCloseTo(210 / 297, 3);
+  });
+  it("grand écran : double page (deux feuilles) quand la zone peut en porter deux, sinon une feuille centrée", () => {
+    const double = dimensionsFeuille(1166, 640); // 2 × 452 = 905 ≤ 1166
+    expect(double.colonnes).toBe(2);
+    expect(double.largeur).toBeCloseTo(2 * 640 / RATIO_A4, 5);
+    expect(dimensionsFeuille(905, 640).colonnes).toBe(1); // 2 × 452,55 = 905,10 > 905 : une feuille
+    expect(dimensionsFeuille(906, 640).colonnes).toBe(2);
+  });
+  it("téléphone : plus étroit que la feuille, elle prend toute la largeur", () => {
+    const f = dimensionsFeuille(330, 600);
+    expect(f.colonnes).toBe(1);
+    expect(f.largeur).toBe(330);
+    expect(f.hauteur).toBe(600);
+  });
+  it("fenêtre très basse : on garde une largeur lisible plutôt que les proportions A4", () => {
+    const f = dimensionsFeuille(1000, 300); // A4 donnerait 212 px de large
+    expect(f.largeur / f.colonnes).toBeGreaterThanOrEqual(LARGEUR_MIN_FEUILLE);
+  });
+  it("zone très haute et étroite : la feuille ne dépasse jamais la zone", () => {
+    const f = dimensionsFeuille(700, 1400);
+    expect(f.largeur).toBe(700);
+  });
+  it("marge proportionnelle, bornée ; zone de texte = feuille moins deux marges", () => {
+    const petite = dimensionsFeuille(330, 600);
+    const grande = dimensionsFeuille(2400, 3000);
+    expect(petite.marge).toBeGreaterThanOrEqual(14);
+    expect(grande.marge).toBeLessThanOrEqual(44);
+    const z = zoneTexte(dimensionsFeuille(800, 640));
+    const f = dimensionsFeuille(800, 640);
+    expect(z.largeur).toBeCloseTo(f.largeur - 2 * f.marge, 5);
+    expect(z.hauteur).toBeCloseTo(640 - 2 * f.marge, 5);
+  });
+  it("entrées invalides : feuille vide, sans erreur", () => {
+    expect(dimensionsFeuille(0, 600).largeur).toBe(0);
+    expect(dimensionsFeuille(600, NaN).largeur).toBe(0);
+    expect(dimensionsFeuille(-5, -5).hauteur).toBe(0);
   });
   it("largeur d'une colonne : la page moins les écarts, partagée", () => {
     expect(largeurColonne(1000, 1)).toBe(1000);
