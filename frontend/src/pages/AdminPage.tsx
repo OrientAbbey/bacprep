@@ -1,3 +1,5 @@
+import { definirImmersif, echapQuitteImmersion, useImmersif } from "../lib/immersif";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { ecrireMenuReplie, lireMenuReplie } from "../lib/adminMenu";
 import { Rich } from "../components/Rich";
 import { useEffect, useState } from "react";
@@ -69,6 +71,33 @@ export function AdminPage() {
   // Navigation clavier des onglets (pattern WAI-ARIA) : flèches droite/
   // gauche, Origine (Home) et Fin circulent dans l'ordre visuel affiché.
   // Menu des onglets replié (préférence mémorisée) : le contenu récupère la largeur de la barre latérale.
+  /** Étiquette d'un onglet (avec les compteurs d'utilisateurs et de signalements ouverts). */
+  const libelleOnglet = (o: Onglet): string => {
+    if (o === "utilisateurs") return `${t("adm_users.utilisateurs")}${stats?.utilisateurs ? ` (${stats.utilisateurs})` : ""}`;
+    if (o === "signalements") return `${t("adm_reports.signalements")}${stats?.signalements_ouverts ? ` (${stats.signalements_ouverts})` : ""}`;
+    const noms: Record<string, TranslationKey> = {
+      epreuves: "adm.tab_exams",
+      import: "adm.tab_import",
+      sauvegardes: "adm_backup.sauvegardes",
+      formules: "adm.tab_plans",
+      parametres: "adm.parametres",
+      notifications: "nav.notifications",
+      journal: "adm.tab_log",
+    };
+    return t(noms[o]);
+  };
+
+  const [immersif, setImmersif] = useImmersif();
+  // Quitter la page quitte le plein écran ; Échap aussi (sauf dans un champ de saisie ou une boîte de dialogue).
+  useEffect(() => () => definirImmersif(false), []);
+  useEffect(() => {
+    if (!immersif) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && echapQuitteImmersion(e.target as HTMLElement | null)) setImmersif(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersif, setImmersif]);
   const [menuReplie, setMenuReplie] = useState(lireMenuReplie);
   const changerMenuReplie = (replie: boolean) => {
     setMenuReplie(replie);
@@ -319,45 +348,63 @@ export function AdminPage() {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
+    <div className={immersif ? "space-y-3" : "space-y-8"}>
+      {/* Plein écran : tout le « chrome » du back-office disparaît ; il ne reste qu'une barre fine pour en sortir. */}
+      {immersif && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="truncate font-mono-tag text-xs text-slate">
+            {t("adm.back_office")} · {libelleOnglet(tab)}
+          </p>
+          <button
+            type="button"
+            onClick={() => setImmersif(false)}
+            className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-ink-soft/25 px-3 text-sm hover:bg-highlight-soft"
+          >
+            <Minimize2 size={14} strokeWidth={1.75} aria-hidden="true" />
+            {t("adm.quitter_plein_ecran")}
+          </button>
+        </div>
+      )}
+      <div data-chrome className="flex items-center justify-between gap-2">
         <h1 className="font-serif-brand text-2xl">{t("adm.back_office")}</h1>
-        <button
-          onClick={logoutAdmin}
-          className="min-h-[40px] rounded-full border border-correction/40 px-4 text-sm text-correction"
-        >
-          {t("adm.deconnexion_admin")}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImmersif(true)}
+            title={t("adm.plein_ecran_aide")}
+            className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-3 text-sm hover:bg-highlight-soft"
+          >
+            <Maximize2 size={14} strokeWidth={1.75} aria-hidden="true" />
+            {t("adm.plein_ecran")}
+          </button>
+          <button
+            onClick={logoutAdmin}
+            className="min-h-[40px] rounded-full border border-correction/40 px-4 text-sm text-correction"
+          >
+            {t("adm.deconnexion_admin")}
+          </button>
+        </div>
       </div>
 
       {stats?.demo_en_production && (
-        <div role="alert" className="rounded-lg border border-correction/40 bg-correction-soft p-3 text-sm text-correction">
+        <div data-chrome role="alert" className="rounded-lg border border-correction/40 bg-correction-soft p-3 text-sm text-correction">
           <Rich text={t("adm.demo_alert")} />
         </div>
       )}
-      {stats && <StatsPanel stats={stats} />}
+      {stats && (
+        <div data-chrome>
+          <StatsPanel stats={stats} />
+        </div>
+      )}
 
-      <div className={`lg:grid lg:items-start ${menuReplie ? "lg:grid-cols-[minmax(0,1fr)] lg:gap-3" : "lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-8"}`}>
+      <div className={`lg:grid lg:items-start ${menuReplie || immersif ? "lg:grid-cols-[minmax(0,1fr)] lg:gap-3" : "lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-8"}`}>
       <AdminNav
         tab={tab}
         replie={menuReplie}
         onChangerReplie={changerMenuReplie}
         onSelect={setTab}
         onKeyDown={onTabsKeyDown}
-        libelle={(o) => {
-          if (o === "utilisateurs") return `${t("adm_users.utilisateurs")}${stats?.utilisateurs ? ` (${stats.utilisateurs})` : ""}`;
-          if (o === "signalements") return `${t("adm_reports.signalements")}${stats?.signalements_ouverts ? ` (${stats.signalements_ouverts})` : ""}`;
-          const noms: Record<string, TranslationKey> = {
-            epreuves: "adm.tab_exams",
-            import: "adm.tab_import",
-            sauvegardes: "adm_backup.sauvegardes",
-            formules: "adm.tab_plans",
-            parametres: "adm.parametres",
-            notifications: "nav.notifications",
-            journal: "adm.tab_log",
-          };
-          return t(noms[o]);
-        }}
+        libelle={libelleOnglet}
       />
 
       <div role="tabpanel" id="admin-panel" aria-labelledby={`admin-tab-${tab}`}>

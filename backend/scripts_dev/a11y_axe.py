@@ -1,7 +1,7 @@
 """Audit d'accessibilité (axe-core) des écrans principaux, bureau + mobile.
 
-Prérequis : serveur de test démarré (voir run_e2e.sh) et données créées par
-e2e_playwright.py ; axe-core : `npm i axe-core` (chemin AXE_JS, défaut /tmp/axe).
+Prérequis : serveur de test démarré (voir run_e2e.sh) et données d'essai : soit celles de
+e2e_playwright.py, soit, sur une base NEUVE, `AXE_SEED=1` (le script les crée lui-même) ; axe-core : `npm i axe-core` (chemin AXE_JS, défaut /tmp/axe).
 Affiche les violations d'impact « serious » ou « critical ». Code de sortie ≠ 0 s'il y en a.
 """
 from __future__ import annotations
@@ -112,6 +112,10 @@ def admin(page: Page, tag: str) -> None:
             page.get_by_test_id("assistant-resume").wait_for(timeout=20000)
             audit(page, f"{tag} admin · assistant d'épreuve (résumé d'application)")
             page.get_by_role("button", name="Fermer l'assistant").click()
+            page.get_by_role("button", name="Plein écran", exact=True).click()  # plein écran : barre fine de sortie, menu masqué
+            page.get_by_role("button", name="Quitter le plein écran").wait_for()
+            audit(page, f"{tag} admin · Épreuves, plein écran")
+            page.get_by_role("button", name="Quitter le plein écran").click()
     # Menu des onglets REPLIÉ (grand écran) : bouton « Menu · … » seul, puis volet flottant ouvert, puis épinglage.
     if page.get_by_role("button", name="Replier le menu").count() and page.get_by_role("button", name="Replier le menu").is_visible():
         page.get_by_role("button", name="Replier le menu").click()
@@ -125,6 +129,8 @@ def admin(page: Page, tag: str) -> None:
 
 
 def main() -> int:
+    if os.environ.get("AXE_SEED"):
+        e2e.seed()  # base neuve : crée les épreuves et comptes d'essai
     with sync_playwright() as p:
         b = p.chromium.launch()
         for tag, vp in (("bureau", {"width": 1280, "height": 800}), ("mobile", {"width": 390, "height": 844})):

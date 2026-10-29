@@ -1,3 +1,4 @@
+import { useImmersif } from "../../lib/immersif";
 import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Loader2, Plus, Search, X } from "lucide-react";
 import { api, ApiError, ensureReferentielOption } from "../../api/client";
@@ -92,6 +93,8 @@ export function EpreuvesPanel({
   // passe de l'un à l'autre. Chaque sujet garde son propre état d'aperçu
   // (texte/rendu) pour le sujet et pour le corrigé.
   const [sujetActif, setSujetActif] = useState(0);
+  // Plein écran (voir AdminPage) : la liste des épreuves est masquée, l'éditeur prend toute la largeur.
+  const [immersif] = useImmersif();
   // Un seul mode (texte / rendu / les deux) pour le sujet et le corrigé, mémorisé d'une visite à l'autre.
   const [modeEditeur, setModeEditeur] = useState<ModeEditeur>(lireMode);
   const changerMode = (m: ModeEditeur) => {
@@ -778,12 +781,12 @@ export function EpreuvesPanel({
 
   return (
     <>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-6 ${immersif ? "" : "lg:grid-cols-[280px_minmax(0,1fr)]"}`}>
         {/* Colonne gauche : sur grand écran elle reste visible (sticky) et sa
             hauteur est plafonnée à celle de la fenêtre ; seule la liste défile.
             Sans cela, la colonne s'allongeait avec le nombre d'épreuves et
             devenait démesurée face au formulaire. */}
-        <div className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
+        <div data-chrome className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
           <button
             onClick={() => { oublierBrouillon(); setDossier((d) => d + 1); setForm(EMPTY_FORM); setStatutForm("brouillon"); }}
             disabled={enCours !== null}

@@ -2055,6 +2055,61 @@ def t_chrono_son(page: Page) -> None:
 
 
 
+def t_plein_ecran_admin(page: Page) -> None:
+    print("\n[14b] Console admin : mode plein écran (contenu en pleine largeur, Échap pour sortir)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.evaluate("localStorage.removeItem('adminMenuReplie')")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name="Épreuves").click()
+    entete = page.locator("header").first
+    liste = page.get_by_role("button", name="Nouvelle épreuve")
+    titre = page.get_by_role("heading", name="Back-office")
+    quitter = page.get_by_role("button", name="Quitter le plein écran")
+    plein = page.get_by_role("button", name="Plein écran", exact=True)
+    largeur = lambda: page.locator("#admin-panel").bounding_box()["width"]  # noqa: E731
+    check("au départ : en-tête, titre, liste des épreuves visibles, pas de bouton de sortie", entete.is_visible() and titre.is_visible() and liste.is_visible() and quitter.count() == 0)
+    champ_w = lambda: page.get_by_label("Contenu Markdown").first.bounding_box()["width"]  # noqa: E731
+    w0, c0 = largeur(), champ_w()
+    plein.click()
+    page.wait_for_timeout(300)
+    w1, c1 = largeur(), champ_w()
+    check(f"plein écran : la barre latérale rend sa place au panneau ({w0:.0f} → {w1:.0f}px)", w1 >= w0 + 200)
+    check(f"plein écran : l'éditeur gagne aussi la place de la liste des épreuves ({c0:.0f} → {c1:.0f}px)", c1 >= c0 + 450)
+    check("plein écran : en-tête du site, titre et liste des épreuves masqués", not entete.is_visible() and not titre.is_visible() and not liste.is_visible())
+    check("plein écran : menu des onglets masqué (aucun onglet visible)", page.locator("nav [role=tablist]:visible").count() == 0)
+    check("plein écran : barre fine « Back-office · Épreuves » + bouton « Quitter le plein écran »", quitter.is_visible() and page.get_by_text(re.compile("^Back-office · Épreuves")).is_visible())
+    check("plein écran : aucun débordement horizontal", not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
+    page.screenshot(path=f"{SHOTS}/14b-admin-plein-ecran.png")
+
+    # Échap : sans effet quand on tape dans un champ ; sinon on quitte
+    champ = page.get_by_label("Contenu Markdown").first
+    champ.focus()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(250)
+    check("Échap dans un champ de saisie : reste en plein écran", quitter.is_visible())
+    page.locator("body").click(position={"x": 2, "y": 2})
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("Échap : quitte le plein écran", quitter.count() == 0 and entete.is_visible() and liste.is_visible() and abs(largeur() - w0) <= 2)
+    plein.click()
+    page.wait_for_timeout(250)
+    quitter.click()
+    page.wait_for_timeout(300)
+    check("« Quitter le plein écran » : retour à la console complète", entete.is_visible() and titre.is_visible() and page.locator("nav [role=tablist]:visible").count() == 3)
+
+    # Quitter la console quitte le plein écran
+    plein.click()
+    page.wait_for_timeout(200)
+    page.evaluate("history.pushState({}, '', '/catalogue'); window.dispatchEvent(new PopStateEvent('popstate'))")
+    page.wait_for_timeout(500)
+    check("changer de page quitte le plein écran (l'en-tête réapparaît)", entete.is_visible() and page.evaluate("document.documentElement.dataset.immersif === undefined"))
+
+
 def main() -> int:
     import os
 
@@ -2064,7 +2119,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_menu_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

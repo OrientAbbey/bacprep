@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { useTheme } from "../theme/ThemeProvider";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
+import { definirImmersif } from "../lib/immersif";
 import { useT } from "../i18n/I18nProvider";
 import { getInitials } from "../lib/initials";
 import { UserAvatar } from "./UserAvatar";
@@ -18,6 +19,8 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   // Hauteur de l'en-tête collant, exposée en variable CSS (`--header-h`) : les contrôles flottants qui se figent sous
   // lui pendant le défilement (A−/A+, « Pages ») s'y calent sans valeur magique, quelle que soit la taille d'écran.
   const enTeteRef = useRef<HTMLElement>(null);
+  // Changer de page quitte toujours le mode immersion (le menu et l'en-tête seraient sinon introuvables).
+  useEffect(() => definirImmersif(false), [location.pathname]);
   useEffect(() => {
     const el = enTeteRef.current;
     if (!el) return;
@@ -56,7 +59,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
-      <header ref={enTeteRef} className="sticky top-0 z-30 border-b border-ink-soft/15 bg-paper-raised">
+      <header data-chrome ref={enTeteRef} className="sticky top-0 z-30 border-b border-ink-soft/15 bg-paper-raised">
         {/* Motif signature n°1 : bandeau tricolore, uniquement ici (AppBar) */}
         <div className="flex h-[3px] w-full" aria-hidden="true">
           <div className="flex-1 bg-valide" />
@@ -226,7 +229,7 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
 
       <main className="w-full flex-1 px-4 py-6 md:px-6 lg:px-8">{children ?? <Outlet />}</main>
 
-      <footer className="border-t border-ink-soft/15 px-4 py-6 text-center text-xs text-slate">
+      <footer data-chrome className="border-t border-ink-soft/15 px-4 py-6 text-center text-xs text-slate">
         {t("footer.text")}
         <span className="mt-1 block">
           <Link to="/confidentialite" className="underline">{t("footer.privacy")}</Link>

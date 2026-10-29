@@ -107,7 +107,7 @@ export function AdminNav({
   );
 
   return (
-    <nav aria-label={t("adm.sections_du_back_office")} className="lg:sticky lg:top-[calc(var(--header-h,4.5rem)+1rem)] lg:z-20 lg:self-start">
+    <nav data-chrome aria-label={t("adm.sections_du_back_office")} className="lg:sticky lg:top-[calc(var(--header-h,4.5rem)+1rem)] lg:z-20 lg:self-start">
       {/* Petit écran : menu déroulant (optgroup = les mêmes groupes) */}
       <select
         value={tab}
