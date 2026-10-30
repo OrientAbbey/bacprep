@@ -168,5 +168,6 @@
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
+- Génération de sujets de 6 à 20 pages pour tester la pagination : **description seulement**, voir `docs/IDEE_GENERATION_SUJETS.md`.
 - Non traduits : les contenus des épreuves (français), les noms de classes du système français (Terminale…),
   et quelques détails techniques de la console admin (identifiants, exemples de code).
