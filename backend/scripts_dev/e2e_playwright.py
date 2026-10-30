@@ -2458,6 +2458,25 @@ def t_pincement(page: Page) -> None:
         ctx.close()
 
 
+def t_echap_modales(page: Page) -> None:
+    print("\n[16] Modales : Échap les ferme et le focus revient au bouton d'origine")
+    _ouvrir_lecteur(page, "echap")
+    declencheur = page.get_by_role("button", name="Signaler un problème").first
+    declencheur.click()
+    boite = page.get_by_role("dialog", name="Signaler un problème")
+    boite.wait_for()
+    check("fenêtre de signalement ouverte, focus à l'intérieur", boite.is_visible() and page.evaluate("!!document.activeElement.closest('[role=dialog]')"))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("Échap ferme la fenêtre de signalement", page.get_by_role("dialog").count() == 0)
+    check("le focus revient au bouton « Signaler »", page.evaluate("document.activeElement.getAttribute('aria-label')") == "Signaler un problème sur cette épreuve")
+    declencheur.click()
+    boite.wait_for()
+    page.get_by_role("button", name="Fermer").first.click()
+    page.wait_for_timeout(200)
+    check("le bouton « Fermer » ferme aussi la fenêtre", page.get_by_role("dialog").count() == 0)
+
+
 def main() -> int:
     import os
 
@@ -2467,7 +2486,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_echap_modales)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

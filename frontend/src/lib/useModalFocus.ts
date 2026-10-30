@@ -40,7 +40,8 @@ function dialogueActif(): HTMLElement | null {
   if (modales.length === 0) return null;
   const actif = document.activeElement;
   if (actif instanceof Node) {
-    const contenant = modales.find((d) => d.contains(actif));
+    // La plus INTERNE : une modale ouverte depuis une autre peut se trouver dans son arbre DOM, et les deux contiennent le focus.
+    const contenant = modales.filter((d) => d.contains(actif)).pop();
     if (contenant) return contenant;
   }
   return modales[modales.length - 1];
@@ -49,7 +50,10 @@ function dialogueActif(): HTMLElement | null {
 /** Ce dialogue modal est-il celui qui doit recevoir Échap ? */
 function estDialogueAuDessus(dialog: HTMLElement | null): boolean {
   if (!dialog) return false;
-  return dialogueActif() === dialog;
+  // `dialog` est l'élément qui porte la référence du hook ; l'élément `role="dialog"` est lui-même OU son ancêtre (cas des
+  // modales à voile : voile = role="dialog", panneau = référence). Comparer `dialog` au voile directement ne marchait jamais.
+  const modale = dialog.closest(DIALOG_SELECTOR);
+  return modale !== null && dialogueActif() === modale;
 }
 
 /**
