@@ -2561,6 +2561,73 @@ def t_echap_modales(page: Page) -> None:
     check("le bouton « Fermer » ferme aussi la fenêtre", page.get_by_role("dialog").count() == 0)
 
 
+def t_aide(page: Page) -> None:
+    mobile = page.viewport_size["width"] < 700
+    print(f"\n[17{'m' if mobile else ''}] À propos et aide (utilisateur / administrateur)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    chunks_admin: list[str] = []
+    page.on("request", lambda r: chunks_admin.append(r.url) if "AdminHelpPage" in r.url else None)
+
+    # 1. visiteur : accès par le pied de page, puis par l'en-tête (bureau) ou le tiroir (mobile)
+    page.goto(f"{BASE}/")
+    page.wait_for_selector("h1")
+    page.get_by_role("contentinfo").get_by_role("link", name="À propos", exact=True).click()
+    page.get_by_role("heading", name="À propos de BacPrep", level=1).wait_for()
+    check("pied de page → « À propos »", page.get_by_role("heading", name="À propos de BacPrep", level=1).is_visible())
+    check("« À propos » : mission, contenu, données, retour (4 sections)", page.locator("article h2").count() == 4)
+    page.get_by_role("contentinfo").get_by_role("link", name="Aide", exact=True).click()
+    page.get_by_role("heading", name="Aide", level=1, exact=True).wait_for()
+    check("pied de page → « Aide »", page.get_by_role("heading", name="Aide", level=1, exact=True).is_visible())
+    if mobile:
+        page.get_by_role("button", name="Ouvrir le menu").click()
+        page.get_by_role("dialog", name="Menu").get_by_role("link", name="Aide", exact=True).click()
+    else:
+        page.get_by_role("banner").get_by_role("link", name="Aide", exact=True).click()
+    check("menu → « Aide » (le tiroir mobile se referme même sur la page courante)", page.get_by_role("heading", name="Aide", level=1, exact=True).is_visible() and page.get_by_role("dialog", name="Menu").count() == 0)
+    n_sections = page.locator("article section").count()
+    check(f"aide utilisateur : {n_sections} sections, sommaire présent", n_sections >= 9 and page.get_by_role("navigation", name="Sommaire").is_visible())
+
+    # 2. le sommaire amène à la bonne section, sans qu'elle disparaisse sous l'en-tête collant
+    page.get_by_role("navigation", name="Sommaire").get_by_role("link", name="Chronomètre").click()
+    page.wait_for_timeout(500)
+    haut = page.evaluate("document.getElementById('aide-timer-titre').getBoundingClientRect().top")
+    entete = page.evaluate("document.querySelector('header').getBoundingClientRect().bottom")
+    check(f"ancre « Chronomètre » : titre visible sous l'en-tête ({haut:.0f}px ≥ {entete:.0f}px)", page.url.endswith("#aide-timer") and haut >= entete - 1 and haut < page.viewport_size["height"] / 2)
+    texte_user = page.locator("article").inner_text()
+    check("l'aide utilisateur ne mentionne ni console ni sauvegardes", "Sauvegardes" not in texte_user and "console" not in texte_user.lower())
+    check("sans être administrateur : aucun lien vers l'aide administrateur", page.get_by_role("link", name="Aide de la console administrateur").count() == 0)
+
+    # 3. élève (non admin) : l'aide administrateur est refusée ET son code n'est même pas téléchargé
+    connexion_eleve(page, email=f"aide.{'m' if mobile else 'd'}.{int(time.time())}@test.cm")
+    page.goto(f"{BASE}/aide/admin")
+    page.wait_for_timeout(800)
+    check("élève : /aide/admin affiche le refus, pas le guide", page.get_by_text("réservée aux comptes autorisés").is_visible() and page.get_by_role("heading", name="Aide de la console administrateur").count() == 0)
+    check("élève : le fichier du guide administrateur n'a pas été téléchargé", not chunks_admin, str(chunks_admin))
+
+    # 4. administrateur : lien depuis l'aide et depuis la console ; contenu distinct
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/aide")
+    page.get_by_role("link", name="Aide de la console administrateur").click()
+    page.get_by_role("heading", name="Aide de la console administrateur", level=1).wait_for()
+    check("administrateur : /aide propose son guide, qui s'ouvre", True)
+    texte_admin = page.locator("article").inner_text()
+    check("le guide administrateur décrit la console (sauvegardes, journal, signalements…)", all(m in texte_admin for m in ("Sauvegardes", "Journal", "Signalements", "Import massif")))
+    check("chaque onglet de la console a sa section (10 sections ou plus)", page.locator("article section").count() >= 10)
+    check("le fichier du guide administrateur est chargé pour l'administrateur", len(chunks_admin) >= 1)
+    check("les deux aides sont différentes", texte_admin != texte_user)
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.get_by_role("heading", name="Back-office", level=1).wait_for()
+    page.locator("a[href='/aide/admin']").click()
+    page.get_by_role("heading", name="Aide de la console administrateur", level=1).wait_for()
+    check("console admin : le lien « Aide » mène au guide administrateur", page.get_by_role("heading", name="Aide de la console administrateur", level=1).is_visible())
+    check("aucun défilement horizontal", not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
+    page.screenshot(path=f"{SHOTS}/17-aide-admin{'-mobile' if mobile else ''}.png", full_page=True)
+
+
 def main() -> int:
     import os
 
@@ -2570,8 +2637,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales)),
-            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_invitation, t_admin_mobile)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide)),
+            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_invitation, t_aide, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
             ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR", permissions=["clipboard-read", "clipboard-write"])

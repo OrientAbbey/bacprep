@@ -43,6 +43,11 @@ def parcours(page: Page, tag: str) -> None:
     page.keyboard.press("Escape")
     page.goto(f"{e2e.BASE}/connexion")
     audit(page, f"{tag} connexion")
+    for chemin, nom in (("/aide", "aide"), ("/a-propos", "à propos")):
+        page.goto(f"{e2e.BASE}{chemin}")
+        page.get_by_role("heading", level=1).first.wait_for()
+        audit(page, f"{tag} {nom}")
+    page.goto(f"{e2e.BASE}/connexion")
     e2e.connexion_eleve(page, email=f"axe.{tag}.{int(__import__('time').time())}@test.cm", nom="Axe")
     page.goto(f"{e2e.BASE}/secondaire/terminale")
     page.wait_for_selector("h3:has-text('Mathématiques')")
@@ -100,6 +105,11 @@ def admin(page: Page, tag: str) -> None:
     page.locator("#admin-login-token").fill(e2e.ADMIN_TOKEN)
     page.locator("#admin-login-token").press("Enter")
     page.locator("nav select, nav [role=tablist]").first.wait_for(state="attached")  # menu (mobile) ou barre latérale
+    page.goto(f"{e2e.BASE}/aide/admin")
+    page.get_by_role("heading", name="Aide de la console administrateur", level=1).wait_for()
+    audit(page, f"{tag} aide administrateur")
+    page.goto(f"{e2e.BASE}/admin")
+    page.locator("nav select, nav [role=tablist]").first.wait_for(state="attached")
     codes = {"Épreuves": "epreuves", "Formules": "formules", "Utilisateurs": "utilisateurs", "Paramètres": "parametres",
              "Signalements": "signalements", "Notifications": "notifications", "Journal": "journal", "Sauvegardes": "sauvegardes", "Import massif": "import"}
     for onglet, code in codes.items():

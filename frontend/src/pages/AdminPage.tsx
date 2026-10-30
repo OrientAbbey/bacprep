@@ -1,5 +1,6 @@
 import { definirImmersif, echapQuitteImmersion, useImmersif } from "../lib/immersif";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { HelpCircle, Maximize2, Minimize2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { ecrireMenuReplie, lireMenuReplie } from "../lib/adminMenu";
 import { Rich } from "../components/Rich";
 import { useEffect, useState } from "react";
@@ -365,9 +366,16 @@ export function AdminPage() {
           </button>
         </div>
       )}
-      <div data-chrome className="flex items-center justify-between gap-2">
+      <div data-chrome className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-serif-brand text-2xl">{t("adm.back_office")}</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/aide/admin"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-ink-soft/25 px-3 text-sm hover:bg-highlight-soft"
+          >
+            <HelpCircle size={14} strokeWidth={1.75} aria-hidden="true" />
+            {t("adm.help_link")}
+          </Link>
           <button
             type="button"
             onClick={() => setImmersif(true)}

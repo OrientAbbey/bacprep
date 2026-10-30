@@ -11,6 +11,8 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 import { CataloguePage } from "./pages/CataloguePage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { AboutPage } from "./pages/AboutPage";
+import { HelpPage } from "./pages/HelpPage";
 import { LegalPage } from "./pages/LegalPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { useT } from "./i18n/I18nProvider";
@@ -20,6 +22,7 @@ import { useT } from "./i18n/I18nProvider";
 const ViewerPage = React.lazy(() => import("./pages/ViewerPage").then((m) => ({ default: m.ViewerPage })));
 const ProfilePage = React.lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 const SubscribePage = React.lazy(() => import("./pages/SubscribePage").then((m) => ({ default: m.SubscribePage })));
+const AdminHelpPage = React.lazy(() => import("./pages/AdminHelpPage").then((m) => ({ default: m.AdminHelpPage })));
 const AdminPage = React.lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 
 function KickoutBanner() {
@@ -91,6 +94,20 @@ export default function App() {
                 }
               />
 
+              <Route path="/aide" element={<Layout><HelpPage /></Layout>} />
+              <Route
+                path="/aide/admin"
+                element={
+                  <RequireAdmin>
+                    <Layout>
+                      <Suspense fallback={<p className="text-sm text-slate">{t("common.loading")}</p>}>
+                        <AdminHelpPage />
+                      </Suspense>
+                    </Layout>
+                  </RequireAdmin>
+                }
+              />
+              <Route path="/a-propos" element={<Layout><AboutPage /></Layout>} />
               <Route path="/confidentialite" element={<Layout><LegalPage kind="privacy" /></Layout>} />
               <Route path="/conditions" element={<Layout><LegalPage kind="terms" /></Layout>} />
               <Route path="*" element={<Layout><NotFoundPage /></Layout>} />

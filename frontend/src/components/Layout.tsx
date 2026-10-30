@@ -112,6 +112,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
             <div className="hidden items-center gap-4 lg:flex">
               <Link to="/" className="hover:text-ink">{t("nav.home")}</Link>
               <Link to="/abonnement" className="hover:text-ink">{t("nav.subscription")}</Link>
+              <Link to="/aide" className="hover:text-ink">{t("nav.help")}</Link>
               <button type="button" onClick={() => setInviteOpen(true)} title={t("invite.open")} className="flex items-center gap-1.5 hover:text-ink">
                 <UserPlus size={16} strokeWidth={1.75} aria-hidden="true" />
                 {t("invite.label")}
@@ -168,7 +169,13 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       {menuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t("nav.menu")}>
           <div className="absolute inset-0 bg-ink/40" onClick={() => setMenuOpen(false)} aria-hidden="true" />
-          <div className="absolute inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-l border-ink-soft/15 bg-paper p-5 shadow-xl">
+          <div
+            className="absolute inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-l border-ink-soft/15 bg-paper p-5 shadow-xl"
+            // Un lien du tiroir le referme, même s'il mène à la page où l'on se trouve déjà (l'adresse ne change pas : rien d'autre ne le fermerait).
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("a")) setMenuOpen(false);
+            }}
+          >
             <div className="mb-4 flex items-center justify-between">
               <p className="font-serif-brand text-sm">{t("nav.navigation")}</p>
               <button
@@ -201,6 +208,8 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
             <nav className="flex flex-col gap-1">
               <Link to="/" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.home")}</Link>
               <Link to="/abonnement" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.subscription")}</Link>
+              <Link to="/aide" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.help")}</Link>
+              <Link to="/a-propos" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("footer.about")}</Link>
               <button
                 type="button"
                 onClick={() => {
@@ -252,6 +261,10 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
           <Link to="/confidentialite" className="underline">{t("footer.privacy")}</Link>
           {" · "}
           <Link to="/conditions" className="underline">{t("footer.terms")}</Link>
+          {" · "}
+          <Link to="/a-propos" className="underline">{t("footer.about")}</Link>
+          {" · "}
+          <Link to="/aide" className="underline">{t("footer.help")}</Link>
           {" · "}
           <button type="button" onClick={() => setInviteOpen(true)} className="underline">{t("invite.open")}</button>
         </span>
