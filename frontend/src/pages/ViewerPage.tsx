@@ -15,6 +15,7 @@ import { BasculeImmersion } from "../components/BasculeImmersion";
 import { BasculePages } from "../components/BasculePages";
 import { PagedContent } from "../components/PagedContent";
 import { definirImmersif, echapQuitteImmersion, useImmersif } from "../lib/immersif";
+import { usePincement } from "../lib/pincement";
 import { ecrireAffichage, lireAffichage } from "../lib/pagination";
 import { SignalementModal } from "../components/SignalementModal";
 import { ViewerSkeleton } from "../components/Skeleton";
@@ -119,6 +120,12 @@ export function ViewerPage() {
   );
   const [signalementOuvert, setSignalementOuvert] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [zoneLecture, setZoneLecture] = useState<HTMLDivElement | null>(null);
+  const poserZoneLecture = useCallback((n: HTMLDivElement | null) => {
+    containerRef.current = n;
+    setZoneLecture(n);
+  }, []);
+  usePincement(zoneLecture, taille, changerTaille); // pincer sur l'épreuve = A−/A+ (le zoom du site est neutralisé ici)
   const mobile = useIsMobile();
 
   // Sujet en cours d'affichage : procure les bonnes zones sujet/corrigé.
@@ -613,7 +620,7 @@ export function ViewerPage() {
       <div className="mt-3 flex min-h-0 flex-1">
         <div className="relative min-h-0 min-w-0 flex-1">
           <div
-            ref={containerRef}
+            ref={poserZoneLecture}
             role="tabpanel"
             id="panel-epreuve"
             aria-labelledby={`tab-${onglet}`}
@@ -622,7 +629,7 @@ export function ViewerPage() {
             onCopy={onCopy}
             onContextMenu={(e) => e.preventDefault()}
             style={{ "--exam-scale": taille } as React.CSSProperties}
-            className={`absolute inset-0 rounded-lg border border-ink-soft/15 bg-ink/5 ${
+            className={`lecteur-sans-zoom absolute inset-0 rounded-lg border border-ink-soft/15 bg-ink/5 ${
               pagine ? "flex flex-col overflow-hidden p-2 pt-12 sm:p-3 sm:pt-12" : "overflow-y-auto p-2 sm:p-4"
             }`}
           >

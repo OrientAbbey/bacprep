@@ -192,10 +192,11 @@ export function PagedContent({
                 onKeyDown={surTouche}
                 onScroll={surDefilement}
                 onTouchStart={(e) => {
-                  toucher.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                  // Un seul doigt = début d'un balayage ; deux doigts = pincement (voir lib/pincement), jamais un balayage.
+                  toucher.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
                 }}
                 onTouchEnd={surFinToucher}
-                style={{ width: dim.w, height: dim.h, touchAction: "pan-y pinch-zoom" }}
+                style={{ width: dim.w, height: dim.h, touchAction: "pan-y" }}
                 className="overflow-hidden"
               >
                 <div className="relative" style={{ width: dim.w }}>

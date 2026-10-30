@@ -2339,6 +2339,70 @@ Fin du sujet.
     page.get_by_role("button", name="Pages", exact=True).click()
 
 
+def t_pincement(page: Page) -> None:
+    print("\n[4l] Pincement à deux doigts : change la taille de l'épreuve, pas le zoom de la page")
+    ctx = page.context.browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, locale="fr-FR")
+    t = ctx.new_page()
+    try:
+        connexion_eleve(t, email=f"pinch.{int(time.time())}@test.cm")
+        eid = next(e["id"] for e in t.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 2")
+        cdp = ctx.new_cdp_session(t)
+
+        def pincer(cx: float, cy: float, d0: float, d1: float, pas: int = 10) -> None:
+            def pts(d: float) -> list[dict]:
+                return [{"x": cx - d / 2, "y": cy, "id": 1}, {"x": cx + d / 2, "y": cy, "id": 2}]
+
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": pts(d0)})
+            for i in range(1, pas + 1):
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": pts(d0 + (d1 - d0) * i / pas)})
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            t.wait_for_timeout(350)
+
+        def ouvrir() -> None:
+            t.goto(f"{BASE}/epreuve/{eid}")
+            t.wait_for_selector(".prose-exam")
+            t.wait_for_timeout(400)
+
+        echelle = lambda: float(t.evaluate("window.visualViewport.scale"))  # noqa: E731
+        taille = lambda: float(t.evaluate("parseFloat(getComputedStyle(document.querySelector('.prose-exam')).fontSize)"))  # noqa: E731
+        centre = lambda: (lambda b: (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2))(t.locator("#panel-epreuve").bounding_box())  # noqa: E731
+
+        # Témoin : hors du lecteur (l'en-tête), le même geste zoome bien la page — sans quoi le test ne prouverait rien.
+        ouvrir()
+        pincer(195, 30, 60, 240)
+        check(f"témoin : pincer hors du lecteur zoome la page (échelle {echelle():.2f})", echelle() > 1.2)
+
+        ouvrir()  # rechargement : page remise à l'échelle 1
+        base = taille()
+        check("départ : échelle de page 1", abs(echelle() - 1) < 0.01)
+        cx, cy = centre()
+        pincer(cx, cy, 60, 180)  # ×3 en écartant les doigts
+        check(f"écarter deux doigts sur l'épreuve agrandit le texte ({base:.1f} → {taille():.1f}px)", taille() > base * 1.4)
+        check(f"… sans zoomer la page du site (échelle {echelle():.2f})", abs(echelle() - 1) < 0.01)
+        grand = taille()
+        pincer(cx, cy, 200, 70)
+        check(f"rapprocher les doigts réduit le texte ({grand:.1f} → {taille():.1f}px)", taille() < grand * 0.8)
+        check("… toujours sans zoom de page", abs(echelle() - 1) < 0.01)
+        mem = t.evaluate("localStorage.getItem('tailleTexteEpreuve')")
+        check(f"la taille choisie au pincement est mémorisée comme avec A−/A+ ({mem})", mem is not None and abs(float(mem) * base - taille()) < 0.5)
+
+        # Pincer en mode page par page ne tourne pas la page (ce n'est pas un balayage)
+        t.get_by_role("button", name=re.compile("revenir à 100")).click()
+        t.get_by_role("button", name="Pages", exact=True).tap()
+        st = t.get_by_test_id("page-status")
+        st.wait_for()
+        t.wait_for_timeout(400)
+        n0 = st.text_content()
+        cx, cy = centre()
+        pincer(cx, cy, 60, 200)
+        check(f"mode pages : le pincement agrandit sans tourner la page ({n0.strip()} → {st.text_content().strip()})", st.text_content().split("/")[0].strip() == n0.split("/")[0].strip() and taille() > base * 1.4)
+        check("mode pages : pas de zoom de page non plus", abs(echelle() - 1) < 0.01)
+        t.get_by_role("button", name=re.compile("revenir à 100")).click()
+        t.get_by_role("button", name="Pages", exact=True).tap()
+    finally:
+        ctx.close()
+
+
 def main() -> int:
     import os
 
@@ -2348,7 +2412,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

@@ -348,6 +348,13 @@ body {
   font-size: 0.9em;
 }
 
+/* Zone de lecture : pas de zoom de page au pincement (lib/pincement change la taille du texte à la place). `touch-action`
+   s'applique jusqu'au premier conteneur défilant rencontré, d'où la règle sur les descendants (tableaux, formules défilables). */
+.lecteur-sans-zoom,
+.lecteur-sans-zoom * {
+  touch-action: pan-x pan-y;
+}
+
 /* Mode immersion (lib/immersif) : le « chrome » du site disparaît ; chaque page marque ce qui doit disparaître. */
 html[data-immersif="1"] [data-chrome] {
   display: none !important;
