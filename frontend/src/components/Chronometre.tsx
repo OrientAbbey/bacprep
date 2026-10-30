@@ -3,13 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dureeEnMinutes, formaterDurée } from "../lib/chronometre";
 import { useToast } from "./Toast";
 import { useT } from "../i18n/I18nProvider";
-import { ecrireSon, lireSon, preparerAudio, sonnerie } from "../lib/sonnerie";
+import { arreterSonnerie, demarrerSonnerie, ecrireSon, lireSon, preparerAudio, sonnerie } from "../lib/sonnerie";
 
 /**
  * Chronomètre de traitement d'une épreuve, pliable dans l'en-tête du lecteur.
  * Activable/désactivable : l'élève définit la durée (pré-remplie par la durée
  * officielle de l'épreuve si dispo) puis lance un compte à rebours. À zéro :
- * signal visuel (rouge clignotant) + notification. La fenêtre est fermée à la
+ * signal visuel (rouge clignotant) + notification + sonnerie qui se répète
+ * jusqu'à un arrêt manuel ou, au plus tard, une minute. La fenêtre est fermée à la
  * main ; le compte continue en arrière-plan tant qu'il est lancé.
  */
 export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) {
@@ -21,6 +22,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
   const [tourne, setTourne] = useState(false);
   const [expire, setExpire] = useState(false);
   const [son, setSon] = useState(lireSon); // sonnerie de fin (mémorisée)
+  const [sonne, setSonne] = useState(false); // la sonnerie est en train de retentir
   const intervalRef = useRef<number | null>(null);
 
   // Durée saisie : au premier agrandissement, on pré-remplit avec la durée de
@@ -42,16 +44,28 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
 
   useEffect(() => stopCount, [stopCount]);
 
-  // Fin du chrono : sonnerie si elle est activée (le contexte audio a été préparé au clic sur Démarrer).
+  // Fin du chrono : sonnerie répétée si elle est activée (le contexte audio a été préparé au clic sur Démarrer).
   useEffect(() => {
-    if (expire && son) sonnerie();
+    if (expire && son) {
+      setSonne(true);
+      demarrerSonnerie(() => setSonne(false)); // arrêt automatique au bout d'une minute
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expire]);
+
+  // Quitter la page (ou démonter le chrono) coupe la sonnerie : jamais de son orphelin.
+  useEffect(() => () => arreterSonnerie(), []);
+
+  function arreterSon() {
+    arreterSonnerie();
+    setSonne(false);
+  }
 
   function basculerSon() {
     const suivant = !son;
     setSon(suivant);
     ecrireSon(suivant);
+    if (!suivant) arreterSon();
     if (suivant) {
       preparerAudio(); // geste utilisateur : débloque l'audio et confirme que le son fonctionne
       sonnerie();
@@ -96,6 +110,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
   }, [expire]);
 
   function relancer() {
+    arreterSon();
     stopCount();
     setTourne(false);
     setRestant(null);
@@ -104,6 +119,7 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
   }
 
   function fermer() {
+    arreterSon();
     setPanneauOuvert(false);
     stopCount();
     setTourne(false);
@@ -117,23 +133,24 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
       <button
         type="button"
         onClick={() => {
+          if (sonne) return arreterSon(); // pendant la sonnerie, la pastille du chrono sert d'abord à la couper
           setPanneauOuvert((o) => !o);
           if (tourne && restant !== null) setExpire(false);
         }}
-        title={restant !== null ? t("chrono.remaining_title", { e: formaterDurée(restant) }) : t("chrono.chronometre_de_traitement")}
-        aria-label={restant !== null ? t("chrono.chronometre_temps_restant_e", { e: formaterDurée(restant) }) : undefined}
+        title={sonne ? t("chrono.stop_sound") : restant !== null ? t("chrono.remaining_title", { e: formaterDurée(restant) }) : t("chrono.chronometre_de_traitement")}
+        aria-label={sonne ? t("chrono.stop_sound_aria") : restant !== null ? t("chrono.chronometre_temps_restant_e", { e: formaterDurée(restant) }) : undefined}
         aria-expanded={panneauOuvert}
         aria-haspopup="dialog"
         className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${
           restant !== null
-            ? expire
-              ? "bg-correction-soft text-correction ring-2 ring-correction"
+            ? expire || sonne
+              ? `bg-correction-soft text-correction ring-2 ring-correction ${sonne ? "animate-pulse" : ""}`
               : "bg-ink text-paper"
             : "border border-ink-soft/20 text-ink-soft hover:border-highlight/50 hover:bg-highlight-soft/40"
         }`}
       >
         <Timer size={15} strokeWidth={1.75} aria-hidden="true" />
-        {restant !== null ? formaterDurée(restant) : t("chrono.short")}
+        {sonne ? t("chrono.stop_short") : restant !== null ? formaterDurée(restant) : t("chrono.short")}
       </button>
 
       {panneauOuvert && (
@@ -208,6 +225,19 @@ export function Chronometre({ dureeEpreuve }: { dureeEpreuve?: string | null }) 
                 {formaterDurée(restant)}
               </p>
               {expire && <p className="mt-1 text-center text-sm text-correction">{t("chrono.temps_ecoule")}</p>}
+              {sonne && (
+                <div className="mt-2 flex flex-col items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={arreterSon}
+                    className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-correction px-4 text-sm font-medium text-paper hover:opacity-90"
+                  >
+                    <VolumeX size={14} strokeWidth={1.75} aria-hidden="true" />
+                    {t("chrono.stop_sound")}
+                  </button>
+                  <p className="font-mono-tag text-[10px] text-slate">{t("chrono.sound_auto_stop")}</p>
+                </div>
+              )}
               <div className="mt-3 flex justify-center gap-2">
                 {tourne ? (
                   <button

@@ -977,6 +977,10 @@ export const fr = {
   "chrono.sound": "Son à la fin du chrono",
   "chrono.sound_on": "Son activé — cliquer pour le couper",
   "chrono.sound_off": "Son coupé — cliquer pour l'activer",
+  "chrono.stop_sound": "Arrêter le son",
+  "chrono.stop_sound_aria": "Arrêter le son du chronomètre",
+  "chrono.stop_short": "Stop",
+  "chrono.sound_auto_stop": "Le son s'arrête tout seul après 1 minute.",
   "chrono.remaining_title": "Temps restant : {e}",
 
   "notfound.title": "Page introuvable",

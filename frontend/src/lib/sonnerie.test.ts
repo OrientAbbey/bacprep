@@ -56,6 +56,75 @@ describe("sonnerie", () => {
     expect(oscillateurs.length).toBe(3);
   });
 
+  describe("sonnerie continue", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("le motif se répète à chaque période, sans fin tant qu'on ne l'arrête pas (dans la limite d'une minute)", async () => {
+      const { FauxContexte, oscillateurs } = fauxAudio();
+      vi.stubGlobal("window", { AudioContext: FauxContexte });
+      vi.stubGlobal("navigator", { vibrate: vi.fn() });
+      const { demarrerSonnerie, arreterSonnerie, sonnerieEnCours, PERIODE_SONNERIE_MS } = await import("./sonnerie");
+      demarrerSonnerie();
+      expect(oscillateurs).toHaveLength(3);
+      expect(sonnerieEnCours()).toBe(true);
+      vi.advanceTimersByTime(PERIODE_SONNERIE_MS * 3);
+      expect(oscillateurs).toHaveLength(12); // 1 motif immédiat + 3 répétitions
+      arreterSonnerie();
+    });
+
+    it("arrêt manuel : plus aucun motif, bips planifiés coupés", async () => {
+      const { FauxContexte, oscillateurs } = fauxAudio();
+      vi.stubGlobal("window", { AudioContext: FauxContexte });
+      const vibrate = vi.fn();
+      vi.stubGlobal("navigator", { vibrate });
+      const { demarrerSonnerie, arreterSonnerie, sonnerieEnCours, PERIODE_SONNERIE_MS } = await import("./sonnerie");
+      demarrerSonnerie();
+      vi.advanceTimersByTime(PERIODE_SONNERIE_MS);
+      const avant = oscillateurs.length;
+      arreterSonnerie();
+      expect(sonnerieEnCours()).toBe(false);
+      expect(oscillateurs.every((o) => o.stop.mock.calls.length >= 2)).toBe(true); // planifié (1er appel) puis coupé net
+      expect(vibrate).toHaveBeenLastCalledWith(0);
+      vi.advanceTimersByTime(PERIODE_SONNERIE_MS * 10);
+      expect(oscillateurs).toHaveLength(avant);
+    });
+
+    it("arrêt automatique au bout d'une minute (appelle surFin) ; pas avant", async () => {
+      const { FauxContexte, oscillateurs } = fauxAudio();
+      vi.stubGlobal("window", { AudioContext: FauxContexte });
+      vi.stubGlobal("navigator", {});
+      const { demarrerSonnerie, sonnerieEnCours, DUREE_SONNERIE_MAX_MS } = await import("./sonnerie");
+      const surFin = vi.fn();
+      demarrerSonnerie(surFin);
+      expect(DUREE_SONNERIE_MAX_MS).toBeGreaterThanOrEqual(60_000);
+      vi.advanceTimersByTime(DUREE_SONNERIE_MAX_MS - 1);
+      expect(sonnerieEnCours()).toBe(true);
+      expect(surFin).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(sonnerieEnCours()).toBe(false);
+      expect(surFin).toHaveBeenCalledTimes(1);
+      const n = oscillateurs.length;
+      vi.advanceTimersByTime(60_000);
+      expect(oscillateurs).toHaveLength(n);
+    });
+
+    it("redémarrer ne cumule pas les répétitions ; arrêt sans sonnerie ni WebAudio : aucune exception", async () => {
+      const { FauxContexte, oscillateurs } = fauxAudio();
+      vi.stubGlobal("window", { AudioContext: FauxContexte });
+      vi.stubGlobal("navigator", {});
+      const { demarrerSonnerie, arreterSonnerie, PERIODE_SONNERIE_MS } = await import("./sonnerie");
+      demarrerSonnerie();
+      demarrerSonnerie();
+      const n = oscillateurs.length; // deux démarrages = deux motifs immédiats
+      vi.advanceTimersByTime(PERIODE_SONNERIE_MS);
+      expect(oscillateurs.length - n).toBe(3); // une seule boucle active
+      arreterSonnerie();
+      vi.stubGlobal("window", {});
+      expect(() => arreterSonnerie()).not.toThrow();
+    });
+  });
+
   it("sans WebAudio ni vibration : aucune exception", async () => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("navigator", {});

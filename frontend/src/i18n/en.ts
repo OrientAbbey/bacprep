@@ -980,6 +980,10 @@ export const en: Dictionary = {
   "chrono.sound": "Sound at the end of the timer",
   "chrono.sound_on": "Sound on — click to mute",
   "chrono.sound_off": "Sound off — click to turn on",
+  "chrono.stop_sound": "Stop the sound",
+  "chrono.stop_sound_aria": "Stop the timer sound",
+  "chrono.stop_short": "Stop",
+  "chrono.sound_auto_stop": "The sound stops by itself after 1 minute.",
   "chrono.remaining_title": "Time remaining: {e}",
 
   "notfound.title": "Page not found",

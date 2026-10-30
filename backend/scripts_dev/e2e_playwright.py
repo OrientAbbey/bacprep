@@ -2056,7 +2056,32 @@ def t_chrono_son(page: Page) -> None:
     page.get_by_role("button", name="Lancer le compte à rebours").click()
     expect(page.get_by_text("Temps écoulé")).to_be_visible(timeout=8000)
     page.wait_for_function("window.__bips >= 3", timeout=4000)
-    check("fin du chrono : la sonnerie (3 bips) est jouée", page.evaluate("window.__bips") == 3, str(page.evaluate("window.__bips")))
+    b0 = page.evaluate("window.__bips")
+    check("fin du chrono : un premier motif de 3 bips est joué", b0 >= 3 and b0 % 3 == 0, str(b0))
+    try:
+        page.wait_for_function("window.__bips >= 6", timeout=5000)
+        repete = True
+    except Exception:  # noqa: BLE001
+        repete = False
+    check("la sonnerie se RÉPÈTE tant qu'on ne l'arrête pas (au moins un 2e motif)", repete, str(page.evaluate("window.__bips")))
+    arret = page.get_by_role("button", name="Arrêter le son", exact=True)
+    check("pendant la sonnerie : bouton « Arrêter le son » visible", arret.is_visible())
+    arret.click()
+    n = page.evaluate("window.__bips")
+    page.wait_for_timeout(3500)  # plus long qu'une période de répétition (2,2 s)
+    check("arrêt manuel : plus aucun bip ensuite", page.evaluate("window.__bips") == n, f"{n} → {page.evaluate('window.__bips')}")
+    check("… et le bouton d'arrêt a disparu", arret.count() == 0)
+    # arrêt par la pastille du chrono (en-tête) : mêmes garanties
+    page.get_by_role("button", name=re.compile("Réinitialiser|Reset")).first.click()
+    page.locator("#chrono-minutes").fill("0.03")
+    page.get_by_role("button", name="Lancer le compte à rebours").click()
+    pastille = page.get_by_role("button", name="Arrêter le son du chronomètre")
+    pastille.wait_for(timeout=8000)
+    check("pendant la sonnerie, la pastille du chrono devient « Stop »", "Stop" in pastille.inner_text())
+    pastille.click()
+    n = page.evaluate("window.__bips")
+    page.wait_for_timeout(3000)
+    check("arrêt par la pastille : plus aucun bip ensuite", page.evaluate("window.__bips") == n and pastille.count() == 0)
     # contre-épreuve : son coupé → silence
     page.wait_for_timeout(6500)  # laisse disparaître le bandeau « Temps écoulé »
     page.evaluate("window.__bips = 0")
@@ -2074,6 +2099,36 @@ def t_chrono_son(page: Page) -> None:
     check("préférence « son coupé » mémorisée après rechargement", page.get_by_role("button", name="Son à la fin du chrono").get_attribute("aria-pressed") == "false")
     page.get_by_role("button", name="Son à la fin du chrono").click()  # remet le son (n'influence pas la suite)
 
+
+
+def t_chrono_son_auto(page: Page) -> None:
+    print("\n[4e2] Sonnerie du chrono : arrêt automatique au bout d'une minute (horloge simulée)")
+    ctx = page.context.browser.new_context(viewport={"width": 1280, "height": 800}, locale="fr-FR")
+    ctx.add_init_script(COMPTE_BIPS)
+    t = ctx.new_page()
+    try:
+        t.clock.install()  # temps réel qui s'écoule, mais on peut le faire avancer d'un coup
+        connexion_eleve(t, email=f"chronoauto.{int(time.time())}@test.cm")
+        t.goto(f"{BASE}/secondaire/terminale")
+        t.wait_for_selector("h3:has-text('Mathématiques')")
+        t.locator("li:has(h3:has-text('Mathématiques')):has-text('BAC') button[aria-label*='2024']").first.click()
+        t.wait_for_selector(".katex", timeout=15000)
+        t.get_by_role("button", name=re.compile("^Chrono")).first.click()
+        t.locator("#chrono-minutes").fill("0.03")
+        t.get_by_role("button", name="Lancer le compte à rebours").click()
+        arret = t.get_by_role("button", name="Arrêter le son", exact=True)
+        arret.wait_for(timeout=8000)
+        t.clock.fast_forward(30_000)
+        t.wait_for_timeout(300)
+        check("30 s après le début : la sonnerie retentit toujours (bouton d'arrêt présent)", arret.count() == 1)
+        t.clock.fast_forward(31_000)  # 61 s au total
+        t.wait_for_timeout(500)
+        check("61 s après le début : arrêt automatique (le bouton d'arrêt a disparu)", arret.count() == 0)
+        n = t.evaluate("window.__bips")
+        t.wait_for_timeout(3500)
+        check("… et plus aucun bip ensuite", t.evaluate("window.__bips") == n, f"{n} → {t.evaluate('window.__bips')}")
+    finally:
+        ctx.close()
 
 
 def _ouvrir_lecteur(page: Page, prefixe: str) -> str:
@@ -2412,7 +2467,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
