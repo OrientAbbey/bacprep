@@ -2458,6 +2458,90 @@ def t_pincement(page: Page) -> None:
         ctx.close()
 
 
+def t_invitation(page: Page) -> None:
+    mobile = page.viewport_size["width"] < 700
+    print(f"\n[15{'m' if mobile else ''}] Inviter : partage du lien du site (WhatsApp, Facebook, Telegram, SMS, e-mail, copie, partage natif)")
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    page.context.route("https://wa.me/**", lambda r: r.fulfill(status=200, body="ok"))  # aucun accès réseau réel
+    page.context.route("https://www.facebook.com/**", lambda r: r.fulfill(status=200, body="ok"))
+    page.goto(f"{BASE}/")
+    page.wait_for_selector("h1")
+    page.evaluate("delete navigator.share")
+    boite = page.get_by_role("dialog", name="Inviter des amis")
+    site = f"{BASE}/"
+
+    def ouvrir(via: str) -> None:
+        if via == "pied":
+            page.get_by_role("contentinfo").get_by_role("button", name="Inviter des amis").click()
+        elif mobile:
+            page.get_by_role("button", name="Ouvrir le menu").click()
+            page.get_by_role("dialog", name="Menu").get_by_role("button", name="Inviter des amis").click()
+        else:
+            page.get_by_role("banner").get_by_role("button", name="Inviter", exact=True).click()
+        boite.wait_for()
+
+    # 1. les trois entrées ouvrent la fenêtre
+    for via in ("entête" if not mobile else "tiroir", "pied"):
+        ouvrir(via)
+        check(f"« Inviter » ouvert depuis {'le pied de page' if via == 'pied' else ('le tiroir mobile' if mobile else 'l’en-tête')}", boite.is_visible())
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        check("Échap referme la fenêtre", boite.count() == 0)
+    ouvrir("pied")
+    if page.evaluate("typeof navigator.share") == "undefined":
+        check("sans partage natif : pas de bouton « Partager… »", page.get_by_role("button", name="Partager…").count() == 0)
+
+    # 2. liens construits avec l'adresse du site
+    href = lambda nom: boite.get_by_role("link", name=nom).get_attribute("href")  # noqa: E731
+    from urllib.parse import parse_qs, unquote, urlparse
+
+    wa = href("WhatsApp, s'ouvre dans un nouvel onglet")
+    check("WhatsApp : wa.me avec le message ET l'adresse du site", wa.startswith("https://wa.me/?text=") and unquote(wa.split("text=")[1]).endswith(" " + site), wa)
+    fb = parse_qs(urlparse(href("Facebook, s'ouvre dans un nouvel onglet")).query)
+    check("Facebook : adresse du site dans « u »", fb.get("u") == [site], str(fb))
+    tg = parse_qs(urlparse(href("Telegram, s'ouvre dans un nouvel onglet")).query)
+    check("Telegram : adresse dans « url »", tg.get("url") == [site], str(tg))
+    check("SMS : lien sms: contenant l'adresse", href("SMS").startswith("sms:") and site in unquote(href("SMS")))
+    check("E-mail : lien mailto: avec objet et adresse", href("E-mail").startswith("mailto:?subject=") and site in unquote(href("E-mail")))
+    check("les liens externes s'ouvrent dans un nouvel onglet, sans transmettre l'origine (noopener)",
+          all(boite.get_by_role("link", name=n).get_attribute("rel") == "noopener noreferrer" for n in ("WhatsApp, s'ouvre dans un nouvel onglet", "Facebook, s'ouvre dans un nouvel onglet", "Telegram, s'ouvre dans un nouvel onglet")))
+    with page.expect_popup() as p:
+        boite.get_by_role("link", name="WhatsApp, s'ouvre dans un nouvel onglet").click()
+    check("clic sur WhatsApp : un nouvel onglet s'ouvre vers wa.me", p.value.url.startswith("https://wa.me/?text="), p.value.url)
+    p.value.close()
+    check("… et le site reste ouvert avec sa fenêtre", boite.is_visible())
+
+    # 3. copie du lien
+    boite.get_by_role("button", name="Copier le lien").click()
+    page.wait_for_timeout(300)
+    check("copie : message « Lien copié. » annoncé", boite.get_by_text("Lien copié.").is_visible())
+    check("copie : le presse-papiers contient l'adresse du site", page.evaluate("navigator.clipboard.readText()") == site)
+    check("le champ du lien affiche l'adresse du site", boite.get_by_label("Lien du site").input_value() == site)
+
+    # 4. partage natif quand le navigateur l'offre
+    page.keyboard.press("Escape")
+    page.evaluate("navigator.share = (d) => { window.__partage = d; return Promise.resolve(); }")
+    ouvrir("pied")
+    natif = boite.get_by_role("button", name="Partager…")
+    check("avec partage natif : bouton « Partager… » proposé", natif.is_visible())
+    natif.click()
+    page.wait_for_timeout(200)
+    d = page.evaluate("window.__partage")
+    check("partage natif : titre, texte et adresse du site transmis", bool(d) and d.get("url") == site and "BacPrep" in d.get("text", "") and bool(d.get("title")), str(d))
+    page.evaluate("delete navigator.share")
+
+    # 5. mise en page et focus
+    b = boite.bounding_box()
+    vw = page.viewport_size["width"]
+    check(f"la fenêtre tient dans l'écran ({b['x']:.0f} → {b['x'] + b['width']:.0f}px sur {vw}px)", b["x"] >= 0 and b["x"] + b["width"] <= vw)
+    check("aucun défilement horizontal", not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
+    page.screenshot(path=f"{SHOTS}/15-invitation{'-mobile' if mobile else ''}.png")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    check("à la fermeture, le focus revient au bouton d'origine (pied de page)", page.evaluate("document.activeElement && document.activeElement.textContent") == "Inviter des amis")
+
+
 def t_echap_modales(page: Page) -> None:
     print("\n[16] Modales : Échap les ferme et le focus revient au bouton d'origine")
     _ouvrir_lecteur(page, "echap")
@@ -2486,8 +2570,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_echap_modales)),
-            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_admin_mobile)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales)),
+            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_invitation, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
             ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR", permissions=["clipboard-read", "clipboard-write"])

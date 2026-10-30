@@ -37,6 +37,10 @@ def audit(page: Page, nom: str) -> None:
 def parcours(page: Page, tag: str) -> None:
     page.goto(e2e.BASE)
     audit(page, f"{tag} accueil")
+    page.get_by_role("contentinfo").get_by_role("button", name="Inviter des amis").click()  # fenêtre d'invitation
+    page.get_by_role("dialog", name="Inviter des amis").wait_for()
+    audit(page, f"{tag} invitation")
+    page.keyboard.press("Escape")
     page.goto(f"{e2e.BASE}/connexion")
     audit(page, f"{tag} connexion")
     e2e.connexion_eleve(page, email=f"axe.{tag}.{int(__import__('time').time())}@test.cm", nom="Axe")

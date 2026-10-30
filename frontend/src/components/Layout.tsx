@@ -1,4 +1,4 @@
-import { Menu, Moon, Search, Sun, X } from "lucide-react";
+import { Menu, Moon, Search, Sun, UserPlus, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -11,6 +11,7 @@ import { UserAvatar } from "./UserAvatar";
 import { Logo } from "./Logo";
 import { NotificationsBell } from "./NotificationsBell";
 import { ConnectivityIndicator } from "./ConnectivityIndicator";
+import { InviterModal } from "./InviterModal";
 
 export function Layout({ children }: { children?: React.ReactNode }) {
   const navigate = useNavigate();
@@ -34,6 +35,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   const t = useT();
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -110,6 +112,10 @@ export function Layout({ children }: { children?: React.ReactNode }) {
             <div className="hidden items-center gap-4 lg:flex">
               <Link to="/" className="hover:text-ink">{t("nav.home")}</Link>
               <Link to="/abonnement" className="hover:text-ink">{t("nav.subscription")}</Link>
+              <button type="button" onClick={() => setInviteOpen(true)} title={t("invite.open")} className="flex items-center gap-1.5 hover:text-ink">
+                <UserPlus size={16} strokeWidth={1.75} aria-hidden="true" />
+                {t("invite.label")}
+              </button>
               {/* Console admin : réservée aux comptes de la liste blanche
                   (is_admin calculé serveur) — le lien ne s'affiche même pas
                   pour les autres ; la route reste de toute façon protégée par
@@ -195,6 +201,17 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
             <nav className="flex flex-col gap-1">
               <Link to="/" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.home")}</Link>
               <Link to="/abonnement" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.subscription")}</Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setInviteOpen(true);
+                }}
+                className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-highlight-soft"
+              >
+                <UserPlus size={16} strokeWidth={1.75} aria-hidden="true" />
+                {t("invite.open")}
+              </button>
               {user?.is_admin && (
                 <Link to="/admin" className="rounded-lg px-3 py-2.5 font-medium text-highlight-text hover:bg-highlight-soft">{t("nav.admin")}</Link>
               )}
@@ -235,8 +252,11 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
           <Link to="/confidentialite" className="underline">{t("footer.privacy")}</Link>
           {" · "}
           <Link to="/conditions" className="underline">{t("footer.terms")}</Link>
+          {" · "}
+          <button type="button" onClick={() => setInviteOpen(true)} className="underline">{t("invite.open")}</button>
         </span>
       </footer>
+      {inviteOpen && <InviterModal onClose={() => setInviteOpen(false)} />}
     </div>
   );
 }
