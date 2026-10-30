@@ -21,6 +21,18 @@ describe("tailleTexte", () => {
     for (let i = 0; i < 40; i++) t = reduire(t);
     expect(t).toBe(TAILLE_MIN);
   });
+  it("A− descend jusqu'à 40 % (six pas depuis 100 %), pas en dessous", () => {
+    expect(TAILLE_MIN).toBe(0.4);
+    let t = 1;
+    let pas = 0;
+    while (reduire(t) !== t) {
+      t = reduire(t);
+      pas++;
+    }
+    expect([t, pas]).toEqual([0.4, 6]);
+    expect(lireTaille(faux({ tailleTexteEpreuve: "0.5" }))).toBe(0.5); // valide depuis l'élargissement de la plage
+    expect(lireTaille(faux({ tailleTexteEpreuve: "0.1" }))).toBe(0.4);
+  });
   it("valeurs invalides → taille par défaut", () => {
     expect(borner(Number.NaN)).toBe(1);
     expect(lireTaille(faux({ tailleTexteEpreuve: "abc" }))).toBe(1);

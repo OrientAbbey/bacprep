@@ -501,6 +501,15 @@ def t_taille_texte(page: Page) -> None:
         if page.get_by_role("button", name="Agrandir la taille du texte").is_enabled():
             page.get_by_role("button", name="Agrandir la taille du texte").click()
     check("borne haute 180 % : A+ désactivé", page.get_by_role("button", name="Agrandir la taille du texte").is_disabled() and "180 %" in groupe.inner_text())
+    page.get_by_role("button", name=re.compile("revenir à 100")).click()
+    for _ in range(12):
+        if page.get_by_role("button", name="Réduire la taille du texte").is_enabled():
+            page.get_by_role("button", name="Réduire la taille du texte").click()
+    check("borne basse 40 % : A− désactivé", page.get_by_role("button", name="Réduire la taille du texte").is_disabled() and "40 %" in groupe.inner_text())
+    check(f"à 40 %, le texte est réellement réduit ({taille():.1f}px pour {base:.1f}px à 100 %)", abs(taille() - base * 0.4) < 0.3)
+    page.reload()
+    page.wait_for_selector(".prose-exam")
+    check("la taille de 40 % est mémorisée après rechargement", abs(taille() - base * 0.4) < 0.3)
     page.get_by_role("button", name=re.compile("revenir à 100")).click()  # n'influence pas les scénarios suivants
 
 

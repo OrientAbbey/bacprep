@@ -1,5 +1,5 @@
 /** Taille du texte des épreuves (boutons A− / A+), en facteur multiplicatif de la taille de base. */
-export const TAILLE_MIN = 0.8;
+export const TAILLE_MIN = 0.4;
 export const TAILLE_MAX = 1.8;
 export const TAILLE_PAS = 0.1;
 export const TAILLE_DEFAUT = 1;
