@@ -296,6 +296,21 @@ body {
   font-family: var(--font-sans);
   line-height: 1.75;
   color: var(--color-ink);
+  /* Jamais de contenu qui dépasse à droite : mots et liens très longs, cellules de tableau (avec `anywhere`, la largeur
+     minimale d'une cellule devient celle d'une lettre, donc le tableau se comprime au lieu de déborder). */
+  overflow-wrap: anywhere;
+}
+.prose-exam pre {
+  /* retour à la ligne dans le code ; `break-spaces` (et non `pre-wrap`) : l'espace de fin de ligne ne « pend » pas hors du cadre */
+  white-space: break-spaces;
+}
+.prose-exam pre code {
+  padding: 0;
+}
+.prose-exam .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 .prose-exam h1,
 .prose-exam h2,
@@ -360,8 +375,6 @@ html[data-immersif="1"] [data-chrome] {
 }
 .paged-flux .katex-display {
   break-inside: avoid;
-  overflow-x: auto;
-  overflow-y: hidden;
 }
 .paged-flux h1,
 .paged-flux h2,

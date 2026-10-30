@@ -2258,6 +2258,78 @@ def t_plein_ecran_admin(page: Page) -> None:
     check("changer de page quitte le plein écran (l'en-tête réapparaît)", entete.is_visible() and page.evaluate("document.documentElement.dataset.immersif === undefined"))
 
 
+def t_debordement(page: Page) -> None:
+    mobile = page.viewport_size["width"] < 700
+    print(f"\n[4k{'m' if mobile else ''}] Lecteur : aucun contenu ne dépasse à droite (tableau large, lien, code, formules)")
+    termes = " + ".join(f"a_{{{i}}}x^{{{i}}}" for i in range(1, 26))
+    contenu = f"""# Sujet de stress
+
+Un mot très long : Pneumonoultramicroscopicsilicovolcanoconiosis_Pneumonoultramicroscopicsilicovolcanoconiosis et un lien https://exemple.cm/ressources/annales/terminale/mathematiques/2030/sujet-complet-avec-corrige-et-bareme-detaille.pdf?utm=1.
+
+Formule en ligne : $P(x) = {termes}$ puis la suite du texte.
+
+$$S = {termes.replace('+', '+ \\\\; ')} = \\sum_{{k=1}}^{{25}} a_k x^k$$
+
+| Colonne un | Colonne deux | Colonne trois | Colonne quatre | Colonne cinq | Colonne six |
+|---|---|---|---|---|---|
+| Intitulé assez long de la ligne | Valeur numérique très précise 12345.6789 | Observation détaillée sur la mesure | Unité de mesure composée kg·m²·s⁻² | Remarque | Dernière colonne avec texte |
+| Contenu | Contenu | Contenu | Contenu | Contenu | Contenu |
+
+```
+def calcul_tres_long(parametre_un, parametre_deux, parametre_trois, parametre_quatre): return parametre_un + parametre_deux
+```
+
+Fin du sujet.
+"""
+    c = httpx.Client(base_url=BASE, timeout=20)
+    c.post("/api/auth/mock-login", json={"email": ADMIN_EMAIL, "nom": "Admin"})
+    c.post("/api/admin/login", json={"token": ADMIN_TOKEN})
+    r = c.post("/api/admin/epreuves", json={"niveau": "SECONDAIRE", "classe": "terminale", "evaluation": "SEQUENCE 8" if mobile else "SEQUENCE 7", "matiere": "Physique", "annee": str(2100 + int(time.time()) % 800),
+                                            "gratuit": True, "filieres": ["C"], "contenu_markdown": contenu, "corrige_markdown": "# Corrigé\n\nx."})
+    assert r.status_code == 200, r.text
+    eid = r.json()["id"]
+    assert c.post(f"/api/admin/epreuves/{eid}/publish").status_code == 200
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"debord.{'m' if mobile else 'd'}.{int(time.time())}@test.cm")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    page.wait_for_timeout(500)
+    MES = """() => {
+  const f = document.querySelector('[data-testid=feuille]'); const flux = f.querySelector('.paged-flux'); const out = [];
+  const pagine = !!flux; let zone;
+  if (pagine) { const h = f.querySelector('[role=group]').getBoundingClientRect(); zone = {l: h.left, r: h.right}; }
+  else { const cs = getComputedStyle(f); const r = f.getBoundingClientRect(); zone = {l: r.left + parseFloat(cs.paddingLeft), r: r.right - parseFloat(cs.paddingRight)}; }
+  const racine = (flux || f.querySelector('.prose-exam'));
+  const sel = 'p, td, th, table, pre, .katex-display, .katex, a, img, h1, h2, h3, li, code';
+  for (const e of racine.querySelectorAll(sel)) {
+    if (e.closest('.katex') && !e.classList.contains('katex')) continue;
+    let parent = e.parentElement, defile = false; while (parent && parent !== racine) { const o = getComputedStyle(parent).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden') { defile = true; break; } parent = parent.parentElement; }
+    if (defile) continue;
+    let pire = 0;
+    for (const r of e.getClientRects()) {
+      if (!r.width) continue;
+      let limite = zone.r;
+      if (pagine) { const col = flux.getBoundingClientRect(); const nb = Number(flux.dataset.colonnes); const cw = (flux.clientWidth - 48 * (nb - 1)) / nb;
+        const pas = cw + 48; const k = Math.max(0, Math.floor((r.left - col.left + 2) / pas)); limite = col.left + k * pas + cw; }
+      pire = Math.max(pire, r.right - limite);
+    }
+    if (pire > 1) out.push(`${e.tagName.toLowerCase()}${e.className ? '.' + String(e.className).split(' ')[0] : ''} +${Math.round(pire)}px «${(e.textContent || '').slice(0, 28)}»`);
+  }
+  return {pagine, zone, out: out.slice(0, 12), total: out.length};
+}"""
+    for mode in ("défilement", "pages"):
+        if mode == "pages":
+            page.get_by_role("button", name="Pages", exact=True).click()
+            page.get_by_test_id("page-status").wait_for()
+            page.wait_for_timeout(500)
+        res = page.evaluate(MES)
+        check(f"{mode} : le contenu de stress est bien rendu (tableau, code, lien présents)", page.locator(".prose-exam table").count() == 1 and page.locator(".prose-exam pre").count() == 1 and page.locator(".prose-exam a").count() >= 1)
+        check(f"{mode} : aucun élément ne dépasse à droite de sa feuille/colonne", res["total"] == 0, " ; ".join(res["out"][:4]))
+        check(f"{mode} : pas de défilement horizontal de la page", not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
+    page.get_by_role("button", name="Pages", exact=True).click()
+
+
 def main() -> int:
     import os
 
@@ -2267,8 +2339,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
-            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_flottants, t_admin_mobile)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_hors_ligne)),
+            ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
             ctx = browser.new_context(viewport=vp, accept_downloads=True, locale="fr-FR", permissions=["clipboard-read", "clipboard-write"])
