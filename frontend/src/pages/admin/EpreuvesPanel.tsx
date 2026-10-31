@@ -1,3 +1,4 @@
+import { appliquerDescription } from "../../lib/descriptionImage";
 import { useImmersif } from "../../lib/immersif";
 import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Loader2, Plus, Search, X } from "lucide-react";
@@ -125,6 +126,7 @@ export function EpreuvesPanel({
   // un indicateur sur celui concerné — « charge le détail d'une épreuve,
   // enregistre, publie, dépublie » (les suppressions passent par la modale
   // de confirmation, qui affiche déjà « En cours… »).
+  const [decrivantId, setDecrivantId] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<"detail" | "save" | "publish" | "unpublish" | null>(null);
 
 /** Recharge les listes du référentiel — aussi après une sauvegarde (le
@@ -480,6 +482,45 @@ export function EpreuvesPanel({
       showToast(t("adm_exams.image_televersee_et_inseree"), "success");
     } catch {
       showToast(t("adm_exams.echec_de_l_upload_d"), "error");
+    }
+  }
+
+  /** Bouton « décrire » d'une vignette : l'IA PROPOSE un texte alternatif, inséré dans les balises de l'image qui n'en ont pas
+   * encore (jamais d'écrasement d'une description rédigée) ; rien n'est enregistré avant « Enregistrer », l'admin relit. */
+  async function decrireImage(asset: Asset) {
+    if (!form.id || decrivantId) return;
+    setDecrivantId(asset.id);
+    try {
+      const { description } = await api.post<{ description: string }>(
+        `/api/admin/epreuves/${form.id}/images/${asset.id}/description`,
+        {},
+        authHeaders(token)
+      );
+      const cle = asset.cible === "sujet" ? "contenu_markdown" : "corrige_markdown";
+      // Compteurs (pour le message) calculés ICI, sur l'état courant : la fonction passée à setForm s'exécute plus tard, ses variables
+      // locales ne seraient pas encore à jour au moment d'afficher le message.
+      let remplacees = 0;
+      let conservees = 0;
+      for (const s of form.sujets) {
+        const r = appliquerDescription(s[cle], asset.id, description);
+        remplacees += r.remplacees;
+        conservees += r.conservees;
+      }
+      setForm((f) => ({
+        ...f,
+        sujets: f.sujets.map((s) => {
+          const r = appliquerDescription(s[cle], asset.id, description);
+          return r.remplacees > 0 ? { ...s, [cle]: r.markdown } : s;
+        }),
+      }));
+      showToast(
+        remplacees > 0 ? t("adm_exams.description_proposee") : conservees > 0 ? t("adm_exams.description_deja_redigee") : t("adm_exams.description_image_absente"),
+        remplacees > 0 ? "success" : "info"
+      );
+    } catch (err) {
+      if (!handle401(err)) showToast(t("adm_exams.description_echec"), "error");
+    } finally {
+      setDecrivantId(null);
     }
   }
 
@@ -1134,6 +1175,8 @@ export function EpreuvesPanel({
               assets={form.assets.filter((a) => a.cible === "sujet")}
               documents={form.documents.filter((d) => d.cible === "sujet")}
               onDeleteImage={deleteImage}
+              onDescribeImage={decrireImage}
+              decrivantId={decrivantId}
               onInsertImage={insertImageTag}
               onResizeImage={resizeImage}
               onDeleteDocument={deleteDocument}
@@ -1151,6 +1194,8 @@ export function EpreuvesPanel({
               assets={form.assets.filter((a) => a.cible === "corrige")}
               documents={form.documents.filter((d) => d.cible === "corrige")}
               onDeleteImage={deleteImage}
+              onDescribeImage={decrireImage}
+              decrivantId={decrivantId}
               onInsertImage={insertImageTag}
               onResizeImage={resizeImage}
               onDeleteDocument={deleteDocument}

@@ -56,6 +56,8 @@ def reponse_epreuve(prompt: str) -> str | None:
 
 
 def reponse(prompt: str) -> str:
+    if "DESCRIPTION DE FIGURE D'ÉPREUVE" in prompt or "EXAM FIGURE DESCRIPTION" in prompt:  # texte alternatif d'une figure (admin)
+        return "Schéma de test : un cercle de centre O et de rayon 3 cm, avec un point A [sur] le cercle."
     edition = reponse_epreuve(prompt)
     if edition is not None:
         return edition

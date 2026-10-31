@@ -674,3 +674,62 @@ async def ask_assistant_stream(
         yield _demo_fallback(epreuve_meta, question, image_paths, cle_ia)
     finally:
         _cleanup_image_paths(image_paths)
+
+
+# --- Description d'une figure (outil d'édition, réservé aux administrateurs) ---------------------------------------------
+# Les modèles texte seul (repli Groq) et les lecteurs d'écran ne voient pas une image. Un texte alternatif RÉEL (écrit ou relu
+# par un humain) règle les deux : il part dans le contexte avec le Markdown, et il est l'accessibilité de la figure. Ici l'IA ne fait
+# que PROPOSER ; l'administrateur relit avant d'enregistrer. Jamais publié automatiquement.
+DESCRIPTION_MAX_CHARS = 600
+
+_CONSIGNE_DESCRIPTION = {
+    "fr": (
+        "DESCRIPTION DE FIGURE D'ÉPREUVE.\n"
+        "Tu aides un enseignant à rédiger le texte alternatif d'une figure d'une épreuve ({matiere}). Décris UNIQUEMENT ce qui est "
+        "visible, de façon que quelqu'un qui ne voit pas la figure puisse la comprendre et résoudre l'exercice : nature de la figure "
+        "(schéma, courbe, tableau, géométrie…), éléments nommés (points, segments, angles, axes, légendes), valeurs avec leurs unités, "
+        "relations indiquées (parallèles, perpendiculaires, égalités, codages), et ce qu'on demande de trouver s'il est écrit. "
+        "N'invente rien : écris « [illisible] » pour ce que tu ne peux pas lire. Ne résous pas l'exercice. "
+        "Réponds en un seul paragraphe de texte brut en français (pas de liste, pas de Markdown), {limite} caractères au plus."
+    ),
+    "en": (
+        "EXAM FIGURE DESCRIPTION.\n"
+        "You help a teacher write the alternative text of a figure from an exam ({matiere}). Describe ONLY what is visible, so that "
+        "someone who cannot see the figure can understand it and solve the exercise: kind of figure (diagram, curve, table, "
+        "geometry…), named elements (points, segments, angles, axes, labels), values with their units, stated relations (parallel, "
+        "perpendicular, equal lengths, markings), and what is asked if it is written. Invent nothing: write “[unreadable]” for "
+        "anything you cannot read. Do not solve the exercise. "
+        "Answer in a single paragraph of plain English text (no list, no Markdown), at most {limite} characters."
+    ),
+}
+
+
+def nettoyer_description(texte: str) -> str:
+    """Rend la description sûre comme TEXTE ALTERNATIF Markdown `![ici](url)` : une seule ligne, sans crochets (ils fermeraient
+    la balise), bornée à DESCRIPTION_MAX_CHARS."""
+    texte = " ".join((texte or "").split())
+    texte = texte.replace("[", "(").replace("]", ")")
+    if len(texte) > DESCRIPTION_MAX_CHARS:
+        texte = texte[: DESCRIPTION_MAX_CHARS - 1].rstrip() + "…"
+    return texte
+
+
+async def decrire_image(file_id: str, matiere: str = "", lang: str = "fr") -> str:
+    """Propose un texte alternatif pour l'image `file_id` (Gemini puis Groq vision). Lève FournisseursIndisponiblesError si aucun
+    fournisseur ne répond (jamais de description simulée : l'admin croirait relire une vraie description). Pas de contrôle de
+    paywall ici : l'appelant est un administrateur."""
+    paths = await _extract_local_image_paths_async(f"![]({'/api/files/' + file_id})", None)
+    if not paths:
+        raise FileNotFoundError(file_id)
+    consigne = _CONSIGNE_DESCRIPTION["en" if lang == "en" else "fr"].format(
+        matiere=matiere or "—", limite=DESCRIPTION_MAX_CHARS
+    )
+    try:
+        async with _get_semaphore():
+            reponse = await _call_gemini(consigne, paths) or await _call_groq(consigne, paths)
+    finally:
+        _cleanup_image_paths(paths)
+    texte = nettoyer_description(reponse or "")
+    if not texte:
+        raise FournisseursIndisponiblesError()
+    return texte

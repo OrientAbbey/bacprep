@@ -2628,6 +2628,76 @@ def t_aide(page: Page) -> None:
     page.screenshot(path=f"{SHOTS}/17-aide-admin{'-mobile' if mobile else ''}.png", full_page=True)
 
 
+def t_description_image(page: Page) -> None:
+    print("\n[8d] Admin : description d'image proposée par l'IA (à relire, jamais écrasée, enregistrée seulement à la sauvegarde)")
+    import io
+
+    from PIL import Image
+
+    c = httpx.Client(base_url=BASE, timeout=20)
+    c.post("/api/auth/mock-login", json={"email": ADMIN_EMAIL, "nom": "Admin"})
+    c.post("/api/admin/login", json={"token": ADMIN_TOKEN})
+    annee = str(2100 + int(time.time()) % 800)
+    r = c.post("/api/admin/epreuves", json={"niveau": "SECONDAIRE", "classe": "terminale", "evaluation": "SEQUENCE 9", "matiere": "Physique", "annee": annee,
+                                            "gratuit": True, "filieres": ["C"], "contenu_markdown": "# Sujet avec figure\\n\\nObserver la figure ci-dessous.\\n", "corrige_markdown": ""})
+    assert r.status_code == 200, r.text
+    eid = r.json()["id"]
+    buf = io.BytesIO()
+    Image.new("RGB", (160, 90), (30, 90, 200)).save(buf, format="PNG")
+    up = c.post(f"/api/admin/epreuves/{eid}/images", files={"file": ("figure.png", buf.getvalue(), "image/png")}, data={"cible": "sujet"})
+    assert up.status_code == 200, up.text
+    image_id = up.json()["id"]
+    assert c.post(f"/api/admin/epreuves/{eid}/publish").status_code == 200  # publiée : visible par l'API élève (relecture sans session admin)
+
+    def lire_sujet() -> str:
+        # API publique de l'élève (épreuve gratuite et publiée) : ne touche pas à la session admin du navigateur (une seule à la fois)
+        return page.context.request.get(f"{BASE}/api/epreuves/{eid}").json()["sujets"][0]["contenu_markdown"]
+
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name="Épreuves").click()
+    page.locator("#admin-panel").get_by_role("textbox", name=re.compile("^Rechercher")).fill(annee)
+    page.locator("#admin-panel").get_by_role("button", name=re.compile(f"^{annee}")).click()
+    ta = page.get_by_label("Contenu Markdown").first
+    decrire = page.get_by_role("button", name=re.compile("^Proposer une description"))
+    page.locator("#admin-panel img[alt$='.png']").first.wait_for()  # le serveur renomme le fichier (identifiant aléatoire)
+    check("image présente, mais pas encore dans le texte : pas de bouton de description", decrire.count() == 0 and "/api/files/" not in ta.input_value())
+
+    page.get_by_role("button", name=re.compile("Insérer cette image")).first.click()
+    check("balise insérée avec la légende par défaut", f"![légende](/api/files/{image_id}" in ta.input_value(), ta.input_value()[-120:])
+    decrire.first.wait_for()
+    check("image dans le texte : le bouton de description apparaît", decrire.count() == 1)
+    decrire.first.click()
+    page.get_by_text("Description proposée").first.wait_for(timeout=15000)
+    txt = ta.input_value()
+    attendu = "Schéma de test : un cercle de centre O et de rayon 3 cm, avec un point A (sur) le cercle."
+    check("la description proposée remplace « légende » dans la balise", f"![{attendu}](/api/files/{image_id}" in txt and "![légende]" not in txt, txt[-200:])
+    check("texte alternatif sûr : les crochets du modèle sont devenus des parenthèses (la balise Markdown reste valide)", "[sur]" not in txt)
+    check("proposition seulement : rien n'est enregistré avant « Enregistrer »", "cercle de centre O" not in lire_sujet())
+
+    # une description déjà rédigée n'est JAMAIS écrasée
+    avant = ta.input_value()
+    decrire.first.click()
+    page.get_by_text("déjà un texte alternatif").first.wait_for(timeout=15000)
+    check("2e clic : la description existante est conservée (aucun écrasement)", ta.input_value() == avant)
+
+    page.get_by_role("button", name="Enregistrer").first.click()
+    page.wait_for_timeout(1500)
+    sauve = lire_sujet()
+    check("après « Enregistrer » : la description fait partie de l'épreuve", attendu in sauve)
+    # le texte alternatif est ce que reçoit le Tuteur IA et un lecteur d'écran
+    page.context.clear_cookies()
+    connexion_eleve(page, email=f"descimg.{int(time.time())}@test.cm")
+    page.goto(f"{BASE}/epreuve/{eid}")
+    page.wait_for_selector(".prose-exam")
+    check("côté élève : l'image porte ce texte alternatif (lecteurs d'écran)", page.locator(".prose-exam img[alt^='Schéma de test']").count() == 1)
+
+
 def main() -> int:
     import os
 
@@ -2637,7 +2707,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_description_image, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_invitation, t_aide, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")
