@@ -166,6 +166,23 @@
   seuil de double page recalculé depuis la mesure du cadre) ; axe 42 → **48** états ; vitest 224 → 233 ; `a11y_axe.py` accepte `AXE_SEED=1`
   sur une base neuve.
 
+- **Lecteur : plus aucun contenu qui dépasse à droite** : `overflow-wrap:anywhere` (liens et mots très longs, cellules de tableau qui se
+  compriment), `pre` en `break-spaces`, formules affichées défilables dans tous les modes. Mesuré avant/après sur une épreuve de stress
+  (tableau 6 colonnes, lien, code, formules) en bureau et mobile, pages et défilement.
+- **A− plus profond** : la taille du texte descend jusqu'à 40 % (au lieu de 80 %), par pas de 10 %.
+- **Pincement à deux doigts** : sur l'épreuve, il règle la taille du texte (comme A−/A+) ; le zoom de la page du site y est neutralisé
+  (`touch-action` + écouteurs tactiles, gestes Safari bloqués). Hors de l'épreuve, le zoom du navigateur reste possible (accessibilité).
+- **Chronomètre : sonnerie répétée** : à zéro, le motif de trois bips se répète toutes les 2,2 s jusqu'à un arrêt manuel (bouton « Arrêter
+  le son » ou clic sur la pastille « Stop ») ou, au plus tard, 60 s ; il s'arrête aussi à la réinitialisation, à la fermeture, quand on
+  coupe le son et quand on quitte la page.
+- **Inviter des amis** : fenêtre de partage du lien du site par WhatsApp, Facebook, Telegram, SMS, e-mail, copie, ou partage natif du
+  téléphone ; accessible depuis la navigation bureau, le tiroir mobile et le pied de page. Sans SDK ni script tiers.
+- **Échap ferme les modales** : correction d'un défaut ancien de `useModalFocus` (fenêtre de signalement, confirmations…) ; le tiroir mobile
+  se referme au clic sur n'importe quel lien.
+- **À propos et Aide** : pages `/a-propos` et `/aide` (guide utilisateur) et `/aide/admin` (guide de la console, réservé aux administrateurs
+  et chargé à la demande). Un test garantit que chaque onglet de la console est documenté.
+- **Qualité** : E2E 466 → **580** contrôles (trois parties parallèles), axe 48 → **56** états, vitest 233 → **254**.
+
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
 - Génération de sujets de 6 à 20 pages pour tester la pagination : **description seulement**, voir `docs/IDEE_GENERATION_SUJETS.md`.

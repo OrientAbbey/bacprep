@@ -4,8 +4,8 @@
 |---|---|---|
 | Backend (406 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
 | Backend sur **PostgreSQL** | `TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1/bacprep_test pytest` (ajouter `DB_SSLMODE=disable` si le serveur n'a pas SSL) | PostgreSQL (celui de la production) |
-| Frontend (vitest, 233 tests) | `cd frontend && npm test` | — |
-| **Bout en bout** (Chromium bureau + mobile, 466 contrôles) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
+| Frontend (vitest, 254 tests) | `cd frontend && npm test` | — |
+| **Bout en bout** (Chromium bureau + mobile, 580 contrôles) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
 
 Le scénario de bout en bout (`backend/scripts_dev/e2e_playwright.py`) crée ses données par l'API puis
 parcourt l'interface : bascule FR/EN, catalogue regroupé, lecteur (KaTeX), paywall, abonnement,
@@ -16,15 +16,23 @@ Captures écrites dans `/tmp/shots`.
 
 Prérequis E2E : `pip install playwright && playwright install chromium`.
 
-### Exécution en deux moitiés parallèles
-Le scénario complet dure plus de 5 minutes. On le coupe en deux processus, chacun avec **son serveur et sa base** (le
-scénario `seed()` crée ses données, deux processus sur la même base se marcheraient dessus) :
+### Exécution en trois parties parallèles
+Le scénario complet dépasse maintenant 10 minutes : on le coupe en **trois** processus, chacun avec **son serveur, son port et sa base**
+(le scénario `seed()` crée ses données, deux processus sur la même base se marcheraient dessus) :
 - `E2E_ONLY=t_a,t_b` : ne rejoue que ces scénarios (aussi pour le diagnostic) ;
 - `E2E_SKIP=t_a,t_b` : rejoue tout sauf ceux-là.
 
-Moitié A (180 contrôles) : `E2E_ONLY=t_i18n_et_accueil,t_404,t_catalogue,t_lecteur,t_assistant_eleve,t_abonnement,t_profil,t_anglais,t_legal,t_admin,t_admin_listes,t_editeur_cote_a_cote,t_assistant_edition,t_assistant_memoire,t_assistant_brouillons`.
-Moitié B (286 contrôles) : la même liste en `E2E_SKIP`. Total : **466**. Mesuré : ≈ 270 s en parallèle (un `timeout` trop court
-coupe silencieusement la moitié B). La ligne fautive de chaque exception est affichée ; captures d'erreur dans `/tmp/shots/ERR-*.png`.
+Un appel d'outil est limité à 300 s : lancer les trois parties dans le MÊME appel, avec `timeout 268` chacune. Un `timeout` trop court
+coupe silencieusement la fin d'une partie (vérifier la ligne finale « TOUT EST VERT »). Un port encore occupé par un serveur resté d'un
+appel interrompu donne `ConnectError` : changer de port.
+
+- **Partie 1** (180 contrôles) : `t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons`
+- **Partie 2** (217 contrôles) : `t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_pages_mobile, t_flottants, t_en_tete_largeurs`
+- **Partie 3** (183 contrôles) : `t_menu_admin, t_plein_ecran_admin, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide, t_admin_mobile`
+
+Total : **580**. Attention : certains scénarios dépendent de l'état laissé par le précédent (session connectée, page ouverte) ; ne pas les
+enchaîner dans un ordre différent de celui du fichier. La ligne fautive de chaque exception est affichée ; captures d'erreur dans
+`/tmp/shots/ERR-*.png`.
 
 Les scénarios partagent la base : chacun crée ses propres utilisateurs/épreuves (jamais de compteur absolu ni de compte global).
 Ils laissent des brouillons de conversation : `purger_brouillons(page)` les compte en début de scénario concerné.
@@ -45,8 +53,8 @@ nouveau code dessus (`tests/test_migration.py` couvre le cas de la colonne `plan
 abonnement, profil, 5 onglets admin, éditeur « Texte et rendu », lecteur en mode pages, assistant d'épreuve, profil avec photo) en bureau et mobile et échoue sur toute violation d'impact
 « serious » ou « critical » (contraste, rôles ARIA, noms accessibles). Prérequis : serveur de test
 démarré, `npm i axe-core` (variable `AXE_JS`), et des données d'essai : celles de `e2e_playwright.py`, ou, sur une base **neuve**,
-`AXE_SEED=1` (le script les crée lui-même ; sans elles l'audit s'arrête au catalogue). Résultat actuel : **48/48** états sans violation grave
-(dont lecteur en immersion, pages et défilement, et console admin en plein écran).
+`AXE_SEED=1` (le script les crée lui-même ; sans elles l'audit s'arrête au catalogue). Résultat actuel : **56/56** états sans violation grave
+(dont lecteur en immersion, console admin en plein écran, fenêtre d'invitation, pages À propos et Aide, guide administrateur).
 
 ## Ce que le bout en bout ne couvre pas
 - Seul **Chromium** est testé (Firefox et WebKit ne sont pas installables dans l'environnement de développement).
@@ -65,3 +73,10 @@ démarré, `npm i axe-core` (variable `AXE_JS`), et des données d'essai : celle
   n'est pas plafonné avant lecture.
 - Les noms de classes/évaluations et les journaux d'import ne sont pas traduits ; le balayage de traduction (AST) ne voit pas les textes
   construits dynamiquement.
+- **Pincement à deux doigts** : simulé par des événements tactiles CDP (contexte mobile Chromium) avec un témoin qui prouve que la page
+  zoomerait sans la protection. Les vrais gestes d'un téléphone (Safari iOS en particulier, qui ignore parfois `touch-action` et
+  `preventDefault`) ne sont pas testés.
+- **Sonnerie du chronomètre** : le son lui-même n'est pas entendu ; on compte les oscillateurs WebAudio créés (script injecté) et on
+  avance l'horloge de Playwright pour l'arrêt automatique à 60 s.
+- **Fenêtre « Inviter »** : l'ouverture des sites WhatsApp/Facebook est simulée (réseau intercepté) ; on vérifie l'adresse construite et
+  l'ouverture d'un nouvel onglet, pas l'application installée sur le téléphone.

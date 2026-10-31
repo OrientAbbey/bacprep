@@ -20,6 +20,17 @@ Les 5 formules d'origine sont créées si la table `plans` est vide (400 / 800 /
 - Les **sauvegardes** (onglet « Sauvegardes ») ne couvrent que le catalogue d'épreuves : **ni les comptes ni les photos** n'y sont. Les photos
   vivent dans le bucket (à sauvegarder avec lui) ; l'export RGPD d'un compte les inclut et la suppression du compte les purge.
 
+## Fournisseurs d'IA et élèves mineurs — à vérifier avant diffusion large
+Point relevé le 30/10/2026 (ce n'est pas un avis juridique) :
+- Les conditions complémentaires de l'API Gemini (`https://ai.google.dev/gemini-api/terms`) interdisent d'utiliser le service dans une
+  application « dirigée vers » ou « susceptible d'être utilisée par » des personnes de moins de 18 ans, sans exception pour l'éducation
+  que nous ayons trouvée ; sur le palier gratuit, Google réutilise les contenus envoyés et des relecteurs humains peuvent les lire.
+- Les conditions de Groq (`https://console.groq.com/docs/legal/services-agreement`) exigent que le titulaire du compte ait 18 ans ;
+  Groq n'entraîne pas de modèle sur les données clients et propose un réglage « zéro rétention » (Console → Data Controls).
+- BacPrep s'adresse à des élèves du secondaire, dont beaucoup sont mineurs, et envoie leurs questions à ces fournisseurs. À faire :
+  obtenir une confirmation écrite de Google (ou passer par un offre dont les conditions l'autorisent), activer la zéro rétention chez Groq,
+  et le dire dans la politique de confidentialité.
+
 ## Après (5 minutes)
 1. Connexion admin : se connecter d'abord avec Google (compte admin), puis saisir le jeton.
 2. Ouvrir `/api/admin/diagnostic/ip` : `ip_retenue` doit être **votre** IP, sinon changer `TRUSTED_IP_HEADER`.
