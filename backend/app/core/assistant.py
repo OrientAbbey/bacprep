@@ -251,6 +251,13 @@ def _fetch_image_row(file_id: str, user_id: str | None = None):
         db.close()
 
 
+def _contexte_borne(contexte: str | None) -> str:
+    """Le contexte tel qu'il est RÉELLEMENT transmis au modèle (borné à MAX_CONTEXT_CHARS). Le texte du prompt ET les images
+    jointes en sont tirés : sinon une figure située au-delà de la coupure partait sans l'énoncé qui la concerne, et prenait la
+    place d'une figure du passage conservé (plafond de MAX_IMAGES_PAR_QUESTION)."""
+    return (contexte or "")[:MAX_CONTEXT_CHARS]
+
+
 def _niveau_eleve(meta: dict) -> str:
     """Décrit la classe et l'évaluation de l'épreuve (et non plus toujours
     « Terminale / Baccalauréat »)."""
@@ -271,7 +278,7 @@ def _build_prompt(epreuve_meta: dict, contexte: str, question: str, historique: 
     d'historique pour ne pas le présenter deux fois au modèle (une fois
     via l'historique, une fois via la ligne finale explicite).
     """
-    contexte = (contexte or "")[:MAX_CONTEXT_CHARS]
+    contexte = _contexte_borne(contexte)
     lignes = [
         "Tu es un assistant pédagogique pour un élève camerounais "
         f"({_niveau_eleve(epreuve_meta)}).",
@@ -601,7 +608,7 @@ async def ask_assistant(
     `ask_assistant_stream` ci-dessous). `user_id` sert au contrôle du
     paywall sur les images référencées par le contexte."""
     prompt = _build_prompt(epreuve_meta, contexte, question, historique)
-    image_paths = await _extract_local_image_paths_async(contexte, user_id)
+    image_paths = await _extract_local_image_paths_async(_contexte_borne(contexte), user_id)
     cle_ia = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY"))
     try:
         async with _get_semaphore():
@@ -641,7 +648,7 @@ async def ask_assistant_stream(
     cas puisqu'il n'y a rien à streamer). `user_id` sert au contrôle du
     paywall sur les images référencées par le contexte."""
     prompt = _build_prompt(epreuve_meta, contexte, question, historique)
-    image_paths = await _extract_local_image_paths_async(contexte, user_id)
+    image_paths = await _extract_local_image_paths_async(_contexte_borne(contexte), user_id)
     cle_ia = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY"))
     try:
         async with _get_semaphore():
