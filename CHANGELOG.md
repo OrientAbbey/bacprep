@@ -181,7 +181,13 @@
   se referme au clic sur n'importe quel lien.
 - **À propos et Aide** : pages `/a-propos` et `/aide` (guide utilisateur) et `/aide/admin` (guide de la console, réservé aux administrateurs
   et chargé à la demande). Un test garantit que chaque onglet de la console est documenté.
-- **Qualité** : E2E 466 → **580** contrôles (trois parties parallèles), axe 48 → **56** états, vitest 233 → **254**.
+- **Tuteur IA : images et texte cohérents** : le prompt coupait le contexte à 4 000 caractères mais les images (3 au plus) étaient extraites
+  du texte non coupé ; elles viennent désormais du même contexte borné (`_contexte_borne`).
+- **Description d'image proposée par l'IA** (console admin) : un bouton sur la vignette d'une image insérée dans le texte demande à Gemini
+  (puis Groq vision) une description factuelle ; elle remplace le mot « légende » par défaut (jamais une description déjà rédigée), reste à
+  relire et n'est enregistrée qu'avec « Enregistrer ». Elle devient le texte alternatif de l'image : le Tuteur IA (modèles texte seul compris)
+  et les lecteurs d'écran la lisent. Route `POST /api/admin/epreuves/{id}/images/{image}/description`, 20 demandes par 10 minutes et par admin.
+- **Qualité** : E2E 466 → **590** contrôles (trois parties parallèles), axe 48 → **56** états, vitest 233 → **260**, backend 406 → **417**.
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

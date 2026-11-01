@@ -27,7 +27,7 @@ export const AIDE_UTILISATEUR: SectionAide[] = [
 export const AIDE_ADMIN: SectionAide[] = [
   { id: "access", titre: "helpadm.access.title", items: ["helpadm.access.1", "helpadm.access.2"] },
   { id: "nav", titre: "helpadm.nav.title", items: ["helpadm.nav.1", "helpadm.nav.2"] },
-  { id: "epreuves", titre: "helpadm.epreuves.title", items: ["helpadm.epreuves.1", "helpadm.epreuves.2", "helpadm.epreuves.3", "helpadm.epreuves.4", "helpadm.epreuves.5", "helpadm.epreuves.6"], onglet: "epreuves" },
+  { id: "epreuves", titre: "helpadm.epreuves.title", items: ["helpadm.epreuves.1", "helpadm.epreuves.2", "helpadm.epreuves.3", "helpadm.epreuves.4", "helpadm.epreuves.5", "helpadm.epreuves.6", "helpadm.epreuves.7"], onglet: "epreuves" },
   { id: "import", titre: "helpadm.import.title", items: ["helpadm.import.1", "helpadm.import.2"], onglet: "import" },
   { id: "sauvegardes", titre: "helpadm.sauvegardes.title", items: ["helpadm.sauvegardes.1", "helpadm.sauvegardes.2"], onglet: "sauvegardes" },
   { id: "formules", titre: "helpadm.formules.title", items: ["helpadm.formules.1"], onglet: "formules" },

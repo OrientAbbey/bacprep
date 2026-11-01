@@ -197,6 +197,7 @@ export const fr = {
   "helpadm.epreuves.4": "Un brouillon reste invisible des élèves ; la publication les prévient par une notification « nouvelle épreuve ».",
   "helpadm.epreuves.5": "L'assistant d'édition propose des modifications appliquées automatiquement, avec un bouton « Annuler » ; ses conversations sont gardées par épreuve.",
   "helpadm.epreuves.6": "Vérifie la mise en page comme un élève avec les modes Pages et Immersion du lecteur.",
+  "helpadm.epreuves.7": "Sur une image insérée dans le texte, le bouton ✨ de sa vignette propose une description rédigée par l'IA : relis-la, corrige-la, puis enregistre. Elle devient le texte alternatif de l'image, que lisent le Tuteur IA et les lecteurs d'écran ; une description déjà écrite n'est jamais remplacée.",
   "helpadm.import.title": "Import massif",
   "helpadm.import.1": "Importe plusieurs épreuves d'un coup depuis une archive ZIP de fichiers Markdown.",
   "helpadm.import.2": "L'import tourne en tâche de fond ; un rapport indique les épreuves créées, les doublons, les métadonnées manquantes et les erreurs.",

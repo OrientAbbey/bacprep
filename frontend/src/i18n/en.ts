@@ -199,6 +199,7 @@ export const en: Dictionary = {
   "helpadm.epreuves.4": "A draft stays invisible to students; publishing notifies them with a “new exam” notification.",
   "helpadm.epreuves.5": "The editing assistant proposes changes that are applied automatically, with an “Undo” button; its conversations are kept per exam.",
   "helpadm.epreuves.6": "Check the layout like a student with the reader's Pages and Immersive modes.",
+  "helpadm.epreuves.7": "On an image inserted in the text, the ✨ button on its thumbnail suggests an AI-written description: review it, fix it, then save. It becomes the image's alternative text, which the AI tutor and screen readers read; a description you already wrote is never replaced.",
   "helpadm.import.title": "Bulk import",
   "helpadm.import.1": "Import several exams at once from a ZIP archive of Markdown files.",
   "helpadm.import.2": "The import runs in the background; a report lists created exams, duplicates, missing metadata and errors.",
