@@ -2629,7 +2629,7 @@ def t_aide(page: Page) -> None:
 
 
 def t_description_image(page: Page) -> None:
-    print("\n[8d] Admin : description d'image proposée par l'IA (à relire, jamais écrasée, enregistrée seulement à la sauvegarde)")
+    print("\n[8d] Admin : description d'image à la main ou proposée par l'IA (à relire, appliquée au texte, enregistrée avec l'épreuve)")
     import io
 
     from PIL import Image
@@ -2664,38 +2664,84 @@ def t_description_image(page: Page) -> None:
     page.locator("#admin-panel").get_by_role("textbox", name=re.compile("^Rechercher")).fill(annee)
     page.locator("#admin-panel").get_by_role("button", name=re.compile(f"^{annee}")).click()
     ta = page.get_by_label("Contenu Markdown").first
-    decrire = page.get_by_role("button", name=re.compile("^Proposer une description"))
+    ouvrir = page.get_by_role("button", name=re.compile("^Décrire cette image"))
+    boite = page.get_by_role("dialog", name="Décrire l'image")
+    zone = boite.get_by_label("Description (texte alternatif)")
+    appliquer = boite.get_by_role("button", name="Appliquer au texte")
     page.locator("#admin-panel img[alt$='.png']").first.wait_for()  # le serveur renomme le fichier (identifiant aléatoire)
-    check("image présente, mais pas encore dans le texte : pas de bouton de description", decrire.count() == 0 and "/api/files/" not in ta.input_value())
+    check("image présente, mais pas encore dans le texte : pas de bouton de description", ouvrir.count() == 0 and "/api/files/" not in ta.input_value())
 
     page.get_by_role("button", name=re.compile("Insérer cette image")).first.click()
     check("balise insérée avec la légende par défaut", f"![légende](/api/files/{image_id}" in ta.input_value(), ta.input_value()[-120:])
-    decrire.first.wait_for()
-    check("image dans le texte : le bouton de description apparaît", decrire.count() == 1)
-    decrire.first.click()
-    page.get_by_text("Description proposée").first.wait_for(timeout=15000)
-    txt = ta.input_value()
-    attendu = "Schéma de test : un cercle de centre O et de rayon 3 cm, avec un point A (sur) le cercle."
-    check("la description proposée remplace « légende » dans la balise", f"![{attendu}](/api/files/{image_id}" in txt and "![légende]" not in txt, txt[-200:])
-    check("texte alternatif sûr : les crochets du modèle sont devenus des parenthèses (la balise Markdown reste valide)", "[sur]" not in txt)
-    check("proposition seulement : rien n'est enregistré avant « Enregistrer »", "cercle de centre O" not in lire_sujet())
+    ouvrir.first.wait_for()
+    ouvrir.first.click()
+    boite.wait_for()
+    check("fenêtre de description : image aperçue, zone vide (la légende par défaut n'est pas une description)", boite.locator("img").count() == 1 and zone.input_value() == "")
+    check("« Appliquer au texte » est désactivé tant que la description est vide", appliquer.is_disabled())
 
-    # une description déjà rédigée n'est JAMAIS écrasée
+    # 1. à la main
+    manuel = "Triangle ABC rectangle en A, AB = 3 cm, AC = 4 cm."
+    zone.fill(manuel)
+    check("compteur de caractères affiché", boite.get_by_text(f"{len(manuel)} / 600").is_visible())
+    appliquer.click()
+    page.get_by_text("Description appliquée au texte").first.wait_for()
+    check("saisie manuelle : la description remplace « légende » dans la balise, fenêtre fermée", f"![{manuel}](/api/files/{image_id}" in ta.input_value() and boite.count() == 0)
+    check("rien n'est enregistré avant « Enregistrer »", manuel not in lire_sujet())
+
+    # 2. annuler / Échap : le texte ne change pas
     avant = ta.input_value()
-    decrire.first.click()
-    page.get_by_text("déjà un texte alternatif").first.wait_for(timeout=15000)
-    check("2e clic : la description existante est conservée (aucun écrasement)", ta.input_value() == avant)
+    ouvrir.first.click()
+    boite.wait_for()
+    check("la description existante préremplit la zone", zone.input_value() == manuel)
+    zone.fill("brouillon abandonné")
+    boite.get_by_role("button", name="Annuler").click()
+    check("Annuler : texte inchangé", boite.count() == 0 and ta.input_value() == avant)
+    ouvrir.first.click()
+    boite.wait_for()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(250)
+    check("Échap ferme la fenêtre sans rien changer", boite.count() == 0 and ta.input_value() == avant)
 
+    # 3. l'IA propose : elle remplit la zone SEULEMENT ; on peut rétablir son texte ; on applique en connaissance de cause
+    ouvrir.first.click()
+    boite.wait_for()
+    boite.get_by_role("button", name="Proposer avec l'IA").click()
+    attendu = "Schéma de test : un cercle de centre O et de rayon 3 cm, avec un point A (sur) le cercle."
+    page.wait_for_function("(a) => document.querySelector('#adm-desc-texte').value === a", arg=attendu, timeout=15000)
+    check("proposition de l'IA : la zone est remplie (crochets du modèle devenus des parenthèses), invitation à relire", boite.get_by_text("Proposition de l'IA").is_visible())
+    check("… mais le texte de l'épreuve n'a PAS changé tant qu'on n'applique pas", ta.input_value() == avant)
+    boite.get_by_role("button", name="Rétablir mon texte").click()
+    check("« Rétablir mon texte » ramène la saisie d'avant la proposition", zone.input_value() == manuel)
+    boite.get_by_role("button", name="Proposer avec l'IA").click()
+    page.wait_for_function("(a) => document.querySelector('#adm-desc-texte').value === a", arg=attendu, timeout=15000)
+    appliquer.click()
+    page.get_by_text("Description appliquée au texte").first.wait_for()
+    txt = ta.input_value()
+    check("après relecture, appliquer remplace la description précédente par celle de l'IA", f"![{attendu}](/api/files/{image_id}" in txt and manuel not in txt, txt[-200:])
+
+    # 4. l'IA est indisponible : message d'erreur, la saisie manuelle reste possible
+    page.route("**/images/*/description", lambda r: r.fulfill(status=503, json={"detail": "L'assistant IA est momentanément indisponible"}))
+    ouvrir.first.click()
+    boite.wait_for()
+    zone.fill("Courbe croissante passant par l'origine.")
+    boite.get_by_role("button", name="Proposer avec l'IA").click()
+    boite.get_by_text("Impossible de décrire l'image").wait_for()
+    check("IA indisponible : message d'erreur, la saisie de l'admin est conservée", zone.input_value() == "Courbe croissante passant par l'origine." and boite.get_by_role("button", name="Rétablir mon texte").count() == 0)
+    page.unroute("**/images/*/description")
+    appliquer.click()
+    page.get_by_text("Description appliquée au texte").first.wait_for()
+    check("… et on peut quand même appliquer sa propre description", "![Courbe croissante passant par l'origine.](/api/files/" in ta.input_value())
+
+    # 5. enregistrement : la description fait partie de l'épreuve, côté élève elle est le texte alternatif de l'image
     page.get_by_role("button", name="Enregistrer").first.click()
     page.wait_for_timeout(1500)
     sauve = lire_sujet()
-    check("après « Enregistrer » : la description fait partie de l'épreuve", attendu in sauve)
-    # le texte alternatif est ce que reçoit le Tuteur IA et un lecteur d'écran
+    check("après « Enregistrer » : la description fait partie de l'épreuve", "Courbe croissante passant par l'origine." in sauve)
     page.context.clear_cookies()
     connexion_eleve(page, email=f"descimg.{int(time.time())}@test.cm")
     page.goto(f"{BASE}/epreuve/{eid}")
     page.wait_for_selector(".prose-exam")
-    check("côté élève : l'image porte ce texte alternatif (lecteurs d'écran)", page.locator(".prose-exam img[alt^='Schéma de test']").count() == 1)
+    check("côté élève : l'image porte ce texte alternatif (lecteurs d'écran)", page.locator(".prose-exam img[alt^='Courbe croissante']").count() == 1)
 
 
 def main() -> int:

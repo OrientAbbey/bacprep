@@ -1,8 +1,7 @@
 import { useClickOutside } from "../../lib/useClickOutside";
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown, FileText, FileUp, Plus, Sparkles, X } from "lucide-react";
+import { ChevronDown, FileText, FileUp, PenLine, Plus, X } from "lucide-react";
 import { ApiError, resolveMediaUrl } from "../../api/client";
-import { Spinner } from "../../components/Spinner";
 import { BasculePages } from "../../components/BasculePages";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import { PagedContent } from "../../components/PagedContent";
@@ -615,7 +614,6 @@ export function ContentBlock({
   onInsertImage,
   onResizeImage,
   onDescribeImage,
-  decrivantId,
   onDeleteDocument,
 }: {
   title: string;
@@ -635,10 +633,8 @@ export function ContentBlock({
    * balise avec la largeur choisie si l'image n'est pas encore dans le
    * texte — appelé par le sélecteur « Taille d'affichage ». */
   onResizeImage?: (asset: Asset, width: number) => void;
-  /** Propose (IA) un texte alternatif pour l'image ; l'admin le relit avant d'enregistrer. Bouton affiché seulement si l'image est dans le texte. */
+  /** Ouvre la fenêtre de description (texte alternatif, à la main ou avec l'IA). Bouton affiché seulement si l'image est dans le texte. */
   onDescribeImage?: (asset: Asset) => void;
-  /** Identifiant de l'image dont la description est en cours de génération. */
-  decrivantId?: string | null;
   onDeleteDocument: (doc: DocumentFile) => void;
 }) {
   const t = useT();
@@ -851,12 +847,11 @@ export function ContentBlock({
                   <button
                     type="button"
                     onClick={() => onDescribeImage(a)}
-                    disabled={decrivantId === a.id}
                     title={t("adm_shared.decrire_image")}
                     aria-label={t("adm_shared.decrire_image")}
                     className="absolute bottom-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-paper shadow disabled:opacity-60"
                   >
-                    {decrivantId === a.id ? <Spinner className="h-3 w-3" /> : <Sparkles size={12} strokeWidth={2} aria-hidden="true" />}
+                    <PenLine size={12} strokeWidth={2} aria-hidden="true" />
                   </button>
                 )}
                 {/* Le bouton « + » n'apparaît QUE quand la balise est

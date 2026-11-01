@@ -1,4 +1,5 @@
-import { appliquerDescription } from "../../lib/descriptionImage";
+import { DescriptionImageModal } from "../../components/DescriptionImageModal";
+import { appliquerDescription, descriptionExistante } from "../../lib/descriptionImage";
 import { useImmersif } from "../../lib/immersif";
 import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Loader2, Plus, Search, X } from "lucide-react";
@@ -126,7 +127,7 @@ export function EpreuvesPanel({
   // un indicateur sur celui concerné — « charge le détail d'une épreuve,
   // enregistre, publie, dépublie » (les suppressions passent par la modale
   // de confirmation, qui affiche déjà « En cours… »).
-  const [decrivantId, setDecrivantId] = useState<string | null>(null);
+  const [descImage, setDescImage] = useState<{ asset: Asset; initial: string } | null>(null);
   const [enCours, setEnCours] = useState<"detail" | "save" | "publish" | "unpublish" | null>(null);
 
 /** Recharge les listes du référentiel — aussi après une sauvegarde (le
@@ -485,43 +486,43 @@ export function EpreuvesPanel({
     }
   }
 
-  /** Bouton « décrire » d'une vignette : l'IA PROPOSE un texte alternatif, inséré dans les balises de l'image qui n'en ont pas
-   * encore (jamais d'écrasement d'une description rédigée) ; rien n'est enregistré avant « Enregistrer », l'admin relit. */
-  async function decrireImage(asset: Asset) {
-    if (!form.id || decrivantId) return;
-    setDecrivantId(asset.id);
+  /** Bouton « décrire » d'une vignette : ouvre la fenêtre de description (à la main, ou proposition de l'IA à relire). */
+  function ouvrirDescription(asset: Asset) {
+    const cle = asset.cible === "sujet" ? "contenu_markdown" : "corrige_markdown";
+    setDescImage({ asset, initial: descriptionExistante(form.sujets.map((s) => s[cle]), asset.id) });
+  }
+
+  /** Demande une proposition à l'IA : elle REMPLIT seulement la zone de texte de la fenêtre (rien n'est appliqué ici). */
+  async function proposerDescription(asset: Asset): Promise<string> {
+    if (!form.id) throw new Error("épreuve non enregistrée");
     try {
       const { description } = await api.post<{ description: string }>(
         `/api/admin/epreuves/${form.id}/images/${asset.id}/description`,
         {},
         authHeaders(token)
       );
-      const cle = asset.cible === "sujet" ? "contenu_markdown" : "corrige_markdown";
-      // Compteurs (pour le message) calculés ICI, sur l'état courant : la fonction passée à setForm s'exécute plus tard, ses variables
-      // locales ne seraient pas encore à jour au moment d'afficher le message.
-      let remplacees = 0;
-      let conservees = 0;
-      for (const s of form.sujets) {
-        const r = appliquerDescription(s[cle], asset.id, description);
-        remplacees += r.remplacees;
-        conservees += r.conservees;
-      }
-      setForm((f) => ({
-        ...f,
-        sujets: f.sujets.map((s) => {
-          const r = appliquerDescription(s[cle], asset.id, description);
-          return r.remplacees > 0 ? { ...s, [cle]: r.markdown } : s;
-        }),
-      }));
-      showToast(
-        remplacees > 0 ? t("adm_exams.description_proposee") : conservees > 0 ? t("adm_exams.description_deja_redigee") : t("adm_exams.description_image_absente"),
-        remplacees > 0 ? "success" : "info"
-      );
+      return description;
     } catch (err) {
-      if (!handle401(err)) showToast(t("adm_exams.description_echec"), "error");
-    } finally {
-      setDecrivantId(null);
+      handle401(err);
+      throw err;
     }
+  }
+
+  /** « Appliquer au texte » : remplace le texte alternatif de TOUTES les balises de l'image (choix explicite de l'admin, qui voit la
+   * description actuelle dans la fenêtre) ; l'épreuve n'est enregistrée qu'avec « Enregistrer ». */
+  function appliquerDescriptionImage(asset: Asset, description: string) {
+    const cle = asset.cible === "sujet" ? "contenu_markdown" : "corrige_markdown";
+    let remplacees = 0;
+    for (const s of form.sujets) remplacees += appliquerDescription(s[cle], asset.id, description, true).remplacees;
+    setForm((f) => ({
+      ...f,
+      sujets: f.sujets.map((s) => {
+        const r = appliquerDescription(s[cle], asset.id, description, true);
+        return r.remplacees > 0 ? { ...s, [cle]: r.markdown } : s;
+      }),
+    }));
+    setDescImage(null);
+    showToast(remplacees > 0 ? t("adm_exams.description_appliquee") : t("adm_exams.description_image_absente"), remplacees > 0 ? "success" : "info");
   }
 
   /** Bouton "x" sur une vignette : supprime le fichier côté serveur ET
@@ -1175,8 +1176,7 @@ export function EpreuvesPanel({
               assets={form.assets.filter((a) => a.cible === "sujet")}
               documents={form.documents.filter((d) => d.cible === "sujet")}
               onDeleteImage={deleteImage}
-              onDescribeImage={decrireImage}
-              decrivantId={decrivantId}
+              onDescribeImage={ouvrirDescription}
               onInsertImage={insertImageTag}
               onResizeImage={resizeImage}
               onDeleteDocument={deleteDocument}
@@ -1194,8 +1194,7 @@ export function EpreuvesPanel({
               assets={form.assets.filter((a) => a.cible === "corrige")}
               documents={form.documents.filter((d) => d.cible === "corrige")}
               onDeleteImage={deleteImage}
-              onDescribeImage={decrireImage}
-              decrivantId={decrivantId}
+              onDescribeImage={ouvrirDescription}
               onInsertImage={insertImageTag}
               onResizeImage={resizeImage}
               onDeleteDocument={deleteDocument}
@@ -1279,6 +1278,16 @@ export function EpreuvesPanel({
           onAppliquer={appliquerModifications}
           onAppliquerEdits={appliquerEditsAssistant}
           onAnnuler={annulerApplication}
+        />
+      )}
+
+      {descImage && (
+        <DescriptionImageModal
+          imageUrl={descImage.asset.url}
+          initial={descImage.initial}
+          onProposer={() => proposerDescription(descImage.asset)}
+          onAppliquer={(d) => appliquerDescriptionImage(descImage.asset, d)}
+          onClose={() => setDescImage(null)}
         />
       )}
 
