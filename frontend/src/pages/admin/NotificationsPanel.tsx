@@ -8,6 +8,9 @@ import { authHeaders, EditableSelect, Field, Select } from "./shared";
 import { BarreFiltres, FiltreSelect, ListeSqueleton, PiedListe, useListePaginee, ZoneDefilante } from "./listes";
 import { tStatic, useT } from "../../i18n/I18nProvider";
 
+/** Titre stocké par le serveur pour la notification posée à la publication d'une épreuve (messages.TITRE_PUBLICATION). */
+const TITRE_PUBLICATION_STOCKE = "Nouvelle épreuve disponible";
+
 /** Types proposés pour une notification — libellés d'interface, codes
  * stockés côté serveur. `nouvelle_epreuve` est aussi posé automatiquement
  * à la publication d'épreuve. Le champ reste une SAISIE LIBRE (EditableSelect)
@@ -167,7 +170,9 @@ export function NotificationsPanel({ token }: { token: string }) {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <Bell size={15} strokeWidth={1.75} aria-hidden="true" className="text-ink-soft" />
-                <p className="font-medium">{n.titre}</p>
+                {/* Affichage seulement : le titre de la notification AUTOMATIQUE de publication est stocké en français (côté élève il est
+                    traduit à la lecture) ; le formulaire de modification garde la valeur stockée. */}
+                <p className="font-medium">{n.titre === TITRE_PUBLICATION_STOCKE ? t("adm_notif.titre_publication") : n.titre}</p>
                 <span
                   className={`rounded-full px-2.5 py-0.5 font-mono-tag text-[10px] ${
                     n.actif ? "bg-valide-soft text-valide" : "bg-correction-soft text-correction"

@@ -801,6 +801,7 @@ export const fr = {
   "adm_plans.scope_filiere": "Série complète",
   "adm_notif.type_information": "Information",
   "adm_notif.type_nouvelle_epreuve": "Nouvelle épreuve",
+  "adm_notif.titre_publication": "Nouvelle épreuve disponible",
   "adm_notif.type_modification": "Modification",
   "adm_notif.type_maintenance": "Maintenance",
   "profile.tab_subscriptions": "Abonnements",

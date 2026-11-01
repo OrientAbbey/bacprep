@@ -804,6 +804,7 @@ export const en: Dictionary = {
   "adm_plans.scope_filiere": "Full series",
   "adm_notif.type_information": "Information",
   "adm_notif.type_nouvelle_epreuve": "New exam",
+  "adm_notif.titre_publication": "New exam available",
   "adm_notif.type_modification": "Change",
   "adm_notif.type_maintenance": "Maintenance",
   "profile.tab_subscriptions": "Subscriptions",
