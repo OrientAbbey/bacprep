@@ -187,7 +187,17 @@
   (puis Groq vision) une description factuelle ; elle remplace le mot « légende » par défaut (jamais une description déjà rédigée), reste à
   relire et n'est enregistrée qu'avec « Enregistrer ». Elle devient le texte alternatif de l'image : le Tuteur IA (modèles texte seul compris)
   et les lecteurs d'écran la lisent. Route `POST /api/admin/epreuves/{id}/images/{image}/description`, 20 demandes par 10 minutes et par admin.
-- **Qualité** : E2E 466 → **589** contrôles (trois parties parallèles), axe 48 → **56** états, vitest 233 → **260**, backend 406 → **417**.
+- **Gemini optionnel, désactivé par défaut** : il n'est appelé que si `GEMINI_ENABLED=true` ET `GEMINI_API_KEY` (en attendant la vérification de
+  ses conditions d'usage pour un public de mineurs). Sans lui, le Tuteur IA et la description d'image passent par Groq ; les images sont lues par
+  les modèles de vision de `GROQ_VISION_MODELS` (défaut `qwen/qwen3.8-27b`), essayés en premier **même absents de `GROQ_MODELS`** (avant, une
+  image était alors ignorée en silence). Une description d'image n'utilise **que** des modèles de vision (correction d'un défaut : un repli sur un
+  modèle texte seul aurait pu inventer la description).
+- **Décrire une image à la main ou avec l'IA** : le bouton de la vignette ouvre une fenêtre (aperçu, zone de texte préremplie, compteur de 600
+  caractères). « Proposer avec l'IA » ne fait que remplir la zone (à relire, « Rétablir mon texte ») ; « Appliquer au texte » remplace le texte
+  alternatif de toutes les balises de l'image ; l'épreuve n'est enregistrée qu'avec « Enregistrer ». Si l'IA est indisponible, la saisie reste possible.
+- **Étude OCR** : `docs/IDEE_NUMERISATION_EPREUVES.md` (LightOnOCR-2, OvisOCR3, Unlimited-OCR 2, MinerU : apports possibles, limites, plan de pilote)
+  et banc d'essai `backend/scripts_dev/banc_ocr.py`. Aucune dépendance ni code de production ajouté.
+- **Qualité** : E2E 466 → **598** contrôles (trois parties parallèles), axe 48 → **56** états, vitest 233 → **263**, backend 406 → **433**.
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
