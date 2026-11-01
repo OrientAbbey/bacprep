@@ -78,6 +78,10 @@ services:
         sync: false
       - key: ADMIN_SESSION_TIMEOUT_MINUTES
         value: "3" # délai avant expiration du verrou admin après quitter /admin
+      # Gemini est OPTIONNEL, désactivé par défaut (conditions d'usage à vérifier pour un public de mineurs : voir
+      # docs/DEPLOIEMENT_REVISION.md). Pour l'activer : GEMINI_ENABLED=true ET GEMINI_API_KEY.
+      - key: GEMINI_ENABLED
+        value: "false"
       - key: GEMINI_API_KEY
         sync: false
       # Modèles GRATUITS, fallback ordonné : essai dans l'ordre de la liste

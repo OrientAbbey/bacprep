@@ -157,7 +157,9 @@ puis confirmer que l'objet apparaît dans le bucket côté fournisseur.
 L'assistant interroge Gemini et/ou Groq ; sans clé configurée, il répond en
 **mode démonstration** (réponse simulée, aucune API payante appelée).
 
-- **Gemini** ([Google AI Studio](https://aistudio.google.com)) : *Get API
+- **Gemini** (OPTIONNEL, **désactivé par défaut** : `GEMINI_ENABLED=true` + `GEMINI_API_KEY` pour l'activer ; vérifier d'abord ses
+  conditions d'usage pour un public de mineurs, voir `DEPLOIEMENT_REVISION.md`)
+  ([Google AI Studio](https://aistudio.google.com)) : *Get API
   key → Create API key* (dans un projet Google Cloud) → `GEMINI_API_KEY`.
   Modèles via `GEMINI_MODELS` (CSV, fallback ordonné, défaut
   `gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash`).
@@ -212,8 +214,8 @@ Voir `backend/.env.example` pour la liste complète commentée. Au minimum :
 - `DATABASE_URL` (pooler Supabase, port 6543 — voir plus haut)
 - `STORAGE_BACKEND=s3` + les 5 variables `STORAGE_*` (voir plus haut)
 - `ADMIN_TOKEN`, `ADMIN_ROOT`
-- `GEMINI_API_KEY` et/ou `GROQ_API_KEY` (sinon l'assistant tourne en mode
-  démonstration)
+- `GROQ_API_KEY` (sinon l'assistant tourne en mode démonstration ; `GEMINI_API_KEY` + `GEMINI_ENABLED=true`
+  est facultatif)
 - `AUTH_MODE=mock` (dev) ou `google` + `GOOGLE_CLIENT_ID` (prod, voir plus haut)
 - `CORS_ORIGINS` (ex. `https://mon-front.onrender.com`) — laisser vide en
   service unifié (même origine)

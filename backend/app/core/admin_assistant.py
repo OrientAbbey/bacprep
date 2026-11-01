@@ -180,8 +180,8 @@ def _demo_fallback_admin(epreuve: dict, question: str) -> str:
     `assistant._demo_fallback`."""
     matiere = (epreuve or {}).get("matiere") or "cette épreuve"
     return (
-        "**[Mode démonstration]** — aucune clé `GEMINI_API_KEY` ou `GROQ_API_KEY` valide "
-        "n'est configurée, ou les deux fournisseurs ont échoué.\n\n"
+        "**[Mode démonstration]** — aucune clé `GROQ_API_KEY` valide "
+        "n'est configurée (Gemini est désactivé par défaut), ou les fournisseurs ont échoué.\n\n"
         f"Voici une réponse simulée à ta question *« {question} »* à propos de "
         f"**{matiere}**. Configure une vraie clé API dans le fichier `.env` du backend "
         "pour obtenir une réponse générée."

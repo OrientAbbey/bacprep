@@ -32,14 +32,15 @@ def _url(eid: str, iid: str) -> str:
 def _fournisseurs(monkeypatch, gemini=None, groq=None):
     from app.core import assistant
 
-    vus: dict = {"gemini": [], "groq": []}
+    vus: dict = {"gemini": [], "groq": [], "groq_vision_seulement": []}
 
     async def _g(prompt, paths):
         vus["gemini"].append((prompt, [p.name for p in paths]))
         return gemini
 
-    async def _q(prompt, paths):
+    async def _q(prompt, paths, vision_seulement=False):
         vus["groq"].append((prompt, [p.name for p in paths]))
+        vus["groq_vision_seulement"].append(vision_seulement)
         return groq
 
     monkeypatch.setattr(assistant, "_call_gemini", _g)
@@ -69,6 +70,7 @@ def test_repli_sur_groq_si_gemini_ne_repond_pas(admin, epreuve_gratuite, image_i
     r = admin.post(_url(epreuve_gratuite, image_id))
     assert r.json()["description"] == "Courbe croissante passant par l'origine."
     assert len(vus["gemini"]) == 1 and len(vus["groq"]) == 1
+    assert vus["groq_vision_seulement"] == [True]  # jamais de modèle texte seul : il inventerait la description
 
 
 def test_consigne_en_anglais_selon_accept_language(admin, epreuve_gratuite, image_id, monkeypatch):

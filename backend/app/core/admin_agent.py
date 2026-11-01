@@ -17,7 +17,6 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import re
 import time
 from typing import Any
@@ -28,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from ..db_models import AdminEventORM, EpreuveORM, PlanORM, SignalementORM, SubscriptionORM, UserORM
 from ..routers import admin_epreuves, admin_misc, admin_plans
-from .assistant import FournisseursIndisponiblesError, _call_gemini, _call_groq, _est_prod, _get_semaphore
+from .assistant import FournisseursIndisponiblesError, _call_gemini, _call_groq, _est_prod, _get_semaphore, cle_ia_configuree
 from .signing import _secret
 
 ONGLETS = ("epreuves", "import", "sauvegardes", "utilisateurs", "formules", "parametres", "notifications", "signalements", "journal")
@@ -244,7 +243,7 @@ async def complete_text(prompt: str) -> str:
             reponse = await fn(prompt, [])
             if reponse:
                 return reponse
-    if _est_prod() or os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY"):
+    if _est_prod() or cle_ia_configuree():
         raise FournisseursIndisponiblesError()
     return "Mode démonstration : aucune clé IA n'est configurée, je ne peux pas interroger la plateforme."
 

@@ -21,6 +21,12 @@ Les 5 formules d'origine sont créées si la table `plans` est vide (400 / 800 /
   vivent dans le bucket (à sauvegarder avec lui) ; l'export RGPD d'un compte les inclut et la suppression du compte les purge.
 
 ## Fournisseurs d'IA et élèves mineurs — à vérifier avant diffusion large
+**Décision du 01/11/2026 : Gemini est OPTIONNEL et désactivé par défaut** (`GEMINI_ENABLED=true` + `GEMINI_API_KEY` pour l'activer), en
+attendant la vérification ci-dessous. Sans lui, le Tuteur IA et la description d'image passent par **Groq** : les images sont lues par
+les modèles de vision de `GROQ_VISION_MODELS` (défaut `qwen/qwen3.8-27b`, essayés en premier même s'ils ne figurent pas dans
+`GROQ_MODELS`), et une description d'image n'utilise QUE des modèles de vision (jamais de repli sur un modèle texte seul, qui l'inventerait).
+Une description peut aussi être rédigée à la main dans l'éditeur.
+
 Point relevé le 30/10/2026 (ce n'est pas un avis juridique) :
 - Les conditions complémentaires de l'API Gemini (`https://ai.google.dev/gemini-api/terms`) interdisent d'utiliser le service dans une
   application « dirigée vers » ou « susceptible d'être utilisée par » des personnes de moins de 18 ans, sans exception pour l'éducation

@@ -73,6 +73,25 @@ def _provider_models(env: str, default: str) -> list[str]:
 _GROQ_VISION_MODELS: set[str] = {"qwen/qwen3.8-27b"}
 
 
+def gemini_actif() -> bool:
+    """Gemini est OPTIONNEL, désactivé par défaut : il faut `GEMINI_ENABLED=true` ET une clé `GEMINI_API_KEY`. (Ses conditions d'usage
+    interdisent les applications accessibles aux moins de 18 ans, à vérifier avant de l'activer : docs/DEPLOIEMENT_REVISION.md.)"""
+    voulu = os.getenv("GEMINI_ENABLED", "").strip().lower() in {"1", "true", "yes", "oui", "on"}
+    return voulu and bool(os.getenv("GEMINI_API_KEY"))
+
+
+def cle_ia_configuree() -> bool:
+    """Au moins un fournisseur utilisable : Groq (clé), ou Gemini activé explicitement."""
+    return gemini_actif() or bool(os.getenv("GROQ_API_KEY"))
+
+
+def _groq_vision_models_ordonnes() -> list[str]:
+    """Modèles Groq de VISION, dans l'ordre d'essai : GROQ_VISION_MODELS (CSV) ou le défaut. Indépendants de GROQ_MODELS : une
+    figure doit pouvoir être lue même si la liste des modèles de texte n'en mentionne aucun."""
+    env = [m.strip() for m in os.getenv("GROQ_VISION_MODELS", "").split(",") if m.strip()]
+    return env or sorted(_GROQ_VISION_MODELS)
+
+
 def _groq_vision_models() -> set[str]:
     """Modèles Groq capables de traiter les images (data URI)."""
     extra = {m.strip() for m in os.getenv("GROQ_VISION_MODELS", "").split(",") if m.strip()}
@@ -82,16 +101,16 @@ def _groq_vision_models() -> set[str]:
 def _groq_models_ordonnes(image_paths: list[Path]) -> list[str]:
     """Ordre d'essai des modèles Groq pour une question.
 
-    AVEC des images : les modèles Vision d'abord (l'image est vraiment
-    exploitée), puis les modèles texte seul (le prompt porte alors une note
-    signalant que des images ont dû être ignorées). SANS image : ordre
-    déclaré (GROQ_MODELS) inchangé."""
+    AVEC des images : les modèles de VISION d'abord (l'image est vraiment exploitée ; ils sont ajoutés même s'ils ne figurent pas dans
+    GROQ_MODELS), puis les modèles texte seul (le prompt porte alors une note signalant que des images ont dû être ignorées).
+    SANS image : ordre déclaré (GROQ_MODELS) inchangé."""
     models = _provider_models("GROQ_MODELS", DEFAULT_GROQ_MODEL)
     if not image_paths:
         return models
-    visions = [m for m in models if m in _groq_vision_models()]
+    visions = _groq_vision_models_ordonnes()
     textes = [m for m in models if m not in visions]
     return visions + textes
+
 
 # --- Streaming ---------------------------------------------------------
 #
@@ -493,12 +512,16 @@ async def _stream_provider(
 
 async def _call_gemini(prompt: str, image_paths: list[Path]) -> Optional[str]:
     """Appel Gemini non-streaming (conservé pour `/ask` historique et comme
-    filet de secours du streaming) — voir `_call_provider`."""
+    filet de secours du streaming) — voir `_call_provider`. Sans effet (None) tant que Gemini n'est pas activé : `gemini_actif()`."""
+    if not gemini_actif():
+        return None
     return await _call_provider("Gemini", _gemini_parts(prompt, image_paths), "GEMINI_API_KEY")
 
 
 async def _stream_gemini(prompt: str, image_paths: list[Path]) -> AsyncIterator[str]:
-    """Variante streaming de `_call_gemini` (SSE `:streamGenerateContent?alt=sse`)."""
+    """Variante streaming de `_call_gemini` (SSE `:streamGenerateContent?alt=sse`). Ne produit rien si Gemini n'est pas activé."""
+    if not gemini_actif():
+        return
     async for chunk in _stream_provider("Gemini", _gemini_parts(prompt, image_paths), "GEMINI_API_KEY"):
         yield chunk
 
@@ -551,15 +574,16 @@ def _groq_content(model: str, prompt: str, image_paths: list[Path]):
     return _groq_prompt_with_image_note(prompt, len(image_paths))
 
 
-async def _call_groq(prompt: str, image_paths: list[Path]) -> Optional[str]:
-    """Appel Groq non-streaming (conservé pour `/ask` historique et comme
-    filet de secours du streaming) — voir `_call_provider`. Avec images,
-    les modèles Vision Groq les reçoivent en data URI (qwen/qwen3.8-27b
-    confirmé) ; les modèles texte seul reçoivent une note."""
-    return await _call_provider(
-        "Groq", (prompt, image_paths), "GROQ_API_KEY",
-        models=_groq_models_ordonnes(image_paths),
-    )
+async def _call_groq(prompt: str, image_paths: list[Path], vision_seulement: bool = False) -> Optional[str]:
+    """Appel Groq non-streaming (conservé pour `/ask` historique et comme filet de secours du streaming) — voir `_call_provider`. Avec
+    images, les modèles de vision Groq les reçoivent en data URI (qwen/qwen3.8-27b confirmé) ; les modèles texte seul reçoivent une note.
+    `vision_seulement=True` : AUCUN modèle texte seul n'est essayé (description d'une figure : un modèle qui ne voit pas l'image
+    inventerait une description)."""
+    if vision_seulement:
+        modeles = _groq_vision_models_ordonnes()
+    else:
+        modeles = _groq_models_ordonnes(image_paths)
+    return await _call_provider("Groq", (prompt, image_paths), "GROQ_API_KEY", models=modeles)
 
 
 async def _stream_groq(prompt: str, image_paths: list[Path]) -> AsyncIterator[str]:
@@ -573,7 +597,7 @@ async def _stream_groq(prompt: str, image_paths: list[Path]) -> AsyncIterator[st
 
 
 def _demo_fallback(epreuve_meta: dict, question: str, image_paths: list[Path], cle_ia: bool) -> str:
-    """Réponse simulée renvoyée quand Gemini et Groq sont tous deux
+    """Réponse simulée renvoyée quand les fournisseurs d'IA (Groq, et Gemini s'il est activé) sont
     indisponibles. `cle_ia=False` : aucune clé n'est configurée (message
     formaté en conséquence) ; avec une clé, les fournisseurs ont échoué —
     en général un quota 429 des API gratuites, message sans accusation
@@ -581,13 +605,13 @@ def _demo_fallback(epreuve_meta: dict, question: str, image_paths: list[Path], c
     note_image = f" (dont {len(image_paths)} image(s) jointe(s))" if image_paths else ""
     if not cle_ia:
         cause = (
-            "aucune clé `GEMINI_API_KEY` ou `GROQ_API_KEY` n'est configurée. "
+            "aucune clé `GROQ_API_KEY` n'est configurée (Gemini est désactivé par défaut : `GEMINI_ENABLED=true` + `GEMINI_API_KEY`). "
             "Configure une vraie clé API dans le fichier `.env` du backend "
             "pour obtenir une réponse générée."
         )
     else:
         cause = (
-            "Gemini et Groq sont temporairement indisponibles — probablement "
+            "Les fournisseurs d'IA sont temporairement indisponibles — probablement "
             "la limite d'utilisation de l'API gratuite (quota 429). Réessaie "
             "dans quelques minutes, ou passe à un plan payant."
         )
@@ -609,7 +633,7 @@ async def ask_assistant(
     paywall sur les images référencées par le contexte."""
     prompt = _build_prompt(epreuve_meta, contexte, question, historique)
     image_paths = await _extract_local_image_paths_async(_contexte_borne(contexte), user_id)
-    cle_ia = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY"))
+    cle_ia = cle_ia_configuree()
     try:
         async with _get_semaphore():
             reponse = await _call_gemini(prompt, image_paths)
@@ -649,7 +673,7 @@ async def ask_assistant_stream(
     paywall sur les images référencées par le contexte."""
     prompt = _build_prompt(epreuve_meta, contexte, question, historique)
     image_paths = await _extract_local_image_paths_async(_contexte_borne(contexte), user_id)
-    cle_ia = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY"))
+    cle_ia = cle_ia_configuree()
     try:
         async with _get_semaphore():
             got_any = False
@@ -726,7 +750,7 @@ async def decrire_image(file_id: str, matiere: str = "", lang: str = "fr") -> st
     )
     try:
         async with _get_semaphore():
-            reponse = await _call_gemini(consigne, paths) or await _call_groq(consigne, paths)
+            reponse = await _call_gemini(consigne, paths) or await _call_groq(consigne, paths, vision_seulement=True)
     finally:
         _cleanup_image_paths(paths)
     texte = nettoyer_description(reponse or "")
