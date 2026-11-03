@@ -22,6 +22,10 @@ Le scénario complet dépasse maintenant 10 minutes : on le coupe en **trois** p
 - `E2E_ONLY=t_a,t_b` : ne rejoue que ces scénarios (aussi pour le diagnostic) ;
 - `E2E_SKIP=t_a,t_b` : rejoue tout sauf ceux-là.
 
+Lanceur d'une partie : `backend/scripts_dev/run_e2e_part.sh <port> <base> E2E_ONLY=…` (base neuve, faux LLM, serveur, Playwright ; voir son en-tête).
+Exemple (trois parties en parallèle, ports et bases distincts) :
+`(timeout 266 run_e2e_part.sh 8500 base1 E2E_ONLY=$P1 > p1.log &) ; (timeout 266 run_e2e_part.sh 8600 base2 E2E_ONLY=$P2 > p2.log &) ; (timeout 266 run_e2e_part.sh 8700 base3 E2E_ONLY=$P3 > p3.log &)`.
+Axe : `run_e2e_part.sh 8800 base4 SCRIPT=a11y_axe.py AXE_SEED=1 AXE_JS=/tmp/axe/node_modules/axe-core/axe.min.js`.
 Un appel d'outil est limité à 300 s : lancer les trois parties dans le MÊME appel, avec `timeout 268` chacune. Un `timeout` trop court
 coupe silencieusement la fin d'une partie (vérifier la ligne finale « TOUT EST VERT »). Un port encore occupé par un serveur resté d'un
 appel interrompu donne `ConnectError` : changer de port.
