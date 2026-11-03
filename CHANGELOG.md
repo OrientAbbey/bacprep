@@ -197,6 +197,10 @@
   alternatif de toutes les balises de l'image ; l'épreuve n'est enregistrée qu'avec « Enregistrer ». Si l'IA est indisponible, la saisie reste possible.
 - **Étude OCR** : `docs/IDEE_NUMERISATION_EPREUVES.md` (LightOnOCR-2, OvisOCR3, Unlimited-OCR 2, MinerU : apports possibles, limites, plan de pilote)
   et banc d'essai `backend/scripts_dev/banc_ocr.py`. Aucune dépendance ni code de production ajouté.
+- **Étude des fournisseurs d'IA gratuits** : `docs/ALTERNATIVES_IA_GRATUITES.md` (22 offres, limites réelles en jetons, politiques de données, proposition de cascade
+  Groq → Cloudflare → OpenRouter). Constat chiffré : sur Groq gratuit, une question de texte ≈ 2 500 jetons (≈ 80 par jour et par modèle) et une question avec
+  3 images (≈ 8 600 jetons) dépasse à elle seule la limite de 8 000 jetons/minute. Rien n'est branché dans l'application.
+- **Outillage** : `backend/scripts_dev/run_e2e_part.sh` (lanceur d'une partie des tests bout en bout ou de l'audit axe).
 - **Qualité** : E2E 466 → **598** contrôles (trois parties parallèles), axe 48 → **56** états, vitest 233 → **263**, backend 406 → **433**.
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)

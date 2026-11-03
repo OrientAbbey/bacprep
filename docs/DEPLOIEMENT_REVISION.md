@@ -26,6 +26,7 @@ attendant la vérification ci-dessous. Sans lui, le Tuteur IA et la description 
 les modèles de vision de `GROQ_VISION_MODELS` (défaut `qwen/qwen3.8-27b`, essayés en premier même s'ils ne figurent pas dans
 `GROQ_MODELS`), et une description d'image n'utilise QUE des modèles de vision (jamais de repli sur un modèle texte seul, qui l'inventerait).
 Une description peut aussi être rédigée à la main dans l'éditeur.
+Alternatives gratuites étudiées le 02/11/2026 (22 offres, limites en JETONS, politiques de données) : `docs/ALTERNATIVES_IA_GRATUITES.md`.
 
 Point relevé le 30/10/2026 (ce n'est pas un avis juridique) :
 - Les conditions complémentaires de l'API Gemini (`https://ai.google.dev/gemini-api/terms`) interdisent d'utiliser le service dans une
