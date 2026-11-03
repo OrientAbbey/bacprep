@@ -202,6 +202,11 @@
   3 images (≈ 8 600 jetons) dépasse à elle seule la limite de 8 000 jetons/minute. Rien n'est branché dans l'application.
 - **Outillage** : `backend/scripts_dev/run_e2e_part.sh` (lanceur d'une partie des tests bout en bout ou de l'audit axe).
 - **Qualité** : E2E 466 → **598** contrôles (trois parties parallèles), axe 48 → **56** états, vitest 233 → **263**, backend 406 → **433**.
+- **Cascade de fournisseurs d'IA** (03/11/2026) : Groq → Cloudflare Workers AI → OpenRouter `:free`, tous compatibles OpenAI, pilotés par la configuration
+  (`CLOUDFLARE_API_KEY` + `CLOUDFLARE_ACCOUNT_ID`, `OPENROUTER_API_KEY`, `*_MODELS`, `*_VISION_MODELS`, `*_BASE_URL`) ; un fournisseur sans clé est ignoré. Utilisée par le
+  Tuteur IA (réponse complète et flux), la description d'image (modèles de vision seulement) et les deux assistants d'administration. OpenRouter reçoit
+  `provider.data_collection: deny` à chaque requête. Non vérifié avec de vrais comptes (identifiants de modèles par défaut, licence du modèle de vision Cloudflare,
+  prise en compte du refus de collecte, minorité des utilisateurs). Backend 433 → **453** tests.
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from ..db_models import AdminEventORM, EpreuveORM, PlanORM, SignalementORM, SubscriptionORM, UserORM
 from ..routers import admin_epreuves, admin_misc, admin_plans
-from .assistant import FournisseursIndisponiblesError, _call_gemini, _call_groq, _est_prod, _get_semaphore, cle_ia_configuree
+from .assistant import FournisseursIndisponiblesError, _call_gemini, _est_prod, call_cascade, _get_semaphore, cle_ia_configuree
 from .signing import _secret
 
 ONGLETS = ("epreuves", "import", "sauvegardes", "utilisateurs", "formules", "parametres", "notifications", "signalements", "journal")
@@ -237,9 +237,9 @@ def build_prompt(question: str, onglet: str, historique: list[dict], donnees: st
 
 
 async def complete_text(prompt: str) -> str:
-    """Complétion non-streaming : Gemini → Groq → (démo hors production)."""
+    """Complétion non-streaming : Gemini → cascade (Groq, Cloudflare, OpenRouter) → (démo hors production)."""
     async with _get_semaphore():
-        for fn in (_call_gemini, _call_groq):
+        for fn in (_call_gemini, call_cascade):
             reponse = await fn(prompt, [])
             if reponse:
                 return reponse

@@ -168,7 +168,15 @@ L'assistant interroge Gemini et/ou Groq ; sans clé configurée, il répond en
   fallback ordonné, défaut `openai/gpt-oss-20b,qwen/qwen3.6-27b,
 openai/gpt-oss-120b,qwen/qwen3.8-27b`).
 
-Configurer au moins une des deux clés ; `LLM_CONCURRENCY_LIMIT` borne le
+- **Cloudflare Workers AI** (secours, optionnel) : `CLOUDFLARE_API_KEY` **et** `CLOUDFLARE_ACCOUNT_ID` ; modèles via
+  `CLOUDFLARE_MODELS` / `CLOUDFLARE_VISION_MODELS`.
+- **OpenRouter** (secours, optionnel) : `OPENROUTER_API_KEY` ; modèles via `OPENROUTER_MODELS` / `OPENROUTER_VISION_MODELS`.
+  Chaque requête refuse les hébergeurs qui peuvent conserver ou entraîner sur les données (`provider.data_collection: deny`).
+
+Les trois fournisseurs compatibles OpenAI forment une **cascade** (Groq → Cloudflare → OpenRouter) : le suivant n'est appelé que si le
+précédent n'a rien répondu, et un fournisseur sans clé est simplement ignoré.
+
+Configurer au moins une des clés ; `LLM_CONCURRENCY_LIMIT` borne le
 coût (20 questions / 5 min / utilisateur côté API). Le **fallback est
 ordonné** : chaque fournisseur essaie sa liste de modèles dans l'ordre
 déclaré, un échec (quota 429, indisponibilité) fait passer au modèle

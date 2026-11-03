@@ -91,6 +91,26 @@ services:
         value: "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash"
       - key: GROQ_API_KEY
         sync: false
+      # Fournisseurs de secours (cascade Groq → Cloudflare → OpenRouter), optionnels : seuls ceux qui ont une clé sont utilisés.
+      # Cloudflare exige la clé ET l'identifiant de compte. Voir backend/.env.example et docs/DEPLOIEMENT_REVISION.md.
+      - key: CLOUDFLARE_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: CLOUDFLARE_MODELS
+        value: "@cf/openai/gpt-oss-20b,@cf/openai/gpt-oss-120b" # identifiants non vérifiés avec un vrai compte
+      - key: CLOUDFLARE_VISION_MODELS
+        value: "@cf/meta/llama-3.2-11b-vision-instruct"
+      - key: CLOUDFLARE_BASE_URL
+        sync: false # vide = API officielle du compte ; sinon proxy compatible OpenAI
+      - key: OPENROUTER_MODELS
+        value: "qwen/qwen3.8-27b:free" # identifiant non vérifié avec un vrai compte
+      - key: OPENROUTER_VISION_MODELS
+        value: "" # vide = aucun modèle de vision (les images sont alors ignorées avec une note)
+      - key: OPENROUTER_BASE_URL
+        sync: false
       # qwen/qwen3.6-27b a été RETIRÉ de la liste : il n'existe plus chez
       # l'API Groq (404 model_not_found, vérifié le 2026-09-22) — une
       # tentative gaspillée à chaque question. qwen/qwen3.8-27b est le

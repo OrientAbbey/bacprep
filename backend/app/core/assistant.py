@@ -62,15 +62,83 @@ def _provider_models(env: str, default: str) -> list[str]:
     return models or [default]
 
 
-# --- Modèles Groq Vision (images) ---------------------------------------
+# --- Fournisseurs compatibles OpenAI (cascade) -----------------------------
+#
+# Groq, Cloudflare Workers AI et OpenRouter parlent le même dialecte (`/chat/completions`). Seuls diffèrent l'adresse, la clé,
+# les modèles et ceux d'entre eux qui acceptent les images. Un fournisseur n'entre dans la cascade que s'il est CONFIGURÉ
+# (clé présente ; Cloudflare exige en plus `CLOUDFLARE_ACCOUNT_ID`). Ordre fixe : Groq → Cloudflare → OpenRouter.
+# Variables, pour un préfixe P : P_API_KEY, P_MODELS (CSV, ordre d'essai), P_VISION_MODELS (CSV), P_BASE_URL (proxy ou serveur de test).
+#
+# Les modèles par défaut de Cloudflare et d'OpenRouter n'ont PAS pu être vérifiés contre un vrai compte (voir docs/DEPLOIEMENT_REVISION.md) :
+# ce sont des points de départ, à confirmer puis à régler par P_MODELS / P_VISION_MODELS.
+ORDRE_CASCADE = ("Groq", "Cloudflare", "OpenRouter")
 
-# Les modèles Groq "texte seul" rejettent la forme `content` de l'API
-# compatible OpenAI (message "content must be a string", p. ex.
-# openai/gpt-oss-20b et openai/gpt-oss-120b). Les modèles
-# Vision acceptent une LISTE de parts texte + image_url (data URI) :
-# qwen/qwen3.8-27b est un exemple fonctionnel.
-# Surchargeable via GROQ_VISION_MODELS (CSV) — cf. backend/.env.example.
-_GROQ_VISION_MODELS: set[str] = {"qwen/qwen3.8-27b"}
+# Les modèles Groq « texte seul » rejettent un `content` en liste (« content must be a string », p. ex. openai/gpt-oss-20b) ; les
+# modèles Vision acceptent une LISTE de parts texte + image_url (data URI) : qwen/qwen3.8-27b est un exemple fonctionnel.
+_OPENAI_COMPAT = {
+    "Groq": {
+        "prefix": "GROQ",
+        "base_url": "https://api.groq.com/openai/v1",
+        "models": [DEFAULT_GROQ_MODEL],
+        "vision": ["qwen/qwen3.8-27b"],
+    },
+    "Cloudflare": {
+        "prefix": "CLOUDFLARE",
+        "base_url": None,  # dépend du compte : voir _openai_base_url
+        "models": ["@cf/openai/gpt-oss-20b", "@cf/openai/gpt-oss-120b"],
+        "vision": ["@cf/meta/llama-3.2-11b-vision-instruct"],
+    },
+    "OpenRouter": {
+        "prefix": "OPENROUTER",
+        "base_url": "https://openrouter.ai/api/v1",
+        "models": ["qwen/qwen3.8-27b:free"],
+        "vision": [],  # images acceptées ou non : à vérifier avec un vrai compte ; renseigner OPENROUTER_VISION_MODELS
+    },
+}
+
+
+def _csv_env(nom_env: str) -> list[str]:
+    return [m.strip() for m in os.getenv(nom_env, "").split(",") if m.strip()]
+
+
+def _openai_base_url(nom: str) -> str | None:
+    """Adresse de base du fournisseur : `P_BASE_URL` si fournie, sinon la valeur officielle (Cloudflare : celle du compte)."""
+    cfg = _OPENAI_COMPAT[nom]
+    surcharge = os.getenv(f"{cfg['prefix']}_BASE_URL")
+    if surcharge:
+        return surcharge
+    if nom == "Cloudflare":
+        compte = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        return f"https://api.cloudflare.com/client/v4/accounts/{compte}/ai/v1" if compte else None
+    return cfg["base_url"]
+
+
+def fournisseur_configure(nom: str) -> bool:
+    """Vrai si le fournisseur est utilisable : clé présente et adresse déterminable."""
+    return bool(os.getenv(f"{_OPENAI_COMPAT[nom]['prefix']}_API_KEY")) and bool(_openai_base_url(nom))
+
+
+def _openai_models(nom: str) -> list[str]:
+    cfg = _OPENAI_COMPAT[nom]
+    return _csv_env(f"{cfg['prefix']}_MODELS") or list(cfg["models"])
+
+
+def _openai_vision_models_ordonnes(nom: str) -> list[str]:
+    """Modèles de VISION du fournisseur, dans l'ordre d'essai : `P_VISION_MODELS` (CSV) ou le défaut. Indépendants de `P_MODELS` :
+    une figure doit pouvoir être lue même si la liste des modèles de texte n'en mentionne aucun."""
+    cfg = _OPENAI_COMPAT[nom]
+    return _csv_env(f"{cfg['prefix']}_VISION_MODELS") or sorted(cfg["vision"])
+
+
+def _openai_models_ordonnes(nom: str, image_paths: list[Path]) -> list[str]:
+    """Ordre d'essai des modèles pour une question. AVEC images : modèles de VISION d'abord (ajoutés même s'ils ne figurent pas
+    dans `P_MODELS`), puis les modèles texte seul (le prompt porte alors une note signalant les images ignorées). SANS image :
+    ordre déclaré inchangé."""
+    models = _openai_models(nom)
+    if not image_paths:
+        return models
+    visions = _openai_vision_models_ordonnes(nom)
+    return visions + [m for m in models if m not in visions]
 
 
 def gemini_actif() -> bool:
@@ -81,35 +149,22 @@ def gemini_actif() -> bool:
 
 
 def cle_ia_configuree() -> bool:
-    """Au moins un fournisseur utilisable : Groq (clé), ou Gemini activé explicitement."""
-    return gemini_actif() or bool(os.getenv("GROQ_API_KEY"))
+    """Au moins un fournisseur utilisable : l'un de la cascade (Groq, Cloudflare, OpenRouter), ou Gemini activé explicitement."""
+    return gemini_actif() or any(fournisseur_configure(nom) for nom in ORDRE_CASCADE)
 
 
+# Alias historiques de Groq (tests et appelants existants).
 def _groq_vision_models_ordonnes() -> list[str]:
-    """Modèles Groq de VISION, dans l'ordre d'essai : GROQ_VISION_MODELS (CSV) ou le défaut. Indépendants de GROQ_MODELS : une
-    figure doit pouvoir être lue même si la liste des modèles de texte n'en mentionne aucun."""
-    env = [m.strip() for m in os.getenv("GROQ_VISION_MODELS", "").split(",") if m.strip()]
-    return env or sorted(_GROQ_VISION_MODELS)
+    return _openai_vision_models_ordonnes("Groq")
 
 
 def _groq_vision_models() -> set[str]:
     """Modèles Groq capables de traiter les images (data URI)."""
-    extra = {m.strip() for m in os.getenv("GROQ_VISION_MODELS", "").split(",") if m.strip()}
-    return extra or set(_GROQ_VISION_MODELS)
+    return set(_openai_vision_models_ordonnes("Groq"))
 
 
 def _groq_models_ordonnes(image_paths: list[Path]) -> list[str]:
-    """Ordre d'essai des modèles Groq pour une question.
-
-    AVEC des images : les modèles de VISION d'abord (l'image est vraiment exploitée ; ils sont ajoutés même s'ils ne figurent pas dans
-    GROQ_MODELS), puis les modèles texte seul (le prompt porte alors une note signalant que des images ont dû être ignorées).
-    SANS image : ordre déclaré (GROQ_MODELS) inchangé."""
-    models = _provider_models("GROQ_MODELS", DEFAULT_GROQ_MODEL)
-    if not image_paths:
-        return models
-    visions = _groq_vision_models_ordonnes()
-    textes = [m for m in models if m not in visions]
-    return visions + textes
+    return _openai_models_ordonnes("Groq", image_paths)
 
 
 # --- Streaming ---------------------------------------------------------
@@ -374,6 +429,33 @@ def _gemini_parts(prompt: str, image_paths: list[Path]) -> list[dict]:
 # _call_groq/_stream_groq) ont été remplacées par deux helpers génériques
 # (`_call_provider`, `_stream_provider`) pilotés par la table `_PROVIDERS`
 # ci-dessous : seul diffère le dialecte JSON de chaque fournisseur.
+def _spec_openai(nom: str) -> dict:
+    """Dialecte d'un fournisseur compatible OpenAI (voir `_OPENAI_COMPAT`)."""
+    cfg = _OPENAI_COMPAT[nom]
+
+    def corps(model, message, stream):
+        requete = {
+            "model": model,
+            "messages": [{"role": "user", "content": _openai_content(nom, model, message[0], message[1])}],
+            **({"stream": True} if stream else {}),
+        }
+        if nom == "OpenRouter":
+            # Refuse, requête par requête, les hôtes qui peuvent conserver ou entraîner sur les données (élèves, dont des mineurs) :
+            # ne dépend plus du seul réglage du compte. À confirmer avec un vrai compte (docs/DEPLOIEMENT_REVISION.md).
+            requete["provider"] = {"data_collection": "deny"}
+        return requete
+
+    return {
+        "env": f"{cfg['prefix']}_MODELS",
+        "default": cfg["models"][0],
+        "headers": lambda key: {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        "url": lambda model, stream: (_openai_base_url(nom) or "").rstrip("/") + "/chat/completions",
+        "body": corps,
+        "extract": lambda data: data["choices"][0]["message"]["content"],
+        "stream_extract": lambda data: data["choices"][0]["delta"].get("content"),
+    }
+
+
 _PROVIDERS = {
     "Gemini": {
         "env": "GEMINI_MODELS",
@@ -387,20 +469,9 @@ _PROVIDERS = {
         "extract": lambda data: data["candidates"][0]["content"]["parts"][0]["text"],
         "stream_extract": lambda data: data["candidates"][0]["content"]["parts"][0]["text"],
     },
-    "Groq": {
-        "env": "GROQ_MODELS",
-        "default": DEFAULT_GROQ_MODEL,
-        "headers": lambda key: {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        # GROQ_BASE_URL : proxy ou serveur compatible OpenAI (tests de bout en bout).
-        "url": lambda model, stream: (os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").rstrip("/") + "/chat/completions",
-        "body": lambda model, message, stream: {
-            "model": model,
-            "messages": [{"role": "user", "content": _groq_content(model, message[0], message[1])}],
-            **({"stream": True} if stream else {}),
-        },
-        "extract": lambda data: data["choices"][0]["message"]["content"],
-        "stream_extract": lambda data: data["choices"][0]["delta"].get("content"),
-    },
+    "Groq": _spec_openai("Groq"),
+    "Cloudflare": _spec_openai("Cloudflare"),
+    "OpenRouter": _spec_openai("OpenRouter"),
 }
 
 
@@ -557,43 +628,96 @@ def _image_to_groq_part(path: Path) -> Optional[dict]:
     return {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{data}"}}
 
 
-def _groq_content(model: str, prompt: str, image_paths: list[Path]):
-    """Corps du `content` d'un message Groq : liste de parts texte + images
-    (data URI) pour un modèle Vision ; sinon texte simple — avec la note
-    signalant les images ignorées (`_groq_prompt_with_image_note`) pour les
-    modèles texte seul."""
-    if image_paths and model in _groq_vision_models():
+def _openai_content(nom: str, model: str, prompt: str, image_paths: list[Path]):
+    """Corps du `content` d'un message : liste de parts texte + images (data URI) pour un modèle de VISION du fournisseur ; sinon
+    texte simple — avec la note signalant les images ignorées (`_groq_prompt_with_image_note`) pour les modèles texte seul."""
+    if image_paths and model in _openai_vision_models_ordonnes(nom):
         parts = [{"type": "text", "text": prompt}]
         for path in image_paths:
             part = _image_to_groq_part(path)
             if part is not None:
                 parts.append(part)
         if len(parts) > 1:
-            log.info("%d image(s) transmise(s) au modèle Vision Groq %s", len(parts) - 1, model)
+            log.info("%d image(s) transmise(s) au modèle Vision %s (%s)", len(parts) - 1, model, nom)
             return parts
     return _groq_prompt_with_image_note(prompt, len(image_paths))
 
 
-async def _call_groq(prompt: str, image_paths: list[Path], vision_seulement: bool = False) -> Optional[str]:
-    """Appel Groq non-streaming (conservé pour `/ask` historique et comme filet de secours du streaming) — voir `_call_provider`. Avec
-    images, les modèles de vision Groq les reçoivent en data URI (qwen/qwen3.8-27b confirmé) ; les modèles texte seul reçoivent une note.
+def _groq_content(model: str, prompt: str, image_paths: list[Path]):
+    return _openai_content("Groq", model, prompt, image_paths)
+
+
+async def _call_openai(nom: str, prompt: str, image_paths: list[Path], vision_seulement: bool = False) -> Optional[str]:
+    """Appel non-streaming d'un fournisseur de la cascade (voir `_call_provider`). Sans effet (None) s'il n'est pas configuré.
     `vision_seulement=True` : AUCUN modèle texte seul n'est essayé (description d'une figure : un modèle qui ne voit pas l'image
     inventerait une description)."""
-    if vision_seulement:
-        modeles = _groq_vision_models_ordonnes()
-    else:
-        modeles = _groq_models_ordonnes(image_paths)
-    return await _call_provider("Groq", (prompt, image_paths), "GROQ_API_KEY", models=modeles)
+    if not fournisseur_configure(nom):
+        log.info("%s : fournisseur non configuré — ignoré", nom)
+        return None
+    modeles = _openai_vision_models_ordonnes(nom) if vision_seulement else _openai_models_ordonnes(nom, image_paths)
+    if not modeles:
+        return None
+    return await _call_provider(nom, (prompt, image_paths), f"{_OPENAI_COMPAT[nom]['prefix']}_API_KEY", models=modeles)
+
+
+async def _stream_openai(nom: str, prompt: str, image_paths: list[Path]) -> AsyncIterator[str]:
+    """Variante streaming de `_call_openai` (`stream: true`) — même gestion des images (voir `_openai_content`)."""
+    if not fournisseur_configure(nom):
+        return
+    async for chunk in _stream_provider(
+        nom, (prompt, image_paths), f"{_OPENAI_COMPAT[nom]['prefix']}_API_KEY",
+        models=_openai_models_ordonnes(nom, image_paths),
+    ):
+        yield chunk
+
+
+async def _call_groq(prompt: str, image_paths: list[Path], vision_seulement: bool = False) -> Optional[str]:
+    return await _call_openai("Groq", prompt, image_paths, vision_seulement)
+
+
+async def _call_cloudflare(prompt: str, image_paths: list[Path], vision_seulement: bool = False) -> Optional[str]:
+    return await _call_openai("Cloudflare", prompt, image_paths, vision_seulement)
+
+
+async def _call_openrouter(prompt: str, image_paths: list[Path], vision_seulement: bool = False) -> Optional[str]:
+    return await _call_openai("OpenRouter", prompt, image_paths, vision_seulement)
 
 
 async def _stream_groq(prompt: str, image_paths: list[Path]) -> AsyncIterator[str]:
-    """Variante streaming de `_call_groq` (`stream: true`, API compatible
-    OpenAI) — même gestion des images (voir `_groq_content`)."""
-    async for chunk in _stream_provider(
-        "Groq", (prompt, image_paths), "GROQ_API_KEY",
-        models=_groq_models_ordonnes(image_paths),
-    ):
+    async for chunk in _stream_openai("Groq", prompt, image_paths):
         yield chunk
+
+
+async def _stream_cloudflare(prompt: str, image_paths: list[Path]) -> AsyncIterator[str]:
+    async for chunk in _stream_openai("Cloudflare", prompt, image_paths):
+        yield chunk
+
+
+async def _stream_openrouter(prompt: str, image_paths: list[Path]) -> AsyncIterator[str]:
+    async for chunk in _stream_openai("OpenRouter", prompt, image_paths):
+        yield chunk
+
+
+async def call_cascade(prompt: str, image_paths: list[Path], vision_seulement: bool = False) -> Optional[str]:
+    """Cascade non-streaming Groq → Cloudflare → OpenRouter : le premier qui répond l'emporte, None si aucun (le mode démonstration
+    ou l'erreur franche relèvent de l'appelant). Les fonctions sont résolues à l'appel (substituables dans les tests)."""
+    options = {"vision_seulement": True} if vision_seulement else {}
+    for fn in (_call_groq, _call_cloudflare, _call_openrouter):
+        reponse = await fn(prompt, image_paths, **options)
+        if reponse:
+            return reponse
+    return None
+
+
+async def stream_cascade(prompt: str, image_paths: list[Path]) -> AsyncIterator[str]:
+    """Variante streaming de `call_cascade` : on passe au fournisseur suivant tant que le précédent n'a cédé AUCUN fragment."""
+    for fn in (_stream_groq, _stream_cloudflare, _stream_openrouter):
+        got_any = False
+        async for chunk in fn(prompt, image_paths):
+            got_any = True
+            yield chunk
+        if got_any:
+            return
 
 
 def _demo_fallback(epreuve_meta: dict, question: str, image_paths: list[Path], cle_ia: bool) -> str:
@@ -605,7 +729,7 @@ def _demo_fallback(epreuve_meta: dict, question: str, image_paths: list[Path], c
     note_image = f" (dont {len(image_paths)} image(s) jointe(s))" if image_paths else ""
     if not cle_ia:
         cause = (
-            "aucune clé `GROQ_API_KEY` n'est configurée (Gemini est désactivé par défaut : `GEMINI_ENABLED=true` + `GEMINI_API_KEY`). "
+            "aucune clé d'IA n'est configurée (`GROQ_API_KEY`, ou `CLOUDFLARE_API_KEY` + `CLOUDFLARE_ACCOUNT_ID`, ou `OPENROUTER_API_KEY` ; Gemini est désactivé par défaut : `GEMINI_ENABLED=true` + `GEMINI_API_KEY`). "
             "Configure une vraie clé API dans le fichier `.env` du backend "
             "pour obtenir une réponse générée."
         )
@@ -639,11 +763,11 @@ async def ask_assistant(
             reponse = await _call_gemini(prompt, image_paths)
             if reponse:
                 return reponse
-            reponse = await _call_groq(prompt, image_paths)
+            reponse = await call_cascade(prompt, image_paths)
             if reponse:
                 return reponse
 
-        log.info("Bascule vers le mode démonstration (Gemini et Groq indisponibles)")
+        log.info("Bascule vers le mode démonstration (aucun fournisseur d'IA n'a répondu)")
         if _est_prod():
             # Jamais de réponse SIMULÉE en production : une erreur franche
             # vaut mieux qu'une réponse factice qui ferait croire à un vrai
@@ -683,13 +807,13 @@ async def ask_assistant_stream(
             if got_any:
                 return
 
-            async for chunk in _stream_groq(prompt, image_paths):
+            async for chunk in stream_cascade(prompt, image_paths):
                 got_any = True
                 yield chunk
             if got_any:
                 return
 
-        log.info("Bascule vers le mode démonstration (Gemini et Groq indisponibles, streaming)")
+        log.info("Bascule vers le mode démonstration (aucun fournisseur d'IA n'a répondu, streaming)")
         if _est_prod():
             # Jamais de réponse SIMULÉE en production : le routeur la
             # traduit en évènement SSE error (message franc, pas de texte
@@ -750,7 +874,7 @@ async def decrire_image(file_id: str, matiere: str = "", lang: str = "fr") -> st
     )
     try:
         async with _get_semaphore():
-            reponse = await _call_gemini(consigne, paths) or await _call_groq(consigne, paths, vision_seulement=True)
+            reponse = await _call_gemini(consigne, paths) or await call_cascade(consigne, paths, vision_seulement=True)
     finally:
         _cleanup_image_paths(paths)
     texte = nettoyer_description(reponse or "")

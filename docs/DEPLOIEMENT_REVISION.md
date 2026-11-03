@@ -26,6 +26,12 @@ attendant la vérification ci-dessous. Sans lui, le Tuteur IA et la description 
 les modèles de vision de `GROQ_VISION_MODELS` (défaut `qwen/qwen3.8-27b`, essayés en premier même s'ils ne figurent pas dans
 `GROQ_MODELS`), et une description d'image n'utilise QUE des modèles de vision (jamais de repli sur un modèle texte seul, qui l'inventerait).
 Une description peut aussi être rédigée à la main dans l'éditeur.
+**Cascade (03/11/2026)** : Groq → **Cloudflare Workers AI** → **OpenRouter** (`:free`), chacun optionnel et ignoré sans clé (Cloudflare : clé ET
+`CLOUDFLARE_ACCOUNT_ID`). Rien n'a été appelé pour de vrai : **à vérifier avec de vrais comptes avant de s'y fier** — (1) les identifiants de modèles par
+défaut de Cloudflare (`@cf/openai/gpt-oss-20b`, `@cf/openai/gpt-oss-120b`, `@cf/meta/llama-3.2-11b-vision-instruct`) et d'OpenRouter
+(`qwen/qwen3.8-27b:free`), que `*_MODELS` / `*_VISION_MODELS` permettent de corriger sans toucher au code ; (2) que le modèle de vision de Cloudflare est
+utilisable sans accepter de licence préalable ; (3) que OpenRouter honore bien `provider.data_collection: deny` (envoyé à chaque requête) et
+accepte les images sur le modèle choisi (aucun modèle de vision par défaut) ; (4) les conditions de chaque fournisseur pour des utilisateurs mineurs.
 Alternatives gratuites étudiées le 02/11/2026 (22 offres, limites en JETONS, politiques de données) : `docs/ALTERNATIVES_IA_GRATUITES.md`.
 
 Point relevé le 30/10/2026 (ce n'est pas un avis juridique) :

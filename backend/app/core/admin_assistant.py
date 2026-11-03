@@ -205,7 +205,7 @@ async def ask_admin_assistant_stream(
         if got_any:
             return
 
-        async for chunk in assistant_llm._stream_groq(prompt, []):
+        async for chunk in assistant_llm.stream_cascade(prompt, []):
             got_any = True
             yield chunk
         if got_any:
