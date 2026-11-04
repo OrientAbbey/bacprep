@@ -5,6 +5,9 @@
 > Les sujets du jeu d'essai actuel sont courts ; on veut des sujets réalistes de **6 à 20 pages**, reproductibles, qui couvrent les cas
 > limites de la pagination.
 
+> **À ne pas confondre** : ce document vise des sujets *de test* pour la pagination. La génération d'exercices *pour les élèves* (gratuite, avec vérification) est étudiée dans
+> `GENERATION_EXERCICES_GRATUITE.md` (04/11/2026).
+
 ## Objectif
 Obtenir des sujets réalistes de 6 à 20 pages, **reproductibles**, couvrant les cas limites de la pagination.
 
