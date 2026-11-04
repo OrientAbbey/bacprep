@@ -689,13 +689,16 @@ def t_pages_images(page: Page) -> None:
     page.context.clear_cookies()
     connexion_eleve(page, email=f"pagesi.{int(time.time())}@test.cm")
     eid = next(e["id"] for e in page.context.request.get(f"{BASE}/api/epreuves?matiere=Géographie").json() if e["evaluation"] == "SEQUENCE 3")
+    # Réseau lent : les images arrivent APRÈS la première pagination (sans cela elles sont déjà là et le recalcul n'est jamais éprouvé).
+    page.route("**/api/files/**", lambda route: (time.sleep(1.2), route.continue_()))
     page.goto(f"{BASE}/epreuve/{eid}")
-    page.wait_for_selector(".prose-exam img")
+    page.wait_for_selector(".prose-exam")
     HOTE = "#panel-epreuve [role=group][tabindex='0']"
     page.get_by_role("button", name="Pages", exact=True).click()
     statut = page.get_by_test_id("page-status")
     statut.wait_for()
-    page.wait_for_function("() => [...document.images].every(i => i.complete && i.naturalWidth > 0)", timeout=10000)
+    page.wait_for_function("() => [...document.images].every(i => i.complete && i.naturalWidth > 0)", timeout=15000)
+    page.unroute("**/api/files/**")
     page.wait_for_timeout(500)
     GEO = """(sel) => { const h = document.querySelector(sel); const hr = h.getBoundingClientRect(); const f = h.querySelector('.paged-flux');
         const L = f.getBoundingClientRect().left; const pas = hr.width + 48;
@@ -709,6 +712,13 @@ def t_pages_images(page: Page) -> None:
     check("petite image : entière dans une seule page", petite["p1"] == petite["p2"], str(petite))
     check("proportions conservées (pas d'étirement)", abs(haute["w"] / haute["h"] - 400 / 1800) < 0.01, str(haute))
     n, total = [int(x) for x in re.search(r"(\d+) / (\d+)", statut.text_content()).groups()]
+    # Les images chargent APRÈS la première mesure : la pagination doit être recalculée (l'écouteur `load` n'était jamais posé, le total
+    # restait celui du texte seul et les dernières pages devenaient inatteignables).
+    occupees = page.evaluate("""(sel) => { const h = document.querySelector(sel); const f = h.querySelector('.paged-flux'); const L = f.getBoundingClientRect().left;
+        const pas = h.getBoundingClientRect().width + 48; let m = 0;
+        for (const e of f.querySelectorAll('*')) for (const r of e.getClientRects()) if (r.width) m = Math.max(m, Math.floor((r.left - L) / pas + 0.001));
+        return m + 1; }""", HOTE)
+    check(f"images chargées : « Page n / {total} » = pages réellement occupées ({occupees})", total == occupees, f"affiché {total}, occupées {occupees}")
     # la page qui porte l'image haute est atteignable et l'image y est entièrement visible
     hote = page.locator(HOTE)
     hote.focus()

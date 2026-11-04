@@ -114,9 +114,12 @@ export function PagedContent({
     };
   }, []);
 
-  // Images et polices qui finissent de charger changent la hauteur du contenu, donc la pagination.
+  // Images et polices qui finissent de charger changent la hauteur du contenu, donc la pagination. On écoute le CADRE (toujours monté),
+  // pas le flux : la feuille — donc le flux — n'existe qu'après la première mesure de la zone libre, donc `flux.current` est encore
+  // `null` quand cet effet (sans dépendances) s'exécute, et l'écouteur n'était alors jamais posé. Les évènements `load` ne remontent
+  // pas, mais l'écoute en phase de capture les reçoit quand même.
   useEffect(() => {
-    const f = flux.current;
+    const f = cadre.current;
     const bump = () => setTick((n) => n + 1);
     f?.addEventListener("load", bump, true);
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;

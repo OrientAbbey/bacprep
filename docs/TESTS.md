@@ -25,6 +25,10 @@ Le scénario complet dépasse maintenant 10 minutes : on le coupe en **trois** p
 Lanceur d'une partie : `backend/scripts_dev/run_e2e_part.sh <port> <base> E2E_ONLY=…` (base neuve, faux LLM, serveur, Playwright ; voir son en-tête).
 Exemple (trois parties en parallèle, ports et bases distincts) :
 `(timeout 266 run_e2e_part.sh 8500 base1 E2E_ONLY=$P1 > p1.log &) ; (timeout 266 run_e2e_part.sh 8600 base2 E2E_ONLY=$P2 > p2.log &) ; (timeout 266 run_e2e_part.sh 8700 base3 E2E_ONLY=$P3 > p3.log &)`.
+Pagination : `run_e2e_part.sh 8900 base5 SCRIPT=probe_pagination.py` (variables `SONDE_ECRANS="1280×800,390×844"` pour limiter les écrans ; `SONDE_MUTATION=decalage|page-fantome` injecte
+un défaut pour vérifier que la sonde le détecte). Elle crée un sujet LONG (≈ 32 000 caractères : formules, tableau de 45 lignes, code de 70 lignes, citation haute, images haute et large)
+et, pour 6 tailles d'écran × 3 tailles de texte, vérifie en mode « Pages » : aucune ligne ni image hors de sa colonne, « Page n / N » = pages réellement occupées (y compris après le chargement
+des images), aucune page vide, Fin/Début, dérive du défilement. À rejouer après toute modification de `PagedContent.tsx` ou du CSS `.paged-flux`.
 Axe : `run_e2e_part.sh 8800 base4 SCRIPT=a11y_axe.py AXE_SEED=1 AXE_JS=/tmp/axe/node_modules/axe-core/axe.min.js`.
 Un appel d'outil est limité à 300 s : lancer les trois parties dans le MÊME appel, avec `timeout 268` chacune. Un `timeout` trop court
 coupe silencieusement la fin d'une partie (vérifier la ligne finale « TOUT EST VERT »). Un port encore occupé par un serveur resté d'un

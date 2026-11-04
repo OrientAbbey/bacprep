@@ -211,6 +211,11 @@
   (mémoire du processus, 24 h, 500 entrées, clé incluant les images réellement transmises donc le paywall, jamais de réponse simulée ni de flux coupé) ; **mesure** des jetons par
   fournisseur et par élève (déclarés par le fournisseur, sinon estimés à part) dans `llm_usage`, visible par `GET /api/admin/diagnostic/ia` ; **plafond de jetons par élève**
   optionnel (`LLM_DAILY_TOKENS_PER_USER`, désactivé par défaut ; message d'erreur FR/EN). Backend 453 → **484** tests.
+- **Pagination : total de pages périmé après le chargement des images** (03/11/2026, correctif) : l'écouteur `load` de `PagedContent` était posé sur le flux, qui n'existe pas encore au montage
+  (la feuille n'est rendue qu'après la première mesure) : il n'était donc JAMAIS installé. Quand les images arrivaient après la première pagination (réseau lent, images « lazy » des pages
+  lointaines), « Page n / N » restait celui du texte seul et les dernières pages devenaient inatteignables (mesuré : 40 affichées pour 41 occupées en 1280×800, 70 pour 73 sur téléphone).
+  Désormais l'écoute est posée sur le cadre, toujours monté. Test de régression dans `t_pages_images` (images retardées de 1,2 s : échoue sans le correctif) et sonde
+  `probe_pagination.py` sur un long sujet (18/18 combinaisons écran × taille de texte sans défaut).
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
