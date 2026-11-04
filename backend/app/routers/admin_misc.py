@@ -206,6 +206,35 @@ def admin_diagnostic_ip(request: Request, lock=Depends(require_admin)) -> dict:
     }
 
 
+@router.get("/diagnostic/ia")
+def admin_diagnostic_ia(db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
+    """Consommation de l'assistant IA aujourd'hui (UTC) : questions comptées, jetons par fournisseur (déclarés par le fournisseur, et
+    estimés quand il n'en déclare pas), succès/échecs du cache, et réglages en vigueur. Aide à dimensionner les plafonds : les limites
+    gratuites des fournisseurs sont en jetons."""
+    from ..core import assistant as ia
+    from ..core.quota import GLOBAL_KEY
+    from ..db import utc_now
+    from ..db_models import LlmUsageORM
+
+    jour = utc_now().strftime("%Y-%m-%d")
+    lignes = db.query(LlmUsageORM).filter(LlmUsageORM.day == jour).all()
+    par_cle = {r.user_id: r.n for r in lignes}
+    jetons = {k[len("tok:"):]: n for k, n in par_cle.items() if k.startswith("tok:") and not k.startswith("tok:u:")}
+    estimes = {k[len("tokest:"):]: n for k, n in par_cle.items() if k.startswith("tokest:")}
+    return {
+        "jour": jour,
+        "questions": par_cle.get(GLOBAL_KEY, 0),
+        "jetons_declares_par_fournisseur": jetons,
+        "jetons_estimes_par_fournisseur": estimes,
+        "cache": {"succes": par_cle.get("cache:hit", 0), "echecs": par_cle.get("cache:miss", 0)},
+        "reglages": {
+            "images_max_par_question": ia._max_images(),
+            "cache_duree_secondes": ia._cache_ttl(),
+            "fournisseurs_configures": [n for n in ia.ORDRE_CASCADE if ia.fournisseur_configure(n)],
+        },
+    }
+
+
 @router.get("/stats")
 def admin_stats(db: Session = Depends(get_db), lock=Depends(require_admin)) -> dict:
     """Compteurs pour le tableau de bord admin (utilisateurs, abonnements

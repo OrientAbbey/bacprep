@@ -120,6 +120,12 @@ services:
         value: "openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b"
       - key: LLM_CONCURRENCY_LIMIT
         value: "5"
+      - key: LLM_MAX_IMAGES
+        value: "1" # images par question (3 images dépassent la limite de jetons/minute du palier gratuit de Groq)
+      - key: LLM_CACHE_TTL_SECONDS
+        value: "86400" # cache des réponses aux premières questions identiques (0 = désactivé)
+      - key: LLM_DAILY_TOKENS_PER_USER
+        value: "0" # plafond de jetons par élève et par jour (0 = désactivé) ; mesures : /api/admin/diagnostic/ia
       # --- Ajouts de la révision 2026-10 (tous optionnels, défauts sûrs) ---
       - key: TRUSTED_IP_HEADER
         value: cf-connecting-ip # en-tête portant l'IP réelle ; vérifier via GET /api/admin/diagnostic/ip

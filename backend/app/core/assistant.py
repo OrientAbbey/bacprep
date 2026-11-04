@@ -17,7 +17,12 @@ from .epreuve_files import file_id_from_url
 from .extraits import IMAGE_MD_RE
 from .logging_config import get_logger
 from .storage import get_storage
+from . import quota
 import contextlib
+import hashlib
+import time
+from collections import OrderedDict
+from contextvars import ContextVar
 
 log = get_logger("assistant")
 
@@ -44,7 +49,16 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 
 MAX_CONTEXT_CHARS = 4000
-MAX_IMAGES_PAR_QUESTION = 3
+
+
+def _max_images() -> int:
+    """Images transmises au modèle par question (`LLM_MAX_IMAGES`, défaut 1). Une image coûte cher en jetons : sur le palier gratuit
+    de Groq (8 000 jetons/minute), une question à 3 images (≈ 8 600 jetons mesurés dans docs/ALTERNATIVES_IA_GRATUITES.md) dépasse
+    à elle seule la limite. On garde les premières images du passage, dans l'ordre du texte. 0 = jamais d'image."""
+    try:
+        return max(0, int(os.getenv("LLM_MAX_IMAGES", "").strip() or 1))
+    except ValueError:
+        return 1
 
 # --- Modèles par fournisseur (fallback ordonné) --------------------------
 #
@@ -244,6 +258,8 @@ def _extract_local_image_paths(markdown: str, user_id: str | None = None) -> lis
     storage_dir = Path(os.getenv("TEMP", tempfile.gettempdir())) / "bacprep_assistant_images"
     storage_dir.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
+    if _max_images() == 0:
+        return paths
     for _, url in IMAGE_MD_RE.findall(markdown or ""):
         file_id = file_id_from_url(url)
         if not file_id:
@@ -268,7 +284,7 @@ def _extract_local_image_paths(markdown: str, user_id: str | None = None) -> lis
             log.warning("Écriture image temporaire impossible (%s): %s", path, exc)
             continue
         paths.append(path)
-        if len(paths) >= MAX_IMAGES_PAR_QUESTION:
+        if len(paths) >= _max_images():
             break
     return paths
 
@@ -328,7 +344,7 @@ def _fetch_image_row(file_id: str, user_id: str | None = None):
 def _contexte_borne(contexte: str | None) -> str:
     """Le contexte tel qu'il est RÉELLEMENT transmis au modèle (borné à MAX_CONTEXT_CHARS). Le texte du prompt ET les images
     jointes en sont tirés : sinon une figure située au-delà de la coupure partait sans l'énoncé qui la concerne, et prenait la
-    place d'une figure du passage conservé (plafond de MAX_IMAGES_PAR_QUESTION)."""
+    place d'une figure du passage conservé (plafond de `_max_images()`)."""
     return (contexte or "")[:MAX_CONTEXT_CHARS]
 
 
@@ -429,6 +445,120 @@ def _gemini_parts(prompt: str, image_paths: list[Path]) -> list[dict]:
 # _call_groq/_stream_groq) ont été remplacées par deux helpers génériques
 # (`_call_provider`, `_stream_provider`) pilotés par la table `_PROVIDERS`
 # ci-dessous : seul diffère le dialecte JSON de chaque fournisseur.
+# --- Frugalité : mesure de la consommation et cache des réponses --------------------------------------------------------
+#
+# MESURE. Chaque appel réussi note les jetons consommés : ceux que le fournisseur déclare (`usage.total_tokens`, `x_groq.usage`,
+# `usageMetadata`) sinon une ESTIMATION (≈ 4 caractères par jeton, images non comptées), tenues à part. Les totaux du jour sont écrits
+# en base (table `llm_usage`, voir quota.py) à la fin de la question : par fournisseur, par élève, plus les succès/échecs du cache.
+# Le dictionnaire de la question en cours voyage dans un ContextVar : les helpers d'appel n'ont pas à connaître l'appelant.
+_mesure: ContextVar[Optional[dict]] = ContextVar("mesure_ia", default=None)
+
+
+def _nouvelle_mesure() -> dict:
+    m = {"reel": {}, "est": {}, "cache": None, "flux_complet": False}
+    _mesure.set(m)
+    return m
+
+
+def _usage_de(data) -> Optional[int]:
+    """Total de jetons déclaré dans un corps de réponse (ou un fragment de flux), s'il y en a un."""
+    if not isinstance(data, dict):
+        return None
+    candidats = (data.get("usage"), (data.get("x_groq") or {}).get("usage") if isinstance(data.get("x_groq"), dict) else None, data.get("usageMetadata"))
+    for u in candidats:
+        if isinstance(u, dict):
+            for cle in ("total_tokens", "totalTokenCount"):
+                if isinstance(u.get(cle), int):
+                    return u[cle]
+    return None
+
+
+def _taille_prompt(message) -> int:
+    """Caractères de TEXTE du prompt (les images, en base64, ne sont pas comptées)."""
+    if isinstance(message, tuple):
+        return len(message[0])
+    return sum(len(p.get("text", "")) for p in message if isinstance(p, dict))
+
+
+def _noter_usage(nom: str, declare: Optional[int], message, texte: str) -> None:
+    m = _mesure.get()
+    if m is None:
+        return
+    if declare is not None:
+        m["reel"][nom] = m["reel"].get(nom, 0) + declare
+    else:
+        m["est"][nom] = m["est"].get(nom, 0) + (_taille_prompt(message) + len(texte)) // 4
+
+
+def _enregistrer_mesure(user_id: Optional[str]) -> None:
+    """Écrit les totaux de la question en base. Ne doit JAMAIS faire échouer une réponse : toute erreur est seulement journalisée."""
+    m = _mesure.get()
+    if m is None:
+        return
+    ecritures = [(f"tok:{nom}", n) for nom, n in m["reel"].items()] + [(f"tokest:{nom}", n) for nom, n in m["est"].items()]
+    total = sum(m["reel"].values()) + sum(m["est"].values())
+    if user_id and total:
+        ecritures.append((f"tok:u:{user_id}", total))
+    if m["cache"]:
+        ecritures.append((f"cache:{m['cache']}", 1))
+    if not ecritures:
+        return
+    try:
+        quota.ajouter(ecritures)
+    except Exception as exc:
+        log.warning("Mesure de consommation IA non enregistrée : %s", exc)
+
+
+# CACHE. Une question PREMIÈRE d'une discussion (sans historique), sur le même passage, la même épreuve et les mêmes images, reçoit la
+# même réponse : inutile de payer deux fois en jetons. Mémoire du processus, bornée (taille et durée), vidée au redémarrage — comme le
+# limiteur de débit. La clé contient les images RÉELLEMENT transmises (donc passées par le contrôle du paywall) : un élève sans accès à une
+# figure n'obtient jamais une réponse calculée avec elle. Jamais de réponse simulée ni de flux interrompu dans le cache.
+CACHE_MAX_ENTREES = 500
+_cache: "OrderedDict[str, tuple[float, str]]" = OrderedDict()
+
+
+def _cache_ttl() -> float:
+    try:
+        return max(0.0, float(os.getenv("LLM_CACHE_TTL_SECONDS", "").strip() or 86400))
+    except ValueError:
+        return 86400.0
+
+
+def _cle_cache(epreuve_meta: dict, contexte: str, question: str, historique: list[dict], image_paths: list[Path]) -> Optional[str]:
+    if _cache_ttl() == 0 or len(historique) > 1:
+        return None
+    brut = json.dumps(
+        [
+            [epreuve_meta.get(k) for k in ("matiere", "annee", "filieres", "classe", "evaluation", "lang")],
+            _contexte_borne(contexte),
+            " ".join(question.lower().split()),
+            sorted(p.name for p in image_paths),
+        ],
+        ensure_ascii=False, default=str,
+    )
+    return hashlib.sha256(brut.encode()).hexdigest()
+
+
+def _cache_lire(cle: Optional[str]) -> Optional[str]:
+    if cle is None:
+        return None
+    entree = _cache.get(cle)
+    if entree is None or time.monotonic() - entree[0] > _cache_ttl():
+        _cache.pop(cle, None)
+        return None
+    _cache.move_to_end(cle)
+    return entree[1]
+
+
+def _cache_ecrire(cle: Optional[str], reponse: str) -> None:
+    if cle is None or not reponse.strip():
+        return
+    _cache[cle] = (time.monotonic(), reponse)
+    _cache.move_to_end(cle)
+    while len(_cache) > CACHE_MAX_ENTREES:
+        _cache.popitem(last=False)
+
+
 def _spec_openai(nom: str) -> dict:
     """Dialecte d'un fournisseur compatible OpenAI (voir `_OPENAI_COMPAT`)."""
     cfg = _OPENAI_COMPAT[nom]
@@ -504,7 +634,10 @@ async def _call_provider(
                     json=spec["body"](model, message, False),
                 )
                 resp.raise_for_status()
-                return spec["extract"](resp.json())
+                data = resp.json()
+                texte = spec["extract"](data)
+                _noter_usage(nom, _usage_de(data), message, texte)
+                return texte
             except httpx.HTTPStatusError as exc:
                 log.warning("%s %s a échoué (%s) : %s", nom, model, exc.response.status_code, exc.response.text)
                 if exc.response.status_code == 429 and not quota_retente:
@@ -560,6 +693,8 @@ async def _stream_provider(
                             await asyncio.sleep(2.0)
                             continue  # nouvelle tentative sur le MÊME modèle (quota global)
                         break  # échec définitif : essayer le modèle suivant
+                    declare = None
+                    ecrit: list[str] = []
                     async for line in resp.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -567,12 +702,22 @@ async def _stream_provider(
                         if not raw or raw == "[DONE]":
                             continue
                         try:
-                            text = spec["stream_extract"](json.loads(raw))
-                        except (json.JSONDecodeError, KeyError, IndexError):
+                            data = json.loads(raw)
+                        except json.JSONDecodeError:
+                            continue
+                        declare = _usage_de(data) or declare
+                        try:
+                            text = spec["stream_extract"](data)
+                        except (KeyError, IndexError):
                             continue
                         if text:
                             produced = True
+                            ecrit.append(text)
                             yield text
+                    _noter_usage(nom, declare, message, "".join(ecrit))
+                    m = _mesure.get()
+                    if m is not None:
+                        m["flux_complet"] = True
                     return  # modèle consommé jusqu'au bout : pas de repli nécessaire
             except Exception as exc:
                 log.warning("%s %s (streaming) a échoué (exception): %s", nom, model, exc)
@@ -758,13 +903,23 @@ async def ask_assistant(
     prompt = _build_prompt(epreuve_meta, contexte, question, historique)
     image_paths = await _extract_local_image_paths_async(_contexte_borne(contexte), user_id)
     cle_ia = cle_ia_configuree()
+    mesure = _nouvelle_mesure()
+    cle_cache = _cle_cache(epreuve_meta, contexte, question, historique, image_paths)
     try:
+        en_cache = _cache_lire(cle_cache)
+        if en_cache is not None:
+            mesure["cache"] = "hit"
+            return en_cache
+        if cle_cache is not None:
+            mesure["cache"] = "miss"
         async with _get_semaphore():
             reponse = await _call_gemini(prompt, image_paths)
             if reponse:
+                _cache_ecrire(cle_cache, reponse)
                 return reponse
             reponse = await call_cascade(prompt, image_paths)
             if reponse:
+                _cache_ecrire(cle_cache, reponse)
                 return reponse
 
         log.info("Bascule vers le mode démonstration (aucun fournisseur d'IA n'a répondu)")
@@ -775,6 +930,7 @@ async def ask_assistant(
             raise FournisseursIndisponiblesError()
         return _demo_fallback(epreuve_meta, question, image_paths, cle_ia)
     finally:
+        _enregistrer_mesure(user_id)
         _cleanup_image_paths(image_paths)
 
 
@@ -798,19 +954,31 @@ async def ask_assistant_stream(
     prompt = _build_prompt(epreuve_meta, contexte, question, historique)
     image_paths = await _extract_local_image_paths_async(_contexte_borne(contexte), user_id)
     cle_ia = cle_ia_configuree()
+    mesure = _nouvelle_mesure()
+    cle_cache = _cle_cache(epreuve_meta, contexte, question, historique, image_paths)
     try:
+        en_cache = _cache_lire(cle_cache)
+        if en_cache is not None:
+            mesure["cache"] = "hit"
+            yield en_cache  # un seul fragment : le frontend l'ajoute comme n'importe quel autre
+            return
+        if cle_cache is not None:
+            mesure["cache"] = "miss"
         async with _get_semaphore():
             got_any = False
+            cede: list[str] = []
             async for chunk in _stream_gemini(prompt, image_paths):
                 got_any = True
+                cede.append(chunk)
                 yield chunk
+            if not got_any:
+                async for chunk in stream_cascade(prompt, image_paths):
+                    got_any = True
+                    cede.append(chunk)
+                    yield chunk
             if got_any:
-                return
-
-            async for chunk in stream_cascade(prompt, image_paths):
-                got_any = True
-                yield chunk
-            if got_any:
+                if mesure["flux_complet"]:  # un flux coupé en route ne doit jamais être rejoué comme une réponse entière
+                    _cache_ecrire(cle_cache, "".join(cede))
                 return
 
         log.info("Bascule vers le mode démonstration (aucun fournisseur d'IA n'a répondu, streaming)")
@@ -821,6 +989,7 @@ async def ask_assistant_stream(
             raise FournisseursIndisponiblesError()
         yield _demo_fallback(epreuve_meta, question, image_paths, cle_ia)
     finally:
+        _enregistrer_mesure(user_id)
         _cleanup_image_paths(image_paths)
 
 

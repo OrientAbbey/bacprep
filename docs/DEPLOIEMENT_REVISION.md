@@ -32,6 +32,13 @@ défaut de Cloudflare (`@cf/openai/gpt-oss-20b`, `@cf/openai/gpt-oss-120b`, `@cf
 (`qwen/qwen3.8-27b:free`), que `*_MODELS` / `*_VISION_MODELS` permettent de corriger sans toucher au code ; (2) que le modèle de vision de Cloudflare est
 utilisable sans accepter de licence préalable ; (3) que OpenRouter honore bien `provider.data_collection: deny` (envoyé à chaque requête) et
 accepte les images sur le modèle choisi (aucun modèle de vision par défaut) ; (4) les conditions de chaque fournisseur pour des utilisateurs mineurs.
+**Frugalité en jetons (03/11/2026)** : `LLM_MAX_IMAGES` (défaut **1**, qui était 3 en dur), cache en mémoire des réponses aux premières questions identiques
+(`LLM_CACHE_TTL_SECONDS`, défaut 24 h, 500 entrées au plus, vidé à chaque redémarrage ; clé = épreuve + passage + question normalisée + images réellement transmises ;
+jamais de réponse simulée, de flux interrompu ni de question de suivi), plafond de jetons par élève (`LLM_DAILY_TOKENS_PER_USER`, désactivé par défaut) et **mesure**
+(`GET /api/admin/diagnostic/ia` : jetons du jour par fournisseur, déclarés ou estimés, succès/échecs du cache). **À faire après quelques jours de vraie utilisation** : lire
+cette mesure et ajuster les plafonds. Constat : les plafonds actuels (60 questions par élève et 1 500 par jour au total) sont très au-dessus de ce que les paliers gratuits
+supportent (≈ 80 questions de texte par jour et par modèle chez Groq) ; ils protègent contre l'abus, pas contre l'épuisement des quotas. Les jetons déclarés par chaque
+fournisseur (`usage`) n'ont pas été vus sur de vrais appels : sans eux, l'estimation (≈ 4 caractères par jeton, images non comptées) s'affiche à part.
 Alternatives gratuites étudiées le 02/11/2026 (22 offres, limites en JETONS, politiques de données) : `docs/ALTERNATIVES_IA_GRATUITES.md`.
 
 Point relevé le 30/10/2026 (ce n'est pas un avis juridique) :

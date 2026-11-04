@@ -14,6 +14,7 @@ EN: dict[str, str] = {
     "Le passage transmis ne correspond pas à cette épreuve.": "The passage provided does not match this exam.",
     "Limite quotidienne de questions à l'assistant atteinte — reviens demain.": "Daily limit of assistant questions reached — come back tomorrow.",
     "L'assistant est très sollicité aujourd'hui — réessaie demain.": "The assistant is very busy today — try again tomorrow.",
+    "Tu as atteint ta limite quotidienne d'utilisation de l'assistant — reviens demain.": "You have reached your daily assistant usage limit — come back tomorrow.",
     "L'assistant IA est momentanément indisponible": "The AI assistant is temporarily unavailable",
     "Fichier trop volumineux (5 Mo max)": "File too large (5 MB max)",
     "statut invalide": "invalid status",

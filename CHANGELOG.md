@@ -207,6 +207,10 @@
   Tuteur IA (réponse complète et flux), la description d'image (modèles de vision seulement) et les deux assistants d'administration. OpenRouter reçoit
   `provider.data_collection: deny` à chaque requête. Non vérifié avec de vrais comptes (identifiants de modèles par défaut, licence du modèle de vision Cloudflare,
   prise en compte du refus de collecte, minorité des utilisateurs). Backend 433 → **453** tests.
+- **Frugalité en jetons** (03/11/2026) : images par question réglables (`LLM_MAX_IMAGES`, **1 par défaut** au lieu de 3 en dur) ; **cache** des réponses aux premières questions identiques
+  (mémoire du processus, 24 h, 500 entrées, clé incluant les images réellement transmises donc le paywall, jamais de réponse simulée ni de flux coupé) ; **mesure** des jetons par
+  fournisseur et par élève (déclarés par le fournisseur, sinon estimés à part) dans `llm_usage`, visible par `GET /api/admin/diagnostic/ia` ; **plafond de jetons par élève**
+  optionnel (`LLM_DAILY_TOKENS_PER_USER`, désactivé par défaut ; message d'erreur FR/EN). Backend 453 → **484** tests.
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

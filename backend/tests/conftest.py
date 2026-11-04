@@ -41,6 +41,16 @@ if os.environ.get("TEST_DATABASE_URL"):
     Base.metadata.drop_all(engine)
 
 
+@pytest.fixture(autouse=True)
+def _cache_ia_vide():
+    """Le cache des réponses de l'assistant vit dans la mémoire du processus : sans ce nettoyage, un test rejouerait la réponse d'un
+    autre (même question, même passage) et leur résultat dépendrait de l'ordre d'exécution."""
+    from app.core import assistant
+
+    assistant._cache.clear()
+    yield
+
+
 @pytest.fixture()
 def client():
     """Client de test SANS session (visiteur anonyme)."""
