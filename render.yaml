@@ -120,6 +120,10 @@ services:
         value: "openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b"
       - key: LLM_CONCURRENCY_LIMIT
         value: "5"
+      - key: GENERATION_GROQ_MODELS
+        value: "openai/gpt-oss-120b,openai/gpt-oss-20b" # Atelier d'exercices : modèle fort, quota séparé de celui du Tuteur
+      - key: GENERATION_PAUSE_REESSAI
+        value: "20" # secondes avant le nouvel essai d'une étape de génération sans réponse
       - key: LLM_MAX_IMAGES
         value: "1" # images par question (3 images dépassent la limite de jetons/minute du palier gratuit de Groq)
       - key: LLM_CACHE_TTL_SECONDS

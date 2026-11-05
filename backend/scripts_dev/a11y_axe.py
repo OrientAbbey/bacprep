@@ -132,6 +132,16 @@ def admin(page: Page, tag: str) -> None:
             page.get_by_test_id("assistant-resume").wait_for(timeout=20000)
             audit(page, f"{tag} admin · assistant d'épreuve (résumé d'application)")
             page.get_by_role("button", name="Fermer l'assistant").click()
+            # Atelier d'exercices : fenêtre de saisie, puis résultat avec contrôles (formule illisible = erreur, problème signalé = à vérifier) et aperçu
+            page.get_by_role("button", name="Atelier d'exercices", exact=True).click()
+            atelier = page.get_by_role("dialog", name="Atelier d'exercices")
+            atelier.wait_for()
+            audit(page, f"{tag} admin · Atelier d'exercices (saisie)")
+            atelier.get_by_label("Thème ou chapitres").fill("Les suites [formule-cassee] [probleme]")
+            atelier.get_by_role("button", name="Générer le brouillon").click()
+            atelier.get_by_role("heading", name="Brouillon généré").wait_for(timeout=30000)
+            audit(page, f"{tag} admin · Atelier d'exercices (résultat, contrôles)")
+            atelier.get_by_role("button", name="Fermer").click()
             page.get_by_role("button", name="Plein écran", exact=True).click()  # plein écran : barre fine de sortie, menu masqué
             page.get_by_role("button", name="Quitter le plein écran").wait_for()
             audit(page, f"{tag} admin · Épreuves, plein écran")

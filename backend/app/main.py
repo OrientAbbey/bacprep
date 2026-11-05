@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from .db import Base, SessionLocal, engine, get_db
 from .routers import (
     admin_assistant,
+    admin_generation,
     admin_epreuves,
     admin_import,
     admin_misc,
@@ -483,6 +484,7 @@ app.include_router(admin_referentiel.router)
 app.include_router(admin_plans.router)
 app.include_router(admin_notifications.router)
 app.include_router(admin_assistant.router)
+app.include_router(admin_generation.router)
 app.include_router(assistant.router)
 app.include_router(me.router)
 app.include_router(notifications.router)

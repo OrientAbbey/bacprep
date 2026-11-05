@@ -1,3 +1,4 @@
+import { AtelierExercicesModal } from "../../components/AtelierExercicesModal";
 import { DescriptionImageModal } from "../../components/DescriptionImageModal";
 import { appliquerDescription, descriptionExistante } from "../../lib/descriptionImage";
 import { useImmersif } from "../../lib/immersif";
@@ -11,6 +12,7 @@ import { useToast } from "../../components/Toast";
 import { CLASSES_SECONDAIRE, EVALUATIONS, NIVEAUX, SERIES_CONNUES, classeLabel } from "../../lib/referentiel";
 import { AdminAssistantPanel } from "./AdminAssistantPanel";
 import { brouillonExistant, lireBrouillon, oublierBrouillon, type ModificationFormulaire, type ModificationsEpreuve } from "../../lib/adminAssistant";
+import { ajouterALaSuite } from "../../lib/atelier";
 import { appliquerEdits, statsLignes, type BlocEdit, type CibleEdit, type EditAppliquee, type PlanEdits, type ResultatApplication } from "../../lib/editsAssistant";
 import { ecrireMode, lireMode, ModeEditeur } from "../../lib/modeEditeur";
 import { authHeaders, Asset, ContentBlock, DocumentFile, EditableSelect, EMPTY_FORM, EpreuveForm, erreurDetail, escapeRegExp, extraireBaliseImage, Field, remplacerLargeur } from "./shared";
@@ -123,6 +125,7 @@ export function EpreuvesPanel({
   const [statutForm, setStatutForm] = useState("brouillon");
   // État du tiroir droit de l'assistant admin.
   const [assistantOuvert, setAssistantOuvert] = useState(false);
+  const [atelierOuvert, setAtelierOuvert] = useState(false);
   // Opération longue en cours : désactive les boutons d'action et affiche
   // un indicateur sur celui concerné — « charge le détail d'une épreuve,
   // enregistre, publie, dépublie » (les suppressions passent par la modale
@@ -771,6 +774,21 @@ export function EpreuvesPanel({
     return { id, edits, ignores, champs: [...noms, ...(statutApres ? ["statut"] : [])], modifie };
   }
 
+  /** Atelier d'exercices : AJOUTE le brouillon généré à la suite du sujet et du corrigé affichés (annulable comme les modifications de l'assistant).
+   * L'épreuve elle-même ne change qu'avec « Enregistrer ». Rend l'identifiant d'annulation. */
+  function insererAtelier(sujet: string, corrige: string): string | null {
+    const f = formRef.current;
+    const courant = f.sujets.find((s) => s.index === sujetActif) ?? f.sujets[0];
+    if (!courant) return null;
+    const rang = f.sujets.indexOf(courant) + 1;
+    const edit = (cible: CibleEdit, avant: string, ajout: string): EditAppliquee => {
+      const apres = ajouterALaSuite(avant, ajout);
+      return { cible, rang, index: courant.index, avant, apres, plus: ajout.split("\n").length, moins: 0, hunksOk: 1, hunksTotal: 1, echecs: [] };
+    };
+    const res = appliquerAuFormulaire([edit("sujet", courant.contenu_markdown, sujet), edit("corrige", courant.corrige_markdown, corrige)], []);
+    return res.modifie ? res.id : null;
+  }
+
   /** Blocs `edit …` (hunks SEARCH/REPLACE) + éventuel bloc `modification-form` de l'assistant. */
   function appliquerEditsAssistant(blocs: BlocEdit[], modifForm?: ModificationFormulaire): ResultatApplication {
     const plan = appliquerEdits(formRef.current.sujets, sujetActif, blocs);
@@ -1212,6 +1230,13 @@ export function EpreuvesPanel({
               )}
               {enCours === "save" ? t("common.saving") : t("common.save")}
             </button>
+            <button
+              type="button"
+              onClick={() => setAtelierOuvert(true)}
+              className="min-h-[44px] rounded-full border border-ink-soft/25 px-5 text-sm"
+            >
+              {t("atelier.ouvrir")}
+            </button>
             {form.id && (
               <>
                 <button
@@ -1278,6 +1303,17 @@ export function EpreuvesPanel({
           onAppliquer={appliquerModifications}
           onAppliquerEdits={appliquerEditsAssistant}
           onAnnuler={annulerApplication}
+        />
+      )}
+
+      {atelierOuvert && (
+        <AtelierExercicesModal
+          meta={{ matiere: form.matiere, classe: form.classe, evaluation: form.evaluation, filieres: form.filieres }}
+          epreuveId={form.id}
+          publiee={statutForm === "publie"}
+          onInserer={insererAtelier}
+          onAnnuler={annulerApplication}
+          onClose={() => setAtelierOuvert(false)}
         />
       )}
 

@@ -28,6 +28,8 @@ EN: dict[str, str] = {
     "Photo introuvable": "Photo not found",
     "Trop d'envois de photo — réessaie dans une heure": "Too many photo uploads — try again in an hour",
     "Trop de demandes à l'assistant — réessaie dans quelques minutes": "Too many assistant requests — try again in a few minutes",
+    "Cette épreuve est déjà publiée : le texte généré par une IA doit d'abord être relu. Génère dans un brouillon.": "This exam is already published: AI-generated text must be reviewed first. Generate into a draft.",
+    "Aucun fournisseur d'IA n'est configuré : la génération d'exercices est indisponible.": "No AI provider is configured: exercise generation is unavailable.",
     "Trop de tentatives de connexion — réessaie dans quelques minutes": "Too many sign-in attempts — try again in a few minutes",
     "Trop de tentatives — réessaie dans une minute": "Too many attempts — try again in a minute",
     "Trop de questions à l'assistant — réessaie dans quelques minutes": "Too many questions to the assistant — try again in a few minutes",

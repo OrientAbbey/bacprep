@@ -11,6 +11,8 @@ captures dans /tmp/shots. Code de sortie ≠ 0 si une vérification échoue.
 """
 from __future__ import annotations
 
+import contextlib
+import json
 import os
 import re
 import sys
@@ -1099,6 +1101,157 @@ def t_assistant_memoire(page: Page) -> None:
     check("épreuve réellement enregistrée tiroir ouvert", "ajout" in (d.get("sujets") or [{}])[0].get("contenu_markdown", ""))
     check("enregistrer tiroir ouvert : la discussion affichée reste en place", bulle("[edit-vu] après sauvegarde").count() == 1 and len(options()) == 1)
     page.get_by_role("button", name="Fermer l'assistant").click()
+
+
+def t_atelier_exercices(page: Page) -> None:
+    print("\n[8e] Admin : Atelier d'exercices (brouillon de sujet + corrigé par l'IA, contrôles, insertion annulable, jamais publié tel quel)")
+    c = httpx.Client(base_url=BASE, timeout=20)
+    c.post("/api/auth/mock-login", json={"email": ADMIN_EMAIL, "nom": "Admin"})
+    c.post("/api/admin/login", json={"token": ADMIN_TOKEN})
+    base = 2100 + int(time.time()) % 700
+    annee_brouillon, annee_publiee = str(base), str(base + 50)
+
+    def creer(annee: str, matiere: str, publier: bool) -> str:
+        r = c.post("/api/admin/epreuves", json={"niveau": "SECONDAIRE", "classe": "terminale", "evaluation": "SEQUENCE 8", "matiere": matiere, "annee": annee, "gratuit": True,
+                                                "filieres": ["C"], "contenu_markdown": "# Sujet existant\n\nQuestion déjà écrite.\n", "corrige_markdown": "Corrigé déjà écrit.\n"})
+        assert r.status_code == 200, r.text
+        if publier:
+            assert c.post(f"/api/admin/epreuves/{r.json()['id']}/publish").status_code == 200
+        return r.json()["id"]
+
+    eid = creer(annee_brouillon, "Mathématiques", False)
+    creer(annee_publiee, "Physique", True)
+
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+    page.get_by_role("tab", name="Épreuves").click()
+
+    def ouvrir_epreuve(annee: str) -> None:
+        champ = page.locator("#admin-panel").get_by_role("textbox", name=re.compile("^Rechercher"))
+        champ.fill(annee)
+        page.locator("#admin-panel").get_by_role("button", name=re.compile(f"^{annee}")).click()
+        page.get_by_label("Contenu Markdown").first.wait_for()
+
+    ouvrir_epreuve(annee_brouillon)
+    sujet, corrige = page.get_by_label("Contenu Markdown").nth(0), page.get_by_label("Contenu Markdown").nth(1)
+    sujet_avant, corrige_avant = sujet.input_value(), corrige.input_value()
+    check("l'éditeur contient le sujet et le corrigé existants", "Question déjà écrite" in sujet_avant and "Corrigé déjà écrit" in corrige_avant)
+
+    boite = page.get_by_role("dialog", name="Atelier d'exercices")
+    ouvrir = page.get_by_role("button", name="Atelier d'exercices", exact=True)
+    theme = boite.get_by_label("Thème ou chapitres")
+    generer = boite.get_by_role("button", name="Générer le brouillon")
+    resultat = boite.get_by_role("heading", name="Brouillon généré")
+
+    def lancer(texte: str, nb: str = "2") -> None:
+        theme.fill(texte)
+        boite.get_by_label("Nombre d'exercices (Partie A)").select_option(nb)
+        generer.click()
+        resultat.wait_for(timeout=30000)
+
+    # 1. ouverture : avertissement, bouton inactif tant que le thème est vide
+    ouvrir.click()
+    boite.wait_for()
+    check("fenêtre ouverte : avertissement « généré par une IA » visible", boite.get_by_text("Texte généré par une IA").is_visible())
+    check("« Générer le brouillon » inactif tant que le thème est vide", generer.is_disabled())
+    theme.fill("ab")
+    check("… et avec 2 caractères seulement", generer.is_disabled())
+
+    # 2. génération nominale
+    lancer("Les suites numériques")
+    check("contrôles automatiques : aucun problème (barème 15 + 5 = 20, corrigé complet, formules lisibles)", boite.get_by_text("Aucun problème détecté par les contrôles automatiques").is_visible())
+    check("aperçu du sujet : Partie A, exercices et Partie B", all(boite.get_by_text(x).first.is_visible() for x in ("PARTIE A", "PARTIE B")) and boite.get_by_text("Exercice 2").first.is_visible())
+    boite.get_by_role("button", name="Corrigé", exact=True).click()
+    check("aperçu du corrigé", boite.get_by_text("Réponse de l'exercice 2").first.is_visible())
+    check("rien n'est écrit dans l'éditeur avant « Insérer »", sujet.input_value() == sujet_avant and corrige.input_value() == corrige_avant)
+
+    # 3. insertion annulable, ajoutée À LA SUITE, jamais enregistrée par elle-même
+    boite.get_by_role("button", name="Insérer dans l'éditeur").click()
+    boite.get_by_text("Inséré dans l'éditeur").wait_for()
+    s_apres, c_apres = sujet.input_value(), corrige.input_value()
+    check("sujet : le texte existant est conservé, le brouillon est ajouté à la suite", s_apres.startswith(sujet_avant.rstrip()) and "## PARTIE A : ÉVALUATION DES RESSOURCES (15 points)" in s_apres and "### Exercice 2 (7,5 points)" in s_apres, s_apres[-200:])
+    check("corrigé : idem", c_apres.startswith(corrige_avant.rstrip()) and "### Exercice 2" in c_apres)
+    en_base = page.context.request.get(f"{BASE}/api/admin/epreuves/{eid}").json()
+    texte_base = json.dumps(en_base, ensure_ascii=False)
+    check("rien n'est enregistré en base avant « Enregistrer »", "PARTIE A" not in texte_base and "Question déjà écrite" in texte_base)
+    boite.get_by_role("button", name="Annuler l'insertion").click()
+    boite.get_by_text("Insertion annulée").wait_for()
+    check("annulation : sujet et corrigé reviennent exactement à leur état d'avant", sujet.input_value() == sujet_avant and corrige.input_value() == corrige_avant)
+
+    # 4. l'annulation est refusée si le texte a été modifié depuis
+    boite.get_by_role("button", name="Insérer dans l'éditeur").click()
+    boite.get_by_text("Inséré dans l'éditeur").wait_for()
+    sujet.press("End")
+    sujet.type(" retouche")
+    boite.get_by_role("button", name="Annuler l'insertion").click()
+    boite.get_by_text("Impossible d'annuler").wait_for()
+    check("annulation refusée : la retouche de l'admin n'est pas écrasée", sujet.input_value().endswith("retouche"))
+    boite.get_by_role("button", name="Fermer").click()
+    check("« Fermer » ferme la fenêtre ; le texte inséré reste dans l'éditeur", boite.count() == 0 and "PARTIE A" in sujet.input_value())
+    check("le focus revient sur le bouton qui a ouvert la fenêtre", page.evaluate("document.activeElement && document.activeElement.textContent") == "Atelier d'exercices")
+
+    # 5. barème fautif au premier essai : l'étape de correction le répare (le contrôle final est vert)
+    ouvrir.click()
+    boite.wait_for()
+    lancer("Les suites [faux-bareme]")
+    check("barème faux au premier essai : corrigé automatiquement, aucun contrôle en erreur", boite.get_by_text("Aucun problème détecté par les contrôles automatiques").is_visible())
+
+    # 6. contrôles : formule illisible (KaTeX, côté navigateur) et problème signalé par la résolution
+    lancer("Les suites [formule-cassee]")
+    check("formule illisible détectée dans le navigateur", boite.get_by_text("Formule illisible dans le sujet").is_visible() and boite.get_by_text("Erreur :").first.is_visible())
+    lancer("Les suites [probleme]")
+    check("problème signalé par la résolution du sujet", boite.get_by_text("l'IA a signalé 1 problème(s)").is_visible() and boite.get_by_text("À vérifier :").first.is_visible())
+
+    # 7. erreurs : refus HTTP, fournisseurs indisponibles (événement), serveur injoignable
+    url = "**/api/admin/generation-exercices"
+    page.route(url, lambda r: r.fulfill(status=503, json={"detail": "Aucun fournisseur d'IA n'est configuré : la génération d'exercices est indisponible."}))
+    generer.click()
+    boite.get_by_role("alert").wait_for()
+    check("refus du serveur (503) : la vraie raison est affichée", "La génération a été refusée" in boite.get_by_role("alert").inner_text() and "Aucun fournisseur" in boite.get_by_role("alert").inner_text())
+    page.unroute(url)
+    page.route(url, lambda r: r.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body='data: {"type": "erreur", "code": "indisponible", "etape": 2}\n\n'))
+    generer.click()
+    boite.get_by_text("Aucun fournisseur d'IA n'a répondu (étape 2)").wait_for()
+    check("fournisseurs indisponibles : message avec l'étape, saisie conservée", theme.input_value() == "Les suites [probleme]")
+    page.unroute(url)
+    page.route(url, lambda r: r.abort())
+    generer.click()
+    boite.get_by_text("Impossible de joindre le serveur").wait_for()
+    check("serveur injoignable : message clair", True)
+    page.unroute(url)
+
+    # 8. arrêt d'une génération en cours
+    suspendues = []
+    page.route(url, lambda r: suspendues.append(r))  # la requête reste en attente : génération « longue »
+    generer.click()
+    arreter = boite.get_by_role("button", name="Arrêter")
+    arreter.wait_for()
+    check("génération en cours : « Arrêter » proposé, champs verrouillés", theme.is_disabled())
+    arreter.click()
+    generer.wait_for()
+    check("« Arrêter » rend la main : saisie conservée, « Générer » de nouveau disponible", theme.is_enabled() and theme.input_value() == "Les suites [probleme]")
+    for r in suspendues:  # la requête annulée par « Arrêter » est abandonnée AVANT de retirer la route (sinon Playwright trace une annulation)
+        with contextlib.suppress(Exception):  # déjà annulée par le navigateur
+            r.abort()
+    page.unroute(url)
+
+    # 9. Échap ferme la fenêtre
+    page.keyboard.press("Escape")
+    boite.wait_for(state="hidden")
+    check("Échap ferme la fenêtre", boite.count() == 0)
+
+    # 10. épreuve publiée : refusée côté interface (et côté serveur : 409, éprouvé par les tests backend)
+    ouvrir_epreuve(annee_publiee)
+    ouvrir.click()
+    boite.wait_for()
+    boite.get_by_label("Thème ou chapitres").fill("Les suites numériques")
+    check("épreuve publiée : explication affichée et « Générer » inactif", boite.get_by_text("Cette épreuve est publiée").is_visible() and generer.is_disabled())
+    boite.get_by_role("button", name="Fermer").click()
 
 
 def t_avatar(page: Page) -> None:
@@ -2763,7 +2916,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_description_image, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_description_image, t_atelier_exercices, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_invitation, t_aide, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

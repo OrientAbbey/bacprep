@@ -132,7 +132,15 @@ def fournisseur_configure(nom: str) -> bool:
     return bool(os.getenv(f"{_OPENAI_COMPAT[nom]['prefix']}_API_KEY")) and bool(_openai_base_url(nom))
 
 
+# Modèles imposés pour la question en cours (ContextVar, comme `_mesure`) : l'Atelier d'exercices génère avec un modèle PLUS FORT que celui du Tuteur
+# (gpt-oss-120b) ; chaque modèle ayant son propre quota quotidien chez Groq, cela ne consomme pas celui du Tuteur. `{fournisseur: [modèles]}`.
+_modeles_surcharge: ContextVar[Optional[dict]] = ContextVar("modeles_surcharge", default=None)
+
+
 def _openai_models(nom: str) -> list[str]:
+    surcharge = _modeles_surcharge.get()
+    if surcharge and surcharge.get(nom):
+        return list(surcharge[nom])
     cfg = _OPENAI_COMPAT[nom]
     return _csv_env(f"{cfg['prefix']}_MODELS") or list(cfg["models"])
 

@@ -4,6 +4,7 @@ Sert aux tests de bout en bout : le backend le contacte comme Groq
 (GROQ_BASE_URL=http://127.0.0.1:9100, GROQ_API_KEY=x). Réponses scriptées selon le prompt :
  - assistant élève  → réponse de test (anglaise si le prompt demande l'anglais) ;
  - assistant admin (console) → lecture (```query) puis réponse, ou action proposée (```action) ;
+ - Atelier d'exercices (« ### ÉTAPE : … ») → plan JSON, exercices, situation, corrigé (mots-clés [faux-bareme], [formule-cassee], [probleme] dans le thème) ;
  - assistant admin (épreuve) → blocs d'édition `edit sujet N` (hunks SEARCH/REPLACE) selon un mot-clé [edit-…] de la question.
 Usage : python scripts_dev/fake_llm.py [port]
 """
@@ -55,7 +56,41 @@ def reponse_epreuve(prompt: str) -> str | None:
     return None
 
 
+def reponse_atelier(prompt: str) -> str | None:
+    """Atelier d'exercices : les consignes commencent par « ### ÉTAPE : … ». Un mot-clé entre crochets dans le THÈME choisit un scénario :
+    [faux-bareme] l'exercice 2 se trompe au premier essai (puis se corrige quand le prompt contient « CORRECTION DEMANDÉE ») ;
+    [formule-cassee] l'exercice 1 contient une formule illisible ; [probleme] le corrigé signale un problème du sujet."""
+    premiere = prompt.split("\n", 1)[0]
+    if not premiere.startswith("### ÉTAPE : "):
+        return None
+    etape = premiere[len("### ÉTAPE : "):].strip()
+    repare = "CORRECTION DEMANDÉE" in prompt
+    if etape == "plan":
+        n = int(re.search(r"PLAN de (\d+) exercice", prompt).group(1))
+        exos = ", ".join(f'{{"titre": "Titre {k}", "notions": "notion {k}"}}' for k in range(1, n + 1))
+        return f'{{"exercices": [{exos}], "situation": {{"theme": "marché de Douala"}}}}'
+    if etape.startswith("exercice"):
+        k = int(etape.split()[1])
+        pts = re.search(r"Total de l'exercice : ([\d,]+) points", prompt).group(1)
+        if "[faux-bareme]" in prompt and k == 2 and not repare:
+            return f"Énoncé {k}.\n\n1. Première question de l'exercice {k}. (0,25 pt)\n2. Seconde question de l'exercice {k}. ({pts} pt)"
+        formule = " Montrer que $\\frac{1}{$ est défini." if "[formule-cassee]" in prompt and k == 1 else " Calculer $u_1 = 2 u_0 + 1$."
+        manque = " La donnée manquante n'est pas fournie." if "[probleme]" in prompt and k == 1 else ""
+        return f"Énoncé de l'exercice {k}.\n\n1. Question unique numéro {k}.{formule}{manque} ({pts} pt)"
+    if etape.startswith("situation"):
+        return "Aminata vend des arachides au marché de Douala.\n\n1. Estimer sa recette de la semaine. (5 pt)"
+    if etape.startswith("corrig"):
+        n = len(re.findall(r"^### Exercice \d+", prompt, re.MULTILINE))
+        exos = "".join(f"### Exercice {k}\nRéponse de l'exercice {k}.\n\n" for k in range(1, n + 1))
+        pb = "⚠ PROBLÈME : la recette dépend d'une donnée absente.\n" if "donnée manquante" in prompt else ""
+        return f"## PARTIE A\n\n{exos}## PARTIE B\n\n### Situation\nRéponse de la situation.\n{pb}"
+    return None
+
+
 def reponse(prompt: str) -> str:
+    atelier = reponse_atelier(prompt)
+    if atelier is not None:
+        return atelier
     if "DESCRIPTION DE FIGURE D'ÉPREUVE" in prompt or "EXAM FIGURE DESCRIPTION" in prompt:  # texte alternatif d'une figure (admin)
         return "Schéma de test : un cercle de centre O et de rayon 3 cm, avec un point A [sur] le cercle."
     edition = reponse_epreuve(prompt)

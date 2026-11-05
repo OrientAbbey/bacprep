@@ -4,6 +4,8 @@
 > de recherches web (articles, dépôts, notices) lues le 04/11/2026. Fiabilité : ● primaire (article ou dépôt lu) · ◐ source secondaire ou à reconfirmer.
 > Ce document ne remplace ni l'avis d'un enseignant camerounais sur la qualité pédagogique, ni celui d'un juriste sur les licences.
 
+> **État (04/11/2026)** : l'étape 1 du §6 (« Atelier d'exercices ») est **réalisée** — voir `CHANGELOG.md`. Les étapes 2 (vérification SymPy) et 3 (gabarits paramétrés) ne le sont pas.
+
 ## 1. En résumé
 
 1. **Ne pas demander à une IA d'écrire des exercices ET leurs réponses sans filet.** Sur 5 634 questions de maths de collège écrites par GPT-4, des enseignants en ont jugé

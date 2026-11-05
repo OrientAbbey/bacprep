@@ -216,6 +216,12 @@
   lointaines), « Page n / N » restait celui du texte seul et les dernières pages devenaient inatteignables (mesuré : 40 affichées pour 41 occupées en 1280×800, 70 pour 73 sur téléphone).
   Désormais l'écoute est posée sur le cadre, toujours monté. Test de régression dans `t_pages_images` (images retardées de 1,2 s : échoue sans le correctif) et sonde
   `probe_pagination.py` sur un long sujet (18/18 combinaisons écran × taille de texte sans défaut).
+- **Atelier d'exercices** (04/11/2026) : bouton dans l'éditeur d'épreuve qui génère un BROUILLON de sujet + corrigé au format OBC (Partie A « ressources » 15 points, Partie B « compétences » 5 points). Le serveur écrit les
+  titres et répartit le barème par quarts de point ; l'IA ne rédige que les questions (appels séparés : plan, un par exercice, situation, corrigé qui RÉSOUT le sujet et signale les énoncés défectueux par « ⚠ PROBLÈME »),
+  avec une réparation par bloc dont le barème ne tombe pas juste. Contrôles automatiques (barème par exercice, par partie et total, exercices et corrigé complets, liens externes, questions en double, `$` non refermés) +
+  contrôle strict des formules par KaTeX dans le navigateur. Modèle imposé gpt-oss-120b (`GENERATION_GROQ_MODELS`, quota séparé du Tuteur). `POST /api/admin/generation-exercices` en SSE : admin seulement, 6 demandes par 10 minutes,
+  refus (409) d'une épreuve PUBLIÉE, rien d'enregistré ni de publié, journal d'audit sans le texte généré, jetons comptés. Insertion à la suite du texte existant, annulable. Aide admin FR/EN, 44 tests backend + 11 vitest + 25 contrôles E2E + 4 états axe.
+  Qualité pédagogique d'un vrai modèle : non mesurée (protocole du §8 de `docs/GENERATION_EXERCICES_GRATUITE.md`).
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).
