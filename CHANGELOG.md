@@ -222,6 +222,10 @@
   contrôle strict des formules par KaTeX dans le navigateur. Modèle imposé gpt-oss-120b (`GENERATION_GROQ_MODELS`, quota séparé du Tuteur). `POST /api/admin/generation-exercices` en SSE : admin seulement, 6 demandes par 10 minutes,
   refus (409) d'une épreuve PUBLIÉE, rien d'enregistré ni de publié, journal d'audit sans le texte généré, jetons comptés. Insertion à la suite du texte existant, annulable. Aide admin FR/EN, 44 tests backend + 11 vitest + 25 contrôles E2E + 4 états axe.
   Qualité pédagogique d'un vrai modèle : non mesurée (protocole du §8 de `docs/GENERATION_EXERCICES_GRATUITE.md`).
+- **Outil de mesure de l'Atelier** (04/11/2026, `backend/scripts_dev/lot_atelier.py`, hors CI) : génère un lot de 30 brouillons (10 maths, 10 physique-chimie, 10 autres matières ; thèmes d'exemple à valider) avec le vrai modèle, écrit une
+  fiche de relecture CSV (Excel français), une page `lot.html` aux formules rendues et la consigne de notation de l'enseignant ; reprise après interruption sans perdre les verdicts saisis. `analyser` compare les verdicts à la référence
+  publiée, applique la règle du §8 (relire coûte-t-il moins que rédiger ?) et dit si les contrôles automatiques repèrent les brouillons rejetés. 21 tests (10 mutations vérifiées) ; page de lecture vérifiée dans Chromium ; ligne de commande essayée contre le faux serveur LLM.
+  Mode d'emploi : `docs/MESURE_ATELIER.md`. **Jamais joué avec un vrai modèle.**
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

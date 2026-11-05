@@ -4,7 +4,7 @@
 > de recherches web (articles, dépôts, notices) lues le 04/11/2026. Fiabilité : ● primaire (article ou dépôt lu) · ◐ source secondaire ou à reconfirmer.
 > Ce document ne remplace ni l'avis d'un enseignant camerounais sur la qualité pédagogique, ni celui d'un juriste sur les licences.
 
-> **État (04/11/2026)** : l'étape 1 du §6 (« Atelier d'exercices ») est **réalisée** — voir `CHANGELOG.md`. Les étapes 2 (vérification SymPy) et 3 (gabarits paramétrés) ne le sont pas.
+> **État (04/11/2026)** : l'étape 1 du §6 (« Atelier d'exercices ») est **réalisée** — voir `CHANGELOG.md`. Les étapes 2 (vérification SymPy) et 3 (gabarits paramétrés) ne le sont pas. Le protocole de mesure du §8 est outillé : `MESURE_ATELIER.md`.
 
 ## 1. En résumé
 

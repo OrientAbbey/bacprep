@@ -2,7 +2,7 @@
 
 | Niveau | Commande | Base |
 |---|---|---|
-| Backend (528 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
+| Backend (549 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
 | Backend sur **PostgreSQL** | `TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1/bacprep_test pytest` (ajouter `DB_SSLMODE=disable` si le serveur n'a pas SSL) | PostgreSQL (celui de la production) |
 | Frontend (vitest, 274 tests) | `cd frontend && npm test` | — |
 | **Bout en bout** (Chromium bureau + mobile, 624 contrôles) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
@@ -29,6 +29,7 @@ Pagination : `run_e2e_part.sh 8900 base5 SCRIPT=probe_pagination.py` (variables 
 un défaut pour vérifier que la sonde le détecte). Elle crée un sujet LONG (≈ 32 000 caractères : formules, tableau de 45 lignes, code de 70 lignes, citation haute, images haute et large)
 et, pour 6 tailles d'écran × 3 tailles de texte, vérifie en mode « Pages » : aucune ligne ni image hors de sa colonne, « Page n / N » = pages réellement occupées (y compris après le chargement
 des images), aucune page vide, Fin/Début, dérive du défilement. À rejouer après toute modification de `PagedContent.tsx` ou du CSS `.paged-flux`.
+Mesure de l'Atelier (hors CI, avec un vrai modèle et un enseignant) : `backend/scripts_dev/lot_atelier.py`, mode d'emploi dans `docs/MESURE_ATELIER.md`.
 Axe : `run_e2e_part.sh 8800 base4 SCRIPT=a11y_axe.py AXE_SEED=1 AXE_JS=/tmp/axe/node_modules/axe-core/axe.min.js`.
 Un appel d'outil est limité à 300 s : lancer les trois parties dans le MÊME appel, avec `timeout 268` chacune. Un `timeout` trop court
 coupe silencieusement la fin d'une partie (vérifier la ligne finale « TOUT EST VERT »). Un port encore occupé par un serveur resté d'un
