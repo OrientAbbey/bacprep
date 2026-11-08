@@ -69,6 +69,18 @@ def parcours(page: Page, tag: str) -> None:
     page.wait_for_timeout(300)
     audit(page, f"{tag} lecteur en défilement, immersion")
     page.get_by_role("button", name="Immersion", exact=True).click()
+    page.goto(f"{e2e.BASE}/entrainement")
+    page.get_by_role("heading", name="Mathématiques").wait_for()
+    audit(page, f"{tag} entraînement, liste")
+    page.get_by_role("link", name=re.compile("^Faire cet exercice")).click()
+    page.wait_for_selector("article .katex")
+    audit(page, f"{tag} entraînement, exercice")
+    page.get_by_role("button", name="Voir la correction").click()
+    page.get_by_text("Méthode", exact=True).first.wait_for()
+    audit(page, f"{tag} entraînement, exercice avec correction")
+    page.get_by_role("button", name="Signaler une erreur").click()
+    page.get_by_label("Décris le problème (facultatif)").wait_for()
+    audit(page, f"{tag} entraînement, formulaire de signalement")
     page.goto(f"{e2e.BASE}/abonnement")
     page.wait_for_selector("text=FCFA")
     audit(page, f"{tag} abonnement")
@@ -111,13 +123,19 @@ def admin(page: Page, tag: str) -> None:
     page.goto(f"{e2e.BASE}/admin")
     page.locator("nav select, nav [role=tablist]").first.wait_for(state="attached")
     codes = {"Épreuves": "epreuves", "Formules": "formules", "Utilisateurs": "utilisateurs", "Paramètres": "parametres",
-             "Signalements": "signalements", "Notifications": "notifications", "Journal": "journal", "Sauvegardes": "sauvegardes", "Import massif": "import"}
+             "Signalements": "signalements", "Notifications": "notifications", "Journal": "journal", "Sauvegardes": "sauvegardes", "Import massif": "import", "Exercices types": "gabarits"}
     for onglet, code in codes.items():
         if page.locator("nav select").is_visible():  # petit écran : menu déroulant à groupes
             page.locator("nav select").select_option(code)
         else:  # grand écran : barre latérale
             page.get_by_role("tab", name=re.compile(f"^{onglet}")).first.click()
         audit(page, f"{tag} admin · {onglet}")
+        if code == "gabarits":  # exercice validé avec son aperçu (énoncé, réponses, méthode) et le contrôle automatique affichés
+            carte = page.locator("#admin-panel li", has=page.get_by_role("heading", name=re.compile("^Dériver un polynôme")))
+            carte.get_by_role("button", name=re.compile("^Aperçu avec correction")).click()
+            carte.get_by_text(re.compile(r"Variante n° \d+")).wait_for()
+            audit(page, f"{tag} admin · Exercices types, aperçu avec correction")
+            carte.get_by_role("button", name="Fermer l'aperçu").click()
         if code == "epreuves":  # éditeur en mode « Texte et rendu » (textarea + région de rendu défilante)
             page.get_by_label("Contenu Markdown").first.fill("# Sujet\n\nCalculer $x^2 + 1 = 5$.\n\n- a\n- b")
             page.get_by_role("button", name="Texte et rendu", exact=True).first.click()
@@ -158,9 +176,21 @@ def admin(page: Page, tag: str) -> None:
         page.evaluate("localStorage.removeItem('adminMenuReplie')")
 
 
+def valider_exercice_type() -> None:
+    """Un exercice type validé, sans quoi la page Entraînement serait vide pendant l'audit."""
+    import httpx
+
+    c = httpx.Client(base_url=e2e.BASE, timeout=20)
+    c.post("/api/auth/mock-login", json={"email": e2e.ADMIN_EMAIL, "nom": "Admin"})
+    c.post("/api/admin/login", json={"token": e2e.ADMIN_TOKEN})
+    r = c.post("/api/admin/gabarits/derivee-polynome-degre-3/validation")
+    assert r.status_code == 200, r.text
+
+
 def main() -> int:
     if os.environ.get("AXE_SEED"):
         e2e.seed()  # base neuve : crée les épreuves et comptes d'essai
+    valider_exercice_type()
     with sync_playwright() as p:
         b = p.chromium.launch()
         for tag, vp in (("bureau", {"width": 1280, "height": 800}), ("mobile", {"width": 390, "height": 844})):

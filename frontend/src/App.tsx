@@ -21,6 +21,7 @@ import { useT } from "./i18n/I18nProvider";
 // est chargé dynamiquement plutôt que d'alourdir le paquet initial.
 const ViewerPage = React.lazy(() => import("./pages/ViewerPage").then((m) => ({ default: m.ViewerPage })));
 const ProfilePage = React.lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const EntrainementPage = React.lazy(() => import("./pages/EntrainementPage").then((m) => ({ default: m.EntrainementPage })));
 const SubscribePage = React.lazy(() => import("./pages/SubscribePage").then((m) => ({ default: m.SubscribePage })));
 const AdminHelpPage = React.lazy(() => import("./pages/AdminHelpPage").then((m) => ({ default: m.AdminHelpPage })));
 const AdminPage = React.lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
@@ -69,6 +70,7 @@ export default function App() {
                 <Route path="/secondaire/:classe" element={<CataloguePage />} />
                 <Route path="/catalogue" element={<CataloguePage />} />
                 <Route path="/epreuve/:id" element={<ViewerPage />} />
+                <Route path="/entrainement" element={<EntrainementPage />} />
                 <Route path="/abonnement" element={<SubscribePage />} />
               </Route>
 

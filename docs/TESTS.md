@@ -2,10 +2,10 @@
 
 | Niveau | Commande | Base |
 |---|---|---|
-| Backend (549 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
+| Backend (853 tests) | `cd backend && ENV=dev pytest` | SQLite (défaut) |
 | Backend sur **PostgreSQL** | `TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1/bacprep_test pytest` (ajouter `DB_SSLMODE=disable` si le serveur n'a pas SSL) | PostgreSQL (celui de la production) |
-| Frontend (vitest, 274 tests) | `cd frontend && npm test` | — |
-| **Bout en bout** (Chromium bureau + mobile, 624 contrôles) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
+| Frontend (vitest, 280 tests) | `cd frontend && npm test` | — |
+| **Bout en bout** (Chromium bureau + mobile, 652 contrôles) | `npm run build` puis `backend/scripts_dev/run_e2e.sh` | PostgreSQL vide |
 
 Le scénario de bout en bout (`backend/scripts_dev/e2e_playwright.py`) crée ses données par l'API puis
 parcourt l'interface : bascule FR/EN, catalogue regroupé, lecteur (KaTeX), paywall, abonnement,
@@ -22,6 +22,8 @@ Le scénario complet dépasse maintenant 10 minutes : on le coupe en **trois** p
 - `E2E_ONLY=t_a,t_b` : ne rejoue que ces scénarios (aussi pour le diagnostic) ;
 - `E2E_SKIP=t_a,t_b` : rejoue tout sauf ceux-là.
 
+**Typage** : `cd frontend && npx tsc -b` (ou `npm run build`, qui le lance). Attention : le `tsconfig.json` racine déclare `"files": []` et ne fait que référencer `tsconfig.app.json` ; `npx tsc --noEmit` seul ne vérifie RIEN.
+
 Lanceur d'une partie : `backend/scripts_dev/run_e2e_part.sh <port> <base> E2E_ONLY=…` (base neuve, faux LLM, serveur, Playwright ; voir son en-tête).
 Exemple (trois parties en parallèle, ports et bases distincts) :
 `(timeout 266 run_e2e_part.sh 8500 base1 E2E_ONLY=$P1 > p1.log &) ; (timeout 266 run_e2e_part.sh 8600 base2 E2E_ONLY=$P2 > p2.log &) ; (timeout 266 run_e2e_part.sh 8700 base3 E2E_ONLY=$P3 > p3.log &)`.
@@ -29,6 +31,7 @@ Pagination : `run_e2e_part.sh 8900 base5 SCRIPT=probe_pagination.py` (variables 
 un défaut pour vérifier que la sonde le détecte). Elle crée un sujet LONG (≈ 32 000 caractères : formules, tableau de 45 lignes, code de 70 lignes, citation haute, images haute et large)
 et, pour 6 tailles d'écran × 3 tailles de texte, vérifie en mode « Pages » : aucune ligne ni image hors de sa colonne, « Page n / N » = pages réellement occupées (y compris après le chargement
 des images), aucune page vide, Fin/Début, dérive du défilement. À rejouer après toute modification de `PagedContent.tsx` ou du CSS `.paged-flux`.
+Gabarits d'entraînement : `python scripts_dev/verif_gabarits.py 400` recalcule chaque réponse par SymPy ou énumération (dépendance de développement `sympy`) ; guide dans `docs/GABARITS.md`.
 Mesure de l'Atelier (hors CI, avec un vrai modèle et un enseignant) : `backend/scripts_dev/lot_atelier.py`, mode d'emploi dans `docs/MESURE_ATELIER.md`.
 Axe : `run_e2e_part.sh 8800 base4 SCRIPT=a11y_axe.py AXE_SEED=1 AXE_JS=/tmp/axe/node_modules/axe-core/axe.min.js`.
 Un appel d'outil est limité à 300 s : lancer les trois parties dans le MÊME appel, avec `timeout 268` chacune. Un `timeout` trop court
@@ -37,9 +40,9 @@ appel interrompu donne `ConnectError` : changer de port.
 
 - **Partie 1** (180 contrôles) : `t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons`
 - **Partie 2** (218 contrôles) : `t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_pages_mobile, t_flottants, t_en_tete_largeurs`
-- **Partie 3** (226 contrôles) : `t_menu_admin, t_plein_ecran_admin, t_description_image, t_atelier_exercices, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide, t_admin_mobile`
+- **Partie 3** (254 contrôles) : `t_menu_admin, t_plein_ecran_admin, t_description_image, t_atelier_exercices, t_entrainement, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide, t_admin_mobile`
 
-Total : **624**. Attention : certains scénarios dépendent de l'état laissé par le précédent (session connectée, page ouverte) ; ne pas les
+Total : **652**. Attention : certains scénarios dépendent de l'état laissé par le précédent (session connectée, page ouverte) ; ne pas les
 enchaîner dans un ordre différent de celui du fichier. La ligne fautive de chaque exception est affichée ; captures d'erreur dans
 `/tmp/shots/ERR-*.png`.
 
@@ -62,7 +65,7 @@ nouveau code dessus (`tests/test_migration.py` couvre le cas de la colonne `plan
 abonnement, profil, 5 onglets admin, éditeur « Texte et rendu », lecteur en mode pages, assistant d'épreuve, profil avec photo) en bureau et mobile et échoue sur toute violation d'impact
 « serious » ou « critical » (contraste, rôles ARIA, noms accessibles). Prérequis : serveur de test
 démarré, `npm i axe-core` (variable `AXE_JS`), et des données d'essai : celles de `e2e_playwright.py`, ou, sur une base **neuve**,
-`AXE_SEED=1` (le script les crée lui-même ; sans elles l'audit s'arrête au catalogue). Résultat actuel : **60/60** états sans violation grave
+`AXE_SEED=1` (le script les crée lui-même ; sans elles l'audit s'arrête au catalogue). Résultat actuel : **72/72** états sans violation grave
 (dont lecteur en immersion, console admin en plein écran, fenêtre d'invitation, pages À propos et Aide, guide administrateur).
 
 ## Ce que le bout en bout ne couvre pas

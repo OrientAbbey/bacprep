@@ -226,6 +226,13 @@
   fiche de relecture CSV (Excel français), une page `lot.html` aux formules rendues et la consigne de notation de l'enseignant ; reprise après interruption sans perdre les verdicts saisis. `analyser` compare les verdicts à la référence
   publiée, applique la règle du §8 (relire coûte-t-il moins que rédiger ?) et dit si les contrôles automatiques repèrent les brouillons rejetés. 21 tests (10 mutations vérifiées) ; page de lecture vérifiée dans Chromium ; ligne de commande essayée contre le faux serveur LLM.
   Mode d'emploi : `docs/MESURE_ATELIER.md`. **Jamais joué avec un vrai modèle.**
+- **Entraînement : gabarits d'exercices paramétrés** (05/11/2026, étape 3 de l'étude de génération gratuite) : page publique `/entrainement` (liste par matière et chapitre, exercice dont les valeurs changent à chaque variante, correction
+  détaillée chargée à part, graine dans l'adresse pour retrouver exactement la même variante, lien à copier, signalement d'une variante fautive pour les élèves connectés) et onglet admin « Exercices types » (contrôle automatique sur 100 variantes,
+  aperçu avec correction, validation, signalements à traiter). **Aucun code n'est exécuté** : un gabarit est un JSON lu par un évaluateur à liste blanche (fractions exactes, fonctions de mise en forme LaTeX, tirage déterministe par graine).
+  Seuls les gabarits **validés par un enseignant pour leur contenu actuel** sont publics (validation liée au hash : modifier le fichier la retire). 11 gabarits d'exemple (9 maths, 2 physique-chimie), chacun recalculé de façon indépendante par SymPy ou
+  par énumération (`scripts_dev/verif_gabarits.py`, 400 graines) ; 20 formules fausses injectées sont détectées. Données personnelles : signalements purgés à la suppression du compte et ajoutés à l'export. Le lien « Entraînement » de l'en-tête a
+  fait déborder l'en-tête de 7 px à 1024 px (détecté par `t_en_tete_largeurs`) : espacement resserré à cette largeur. 304 tests backend (cœur 206, exemples 67, routes 31), 6 vitest, scénario `t_entrainement` (28 contrôles), 12 états axe.
+  Guide : `docs/GABARITS.md`. **Exemples non validés par rapport au programme camerounais : livrés « À valider ».**
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

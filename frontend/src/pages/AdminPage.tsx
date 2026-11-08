@@ -10,6 +10,7 @@ import { AdminStats } from "../api/types";
 import { useToast } from "../components/Toast";
 import { useAuth } from "../auth/AuthProvider";
 import { EpreuvesPanel } from "./admin/EpreuvesPanel";
+import { GabaritsPanel } from "./admin/GabaritsPanel";
 import { ImportPanel } from "./admin/ImportPanel";
 import { JournalPanel } from "./admin/JournalPanel";
 import { NotificationsPanel } from "./admin/NotificationsPanel";
@@ -79,6 +80,7 @@ export function AdminPage() {
     const noms: Record<string, TranslationKey> = {
       epreuves: "adm.tab_exams",
       import: "adm.tab_import",
+      gabarits: "adm.tab_gabarits",
       sauvegardes: "adm_backup.sauvegardes",
       formules: "adm.tab_plans",
       parametres: "adm.parametres",
@@ -444,6 +446,8 @@ export function AdminPage() {
           <PlansPanel key={refreshKey} token={token} />
         ) : tab === "notifications" ? (
           <NotificationsPanel key={refreshKey} token={token} />
+        ) : tab === "gabarits" ? (
+          <GabaritsPanel key={refreshKey} token={token} />
         ) : tab === "signalements" ? (
           <SignalementsPanel key={refreshKey} token={token} />
         ) : tab === "journal" ? (

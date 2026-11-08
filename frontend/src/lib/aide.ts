@@ -30,6 +30,7 @@ export const AIDE_ADMIN: SectionAide[] = [
   { id: "epreuves", titre: "helpadm.epreuves.title", items: ["helpadm.epreuves.1", "helpadm.epreuves.2", "helpadm.epreuves.3", "helpadm.epreuves.4", "helpadm.epreuves.5", "helpadm.epreuves.6", "helpadm.epreuves.7", "helpadm.epreuves.8"], onglet: "epreuves" },
   { id: "import", titre: "helpadm.import.title", items: ["helpadm.import.1", "helpadm.import.2"], onglet: "import" },
   { id: "sauvegardes", titre: "helpadm.sauvegardes.title", items: ["helpadm.sauvegardes.1", "helpadm.sauvegardes.2"], onglet: "sauvegardes" },
+  { id: "gabarits", titre: "helpadm.gabarits.title", items: ["helpadm.gabarits.1", "helpadm.gabarits.2"], onglet: "gabarits" },
   { id: "formules", titre: "helpadm.formules.title", items: ["helpadm.formules.1"], onglet: "formules" },
   { id: "parametres", titre: "helpadm.parametres.title", items: ["helpadm.parametres.1"], onglet: "parametres" },
   { id: "notifications", titre: "helpadm.notifications.title", items: ["helpadm.notifications.1"], onglet: "notifications" },

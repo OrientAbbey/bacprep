@@ -14,11 +14,12 @@ export type OngletAdmin =
   | "journal"
   | "signalements"
   | "notifications"
-  | "formules";
+  | "formules"
+  | "gabarits";
 
 /** Sections du back-office regroupées par métier : 9 onglets à plat devenaient illisibles. */
 export const GROUPES: { titre: TranslationKey; onglets: OngletAdmin[] }[] = [
-  { titre: "adm.group_catalogue", onglets: ["epreuves", "import", "formules", "parametres"] },
+  { titre: "adm.group_catalogue", onglets: ["epreuves", "import", "gabarits", "formules", "parametres"] },
   { titre: "adm.group_community", onglets: ["utilisateurs", "signalements", "notifications"] },
   { titre: "adm.group_system", onglets: ["sauvegardes", "journal"] },
 ];

@@ -23,6 +23,7 @@ os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 # Les tests multiplient les logins admin : pas de rate-limit en test.
 os.environ["LOGIN_RATE_LIMIT"] = "0"
 os.environ["ASSISTANT_RATE_LIMIT"] = "0"
+os.environ["ENTRAINEMENT_RATE_LIMIT"] = "0"
 os.environ["AVATAR_RATE_LIMIT"] = "0"
 
 import json

@@ -36,6 +36,7 @@ from ..db_models import (
     NotificationReadORM,
     PaymentORM,
     SessionORM,
+    GabaritSignalementORM,
     SignalementORM,
     SubscriptionORM,
     UserORM,
@@ -662,6 +663,7 @@ def admin_supprimer_utilisateur(
     db.query(PaymentORM).filter(PaymentORM.user_id == u.id).delete()
     db.query(SubscriptionORM).filter(SubscriptionORM.user_id == u.id).delete()
     db.query(SignalementORM).filter(SignalementORM.user_id == u.id).delete()
+    db.query(GabaritSignalementORM).filter(GabaritSignalementORM.user_id == u.id).delete()
     db.query(NotificationReadORM).filter(NotificationReadORM.user_id == u.id).delete()
     db.delete(u)
     db.commit()

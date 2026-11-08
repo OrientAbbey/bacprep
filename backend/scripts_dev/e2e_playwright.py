@@ -1254,6 +1254,149 @@ def t_atelier_exercices(page: Page) -> None:
     boite.get_by_role("button", name="Fermer").click()
 
 
+def _connexion_admin_ui(page: Page) -> None:
+    """Session admin dans le navigateur (compte mock + jeton), onglet Épreuves ouvert."""
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    connexion_eleve(page, email=ADMIN_EMAIL, nom="Admin")
+    page.goto(f"{BASE}/admin")
+    page.locator("#admin-login-token").fill(ADMIN_TOKEN)
+    page.locator("#admin-login-token").press("Enter")
+    page.wait_for_selector("[role=tablist]")
+
+
+def t_entrainement(page: Page) -> None:
+    print("\n[8f] Entraînement : exercices paramétrés (liste vide, validation par l'enseignant, variantes, graine, correction, signalement)")
+    gid, titre = "derivee-polynome-degre-3", "Dériver un polynôme de degré 3 et trouver une tangente"
+    url_ex = f"{BASE}/entrainement?g={gid}"
+    c = httpx.Client(base_url=BASE, timeout=20)
+    c.post("/api/auth/mock-login", json={"email": ADMIN_EMAIL, "nom": "Admin"})
+    c.post("/api/admin/login", json={"token": ADMIN_TOKEN})
+    for g in c.get("/api/admin/gabarits").json()["gabarits"]:  # départ propre : aucune validation
+        c.delete(f"/api/admin/gabarits/{g['id']}/validation")
+
+    # 1. avant toute validation : rien n'est public
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    page.goto(f"{BASE}/entrainement")
+    page.get_by_role("heading", name="Entraînement", exact=True).wait_for()
+    page.get_by_text("Aucun exercice d'entraînement n'est encore disponible").wait_for()
+    check("avant validation : la page Entraînement est vide, rien n'est public", page.get_by_role("link", name=re.compile("^Faire cet exercice")).count() == 0)
+    page.goto(url_ex)
+    page.get_by_role("alert").wait_for()
+    check("un exercice non validé est introuvable (même avec son adresse)", "introuvable" in page.get_by_role("alert").inner_text())
+
+    # 2. l'enseignant relit, regarde le contrôle automatique, aperçoit une variante avec correction, valide
+    _connexion_admin_ui(page)
+    page.get_by_role("tab", name="Exercices types").click()
+    panel = page.locator("#admin-panel")
+    carte = panel.locator("li", has=page.get_by_role("heading", name=titre))
+    carte.wait_for()
+    nb = panel.get_by_text("À valider", exact=True).count()
+    check("onglet « Exercices types » : tous les exercices livrés sont « À valider »", nb >= 11 and panel.get_by_text("Validé", exact=True).count() == 0, str(nb))
+    check("contrôle automatique affiché pour chaque exercice (aucune erreur)", carte.get_by_text(re.compile("aucune erreur")).is_visible() and panel.get_by_text(re.compile("Contrôle automatique en échec")).count() == 0)
+    carte.get_by_role("button", name=re.compile("^Aperçu avec correction")).click()
+    carte.get_by_text(re.compile(r"Variante n° \d+")).wait_for()
+    check("aperçu : variante rendue (formules) avec réponses et méthode", carte.locator(".katex").count() > 5 and carte.get_by_text("Réponse").count() == 3 and carte.get_by_text("Méthode").count() == 3)
+    avant = carte.get_by_text(re.compile(r"Variante n° \d+")).inner_text()
+    carte.get_by_role("button", name="Autre variante").click()
+    page.wait_for_function("(a) => ![...document.querySelectorAll('#admin-panel li')].some(li => li.textContent.includes(a))", arg=avant, timeout=8000)
+    check("« Autre variante » montre une autre graine", carte.get_by_text(re.compile(r"Variante n° \d+")).inner_text() != avant)
+    carte.get_by_role("button", name="Valider pour les élèves").click()
+    carte.get_by_text("Validé", exact=True).wait_for()
+    check("validation : statut « Validé » et validateur affiché", carte.get_by_text(re.compile("Validé par admin@example.com")).is_visible())
+    check("après validation : « Retirer la validation » proposé, plus « Valider »", carte.get_by_role("button", name=re.compile("^Retirer la validation")).is_visible() and carte.get_by_role("button", name=re.compile("^Valider pour")).count() == 0)
+
+    # 3. l'élève (anonyme) : la liste, l'exercice, la graine dans l'adresse, la correction à la demande
+    page.context.clear_cookies()
+    page.goto(f"{BASE}/entrainement")
+    page.get_by_role("heading", name="Mathématiques").wait_for()
+    check("liste : seul l'exercice validé apparaît, classé par matière et chapitre", page.get_by_role("link", name=re.compile("^Faire cet exercice")).count() == 1 and page.get_by_role("heading", name="Dérivation").is_visible())
+    page.get_by_role("link", name=re.compile("^Faire cet exercice")).click()
+    page.wait_for_url(re.compile(r"graine=\d+"))
+    page.get_by_role("heading", name=titre).wait_for()
+    check("la graine est écrite dans l'adresse (même adresse = même exercice)", re.search(r"g=derivee-polynome-degre-3&graine=\d+", page.url) is not None)
+    check("exercice : formules rendues, 3 questions avec leur barème", page.locator("article .katex").count() > 3 and page.get_by_role("heading", name=re.compile(r"^Question \d")).count() == 3)
+    check("la correction n'est pas affichée d'emblée", page.get_by_text("Méthode", exact=True).count() == 0 and page.get_by_role("button", name="Voir la correction").is_visible())
+    page.get_by_role("button", name="Voir la correction").click()
+    page.get_by_text("Méthode", exact=True).first.wait_for()
+    check("« Voir la correction » : réponse et méthode pour chaque question", page.get_by_text("Réponse", exact=True).count() == 3 and page.get_by_text("Méthode", exact=True).count() == 3 and page.get_by_role("button", name="Masquer la correction").get_attribute("aria-pressed") == "true")
+    page.get_by_role("button", name="Masquer la correction").click()
+    check("« Masquer la correction » la cache de nouveau", page.get_by_text("Méthode", exact=True).count() == 0)
+    enonce1 = page.locator("article .prose-exam").first.inner_text()
+    url1 = page.url
+    page.get_by_role("button", name="Autre exercice").click()
+    page.wait_for_function("(u) => location.href !== u", arg=url1)
+    page.get_by_role("heading", name=titre).wait_for()
+    page.wait_for_function("(e) => { const el = document.querySelector('article .prose-exam'); return !!el && el.innerText !== e; }", arg=enonce1, timeout=8000)
+    check("« Autre exercice » : nouvelle graine, nouvel énoncé", page.url != url1 and page.locator("article .prose-exam").first.inner_text() != enonce1)
+    page.goto(url1)
+    page.get_by_role("heading", name=titre).wait_for()
+    check("rouvrir l'ancienne adresse redonne EXACTEMENT le même énoncé (graine)", page.locator("article .prose-exam").first.inner_text() == enonce1)
+    page.goto(f"{url_ex}&graine=42")
+    page.get_by_text("Variante n° 42").wait_for()
+    check("une graine donnée dans l'adresse est respectée (variante n° 42)", page.get_by_text("Variante n° 42").is_visible())
+    page.goto(f"{url_ex}&graine=abc")
+    page.wait_for_url(re.compile(r"graine=\d+"))
+    page.get_by_role("heading", name=titre).wait_for()
+    check("graine invalide dans l'adresse : le serveur en tire une, écrite dans l'adresse", re.search(r"graine=\d+$", page.url) is not None)
+    page.get_by_role("button", name="Copier le lien").click()
+    page.get_by_text(re.compile("Lien copié|Copie impossible")).first.wait_for()
+    check("« Copier le lien » : confirmation affichée", True)
+    page.goto(f"{BASE}/entrainement?g=inconnu")
+    page.get_by_role("alert").wait_for()
+    check("exercice inconnu : message clair et retour à la liste", "introuvable" in page.get_by_role("alert").inner_text() and page.get_by_role("link", name="Tous les exercices").is_visible())
+
+    # 4. mobile : pas de défilement horizontal, correction affichée
+    page.goto(f"{url_ex}&graine=7")
+    page.get_by_role("heading", name=titre).wait_for()
+    page.get_by_role("button", name="Voir la correction").click()
+    page.get_by_text("Méthode", exact=True).first.wait_for()
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(300)
+    check("mobile 390×844 : pas de défilement horizontal (énoncé et correction)", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+    # 5. signalement : connexion requise, puis une seule fois par variante
+    page.goto(f"{url_ex}&graine=42")
+    page.get_by_text("Variante n° 42").wait_for()
+    page.get_by_role("button", name="Signaler une erreur").click()
+    check("signalement sans compte : invitation à se connecter", page.get_by_text("Connecte-toi pour signaler une erreur.").is_visible() and page.get_by_role("link", name="Se connecter").is_visible())
+    connexion_eleve(page)
+    page.goto(f"{url_ex}&graine=42")
+    page.get_by_text("Variante n° 42").wait_for()
+    page.get_by_role("button", name="Signaler une erreur").click()
+    page.get_by_label("Décris le problème (facultatif)").fill("La tangente semble fausse dans cette variante")
+    page.get_by_role("button", name="Envoyer le signalement").click()
+    page.get_by_text("Merci, ton signalement a été transmis").wait_for()
+    check("signalement envoyé : remerciement affiché", True)
+    page.get_by_role("button", name="Signaler une erreur").click()
+    page.get_by_label("Décris le problème (facultatif)").fill("encore")
+    page.get_by_role("button", name="Envoyer le signalement").click()
+    page.get_by_text("Tu as déjà signalé cette variante").wait_for()
+    check("doublon : le serveur le refuse avec un message clair", True)
+
+    # 6. l'enseignant retrouve la variante exacte, traite le signalement, puis retire la validation
+    _connexion_admin_ui(page)
+    page.get_by_role("tab", name="Exercices types").click()
+    panel = page.locator("#admin-panel")
+    ligne = panel.get_by_text(f"{titre} · variante 42")
+    ligne.wait_for()
+    check("back-office : le signalement est listé avec son message et la graine", panel.get_by_text(re.compile("La tangente semble fausse")).is_visible() and panel.get_by_text(re.compile("1 signalement\\(s\\) ouvert\\(s\\)")).is_visible())
+    panel.get_by_role("button", name=re.compile("^Voir cette variante")).click()
+    panel.get_by_text("Variante n° 42").wait_for()
+    check("« Voir cette variante » ouvre exactement la variante signalée", panel.get_by_text("Variante n° 42").first.is_visible())
+    panel.get_by_role("button", name=re.compile("^Marquer traité")).click()
+    panel.get_by_text("Aucun signalement ouvert.").wait_for()
+    check("signalement marqué traité : la file est vide", True)
+    panel.locator("li", has=page.get_by_role("heading", name=titre)).get_by_role("button", name=re.compile("^Retirer la validation")).click()
+    panel.get_by_text("À valider", exact=True).first.wait_for()
+    page.context.clear_cookies()
+    page.goto(f"{BASE}/entrainement")
+    page.get_by_text("Aucun exercice d'entraînement n'est encore disponible").wait_for()
+    check("validation retirée : l'exercice disparaît aussitôt pour les élèves", page.get_by_role("link", name=re.compile("^Faire cet exercice")).count() == 0)
+
+
 def t_avatar(page: Page) -> None:
     print("\n[10] Photo de profil : envoi, affichage, refus, repli, suppression, vue admin")
     import os
@@ -2916,7 +3059,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nom, vp, scenarios in (
-            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_description_image, t_atelier_exercices, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide)),
+            ("BUREAU 1280×800", {"width": 1280, "height": 800}, (t_i18n_et_accueil, t_404, t_catalogue, t_lecteur, t_assistant_eleve, t_abonnement, t_profil, t_anglais, t_legal, t_admin, t_admin_listes, t_editeur_cote_a_cote, t_assistant_edition, t_assistant_memoire, t_assistant_brouillons, t_pages_admin, t_taille_texte, t_pages, t_pages_images, t_deux_colonnes, t_feuille_a4, t_immersion_lecteur, t_debordement, t_pincement, t_flottants, t_en_tete_largeurs, t_menu_admin, t_plein_ecran_admin, t_description_image, t_atelier_exercices, t_entrainement, t_avatar, t_avatar_limite, t_traduction_en, t_copie_eleve, t_chrono_son, t_chrono_son_auto, t_hors_ligne, t_invitation, t_echap_modales, t_aide)),
             ("MOBILE 390×844", {"width": 390, "height": 844}, (t_i18n_et_accueil, t_catalogue, t_pages_mobile, t_feuille_a4, t_immersion_lecteur, t_debordement, t_flottants, t_invitation, t_aide, t_admin_mobile)),
         ):
             print(f"\n=== {nom} ===")

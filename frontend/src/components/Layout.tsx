@@ -109,8 +109,9 @@ export function Layout({ children }: { children?: React.ReactNode }) {
             </button>
 
             {/* Navigation BUREAU (dès lg : en dessous, l'en-tête d'un compte admin n'y tient pas — le burger prend le relais) */}
-            <div className="hidden items-center gap-4 lg:flex">
+            <div className="hidden items-center gap-3 lg:flex xl:gap-4">
               <Link to="/" className="hover:text-ink">{t("nav.home")}</Link>
+              <Link to="/entrainement" className="hover:text-ink">{t("nav.training")}</Link>
               <Link to="/abonnement" className="hover:text-ink">{t("nav.subscription")}</Link>
               <Link to="/aide" className="hover:text-ink">{t("nav.help")}</Link>
               <button type="button" onClick={() => setInviteOpen(true)} title={t("invite.open")} className="flex items-center gap-1.5 hover:text-ink">
@@ -207,6 +208,7 @@ className="relative flex h-9 w-9 items-center justify-center rounded-full hover:
 
             <nav className="flex flex-col gap-1">
               <Link to="/" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.home")}</Link>
+              <Link to="/entrainement" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.training")}</Link>
               <Link to="/abonnement" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.subscription")}</Link>
               <Link to="/aide" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("nav.help")}</Link>
               <Link to="/a-propos" className="rounded-lg px-3 py-2.5 hover:bg-highlight-soft">{t("footer.about")}</Link>
