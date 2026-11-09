@@ -96,6 +96,32 @@ def test_mise_en_forme(expr, attendu):
     assert ev(expr) == attendu
 
 
+@pytest.mark.parametrize("expr,attendu", [
+    ("milliers(15000)", "15\u202f000"), ("milliers(500)", "500"), ("milliers(1234567)", "1\u202f234\u202f567"), ("milliers(-2000)", "-2\u202f000"), ("milliers(0)", "0"),
+    ("milliers_tex(15000)", "15\\,000"), ("milliers_tex(999)", "999"), ("milliers_tex(1000000)", "1\\,000\\,000"),
+    ("decimal(5/4)", "1{,}25"), ("decimal(3)", "3"), ("decimal(1/8)", "0{,}125"), ("decimal(-1/8)", "-0{,}125"), ("decimal(1/20)", "0{,}05"), ("decimal(14.625)", "14{,}625"),
+    ("decimal(0)", "0"), ("decimal(10)", "10"), ("decimal(7/2)", "3{,}5"), ("decimal(100/4)", "25"),
+    ('texte(0, "Mballa", "Fotso")', "Mballa"), ('texte(1, "Mballa", "Fotso")', "Fotso"), ('texte(a, "x", "y", "z")', "z"),
+])
+def test_milliers_decimal_texte(expr, attendu):
+    assert ev(expr, a=2) == attendu
+
+
+@pytest.mark.parametrize("mauvais", ["decimal(1/3)", "decimal(2/7)", "milliers(1/2)", "milliers_tex(0.5)", "texte(3, 'a', 'b', 'c')", "texte(-1, 'a', 'b')", "texte(0)", "texte(0, 1)",
+                                     "texte(1/2, 'a', 'b')", "texte('a', 'b')", "decimal(1/2**20)"])
+def test_milliers_decimal_texte_refus(mauvais):
+    with pytest.raises(g.GabaritError):
+        ev(mauvais)
+
+
+def test_les_classes_doivent_etre_des_codes_du_referentiel():
+    for ok in (["terminale"], ["1ere", "2nde"], ["3e"]):
+        g.Gabarit(faux(classes=ok))
+    for mauvais in (["première"], ["seconde"], ["Terminale"], ["terminale", "inconnue"], ["1ère"]):
+        with pytest.raises(g.GabaritError, match="codes inconnus"):
+            g.Gabarit(faux(classes=mauvais))
+
+
 def test_condition_si():
     assert ev('si(a > 2, "grand", "petit")', a=3) == "grand" and ev('si(a > 2, "grand", "petit")', a=1) == "petit"
     assert ev('si(a, "oui", "non")', a=0) == "non" and ev('si(a, "oui", "non")', a=5) == "oui"

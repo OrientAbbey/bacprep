@@ -233,6 +233,10 @@
   par énumération (`scripts_dev/verif_gabarits.py`, 400 graines) ; 20 formules fausses injectées sont détectées. Données personnelles : signalements purgés à la suppression du compte et ajoutés à l'export. Le lien « Entraînement » de l'en-tête a
   fait déborder l'en-tête de 7 px à 1024 px (détecté par `t_en_tete_largeurs`) : espacement resserré à cette largeur. 304 tests backend (cœur 206, exemples 67, routes 31), 6 vitest, scénario `t_entrainement` (28 contrôles), 12 états axe.
   Guide : `docs/GABARITS.md`. **Exemples non validés par rapport au programme camerounais : livrés « À valider ».**
+- **Entraînement : premier lot de gabarits en contexte camerounais** (05/11/2026) : 8 nouveaux gabarits (tontine à cotisation croissante, placement à intérêts composés, bénéfice maximal d'un commerçant, délégués de classe, moyenne
+  pondérée d'un bulletin, énergie électrique d'un appareil, concentration et dilution d'une solution de sel, chute libre dans un puits), soit 19 au total, tous recalculés de façon indépendante (SymPy ou énumération, 400 graines) ; 16 formules
+  fausses supplémentaires injectées sont détectées. Nouvelles fonctions de mise en forme : `texte(i, …)` (noms, villes, objets variables), `milliers` / `milliers_tex` (montants en FCFA), `decimal` (décimal exact). Les `classes` d'un gabarit sont
+  désormais vérifiées contre les codes du référentiel (les 11 gabarits précédents utilisaient du texte libre : corrigés). **Chapitres inspirés d'une liste de l'Afrique francophone, programme officiel camerounais non consulté ; livrés « À valider ».**
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

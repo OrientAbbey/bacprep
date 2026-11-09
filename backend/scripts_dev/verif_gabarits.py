@@ -118,6 +118,70 @@ def verifier(gab, graine: int) -> list[str]:
         egal("série", S["rs"], S["r1"] + S["r2"])
         egal("parallèle", S["rp"], 1 / (1 / S["r1"] + 1 / S["r2"]))
         egal("intensité", S["i"], S["u"] / (S["r1"] + S["r2"]))
+    elif gid == "tontine-cotisation-croissante":
+        k = sp.symbols("k", integer=True)
+        egal("u_n", S["un"], S["u1"] + (S["n"] - 1) * S["r"])
+        egal("total versé", S["total"], sp.summation(S["u1"] + (k - 1) * S["r"], (k, 1, S["n"])))
+        affiche(1, g._milliers_tex(env["un"])); affiche(2, g._milliers_tex(env["total"]))
+    elif gid == "placement-interets-composes":
+        q = 1 + sp.Rational(int(env["t"]), 100)
+        egal("raison", S["q"], q)
+        egal("capital après n années", S["cn"], S["c0"] * q ** S["n"])
+        egal("arrondi au franc", S["cn_arr"], sp.floor(S["c0"] * q ** S["n"] + sp.Rational(1, 2)))
+        affiche(0, g._decimal(env["q"])); affiche(2, g._milliers_tex(env["cn_arr"]))
+    elif gid == "benefice-maximal-commerce":
+        from sympy.calculus.util import maximum
+
+        B = -S["a"] * x**2 + S["b1"] * x - S["c"]
+        Bp = sp.diff(B, x)
+        if sp.Poly(Bp, x).all_coeffs() != [S["d1"], S["d0"]]:
+            erreurs.append("coefficients de B' différents")
+        if sp.solve(Bp, x) != [S["xs"]]:
+            erreurs.append("B'(x) = 0 n'a pas pour unique solution xs")
+        if not sp.diff(B, x, 2) < 0:
+            erreurs.append("B n'est pas concave")
+        egal("bénéfice maximal", S["bmax"], B.subs(x, S["xs"]))
+        egal("maximum sur [0 ; 2 xs]", S["bmax"], maximum(B, x, sp.Interval(0, 2 * S["xs"])))
+        affiche(2, g._milliers_tex(env["bfcfa"]))
+    elif gid == "delegues-classe-probabilites":
+        eleves = ["F"] * int(env["f"]) + ["G"] * int(env["g"])
+        paires = list(itertools.combinations(range(len(eleves)), 2))
+        deux_f = sum(1 for i, j in paires if eleves[i] == eleves[j] == "F")
+        une_de_chaque = sum(1 for i, j in paires if {eleves[i], eleves[j]} == {"F", "G"})
+        au_moins_une_f = sum(1 for i, j in paires if "F" in (eleves[i], eleves[j]))
+        egal("nombre de choix", S["pairs"], len(paires))
+        egal("deux filles", S["p2f"], sp.Rational(deux_f, len(paires)))
+        egal("un garçon et une fille", S["pfg"], sp.Rational(une_de_chaque, len(paires)))
+        egal("au moins une fille", S["pau"], sp.Rational(au_moins_une_f, len(paires)))
+        affiche(0, env["p2f"]); affiche(1, env["pfg"]); affiche(2, env["pau"])
+    elif gid == "moyenne-ponderee-bulletin":
+        coefs = [S["cm"], S["cf"], S["ca"], S["cs"]]
+        notes = [S["nm"], S["nf"], S["na"], S["ns"]]
+        pts = sum(c * n for c, n in zip(coefs, notes, strict=True))
+        egal("somme des coefficients", S["coefs"], sum(coefs))
+        egal("total pondéré", S["pts"], pts)
+        egal("moyenne", S["moy"], pts / sum(coefs))
+        affiche(1, g._decimal(env["pts"])); affiche(2, g._dec(env["moy"], Fraction(2)), "reponse")
+        if inst["corrections"][3]["reponse"].startswith("Oui") != (pts / sum(coefs) >= 10):
+            erreurs.append("verdict « la moyenne atteint 10 » faux")
+    elif gid == "facture-electricite-energie":
+        egal("énergie par jour (kWh)", S["ej"], S["pw"] * S["h"] / 1000)
+        egal("énergie sur 30 jours", S["em"], 30 * S["pw"] * S["h"] / 1000)
+        egal("coût", S["cout"], 30 * S["pw"] * S["h"] / 1000 * S["tarif"])
+        affiche(0, g._decimal(env["ej"])); affiche(2, g._milliers_tex(env["cout"]))
+    elif gid == "solution-nacl-concentration-dilution":
+        M = sp.Rational(117, 2)
+        egal("masse dissoute", S["m"], S["k"] * M)
+        egal("concentration", S["c"], S["k"] / (S["v"] / 1000))
+        egal("concentration après dilution", S["cf"], S["c"] * S["v0"] / S["v1"])
+        egal("conservation de la quantité de matière", S["c"] * S["v0"] / 1000, S["cf"] * S["v1"] / 1000)
+        affiche(0, g._decimal(env["m"])); affiche(1, g._decimal(env["c"])); affiche(2, g._decimal(env["cf"]))
+    elif gid == "chute-libre-puits":
+        tt = sp.symbols("tt")
+        egal("vitesse", S["v"], sp.integrate(10, (tt, 0, S["t"])))
+        egal("profondeur", S["h"], sp.integrate(10 * tt, (tt, 0, S["t"])))
+        egal("vitesse en km/h", S["vk"], S["v"] * sp.Rational(3600, 1000))
+        affiche(0, g._decimal(env["v"])); affiche(1, g._decimal(env["h"])); affiche(2, g._decimal(env["vk"]))
     else:
         erreurs.append("aucune vérification indépendante n'existe pour ce gabarit")
     return erreurs

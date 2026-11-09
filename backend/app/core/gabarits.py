@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .logging_config import get_logger
+from .referentiel import CLASSES_SECONDAIRE
 
 log = get_logger("gabarits")
 
@@ -41,6 +42,7 @@ MAX_TENTATIVES = 300
 MAX_VARIABLES = 16
 MAX_QUESTIONS = 12
 GRAINE_MAX = 2**31 - 1
+CODES_CLASSES = {c["code"] for c in CLASSES_SECONDAIRE}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 NOM_RE = re.compile(r"^[a-z][a-z0-9_]{0,15}$")
 SEGMENT_RE = re.compile(r"\{\{(.+?)\}\}", re.DOTALL)
@@ -173,11 +175,45 @@ NUMERIQUES: dict[str, Any] = {
     "racine": _racine, "arrondi": _arrondi, "comb": _comb, "fact": _fact,
     "est_carre": lambda x: Fraction(int(x >= 0 and x.denominator == 1 and math.isqrt(x.numerator) ** 2 == x.numerator)),
 }
+def _milliers(x: Fraction) -> str:
+    """Entier avec espace insécable fine entre les milliers, pour du TEXTE : 15000 → « 15 000 »."""
+    n = _entier(x, "milliers")
+    return ("-" if n < 0 else "") + f"{abs(n):,}".replace(",", "\u202f")
+
+
+def _milliers_tex(x: Fraction) -> str:
+    """Même chose DANS une formule LaTeX : 15000 → 15\\,000."""
+    n = _entier(x, "milliers_tex")
+    return ("-" if n < 0 else "") + f"{abs(n):,}".replace(",", "\\,")
+
+
+def _decimal(x: Fraction) -> str:
+    """Nombre décimal EXACT avec virgule française, sans zéros inutiles : 5/4 → 1{,}25 ; 3 → 3. Refuse un rationnel qui n'est pas décimal (1/3)."""
+    d = x.denominator
+    deux = cinq = 0
+    while d % 2 == 0:
+        d //= 2
+        deux += 1
+    while d % 5 == 0:
+        d //= 5
+        cinq += 1
+    if d != 1:
+        raise GabaritError("decimal : ce nombre n'a pas d'écriture décimale exacte")
+    chiffres = max(deux, cinq)
+    if chiffres > 8:
+        raise GabaritError("decimal : trop de décimales")
+    entier = abs(x.numerator) * 10**chiffres // x.denominator
+    texte = str(entier).rjust(chiffres + 1, "0")
+    avant, apres = (texte[:-chiffres], texte[-chiffres:]) if chiffres else (texte, "")
+    return ("-" if x < 0 else "") + avant + (("{,}" + apres) if apres else "")
+
+
 def _si(*_: Any) -> str:  # évaluée à part dans `_eval` (condition booléenne) ; l'entrée ici ne sert qu'à déclarer le nom
     raise GabaritError("si : appel invalide")
 
 
-FORMATS: dict[str, Any] = {"tex": _tex, "dec": _dec, "plus": _plus, "par": _par, "poly": _poly, "cplx": _cplx, "rac": _rac, "si": _si}
+FORMATS: dict[str, Any] = {"tex": _tex, "dec": _dec, "plus": _plus, "par": _par, "poly": _poly, "cplx": _cplx, "rac": _rac, "si": _si, "texte": _si,
+                           "milliers": _milliers, "milliers_tex": _milliers_tex, "decimal": _decimal}
 
 
 # --- Évaluateur à liste blanche ------------------------------------------------------------------------------------------
@@ -278,6 +314,10 @@ def _eval(n: ast.AST, env: dict[str, Fraction]) -> Any:
             if len(args) != 3 or not isinstance(args[1], str) or not isinstance(args[2], str):
                 raise GabaritError('si : si(condition, "texte si vrai", "texte sinon")')
             return Texte(args[1] if _verite(args[0]) else args[2])
+        if nom == "texte":  # texte(i, "a", "b", "c") : le i-ème texte (en partant de 0) — noms, objets, lieux variables
+            if len(args) < 2 or not all(isinstance(a, str) for a in args[1:]) or not isinstance(args[0], Fraction) or args[0].denominator != 1 or not 0 <= args[0] < len(args) - 1:
+                raise GabaritError('texte : texte(indice, "a", "b", …) avec 0 ≤ indice < nombre de textes')
+            return Texte(args[1 + args[0].numerator])
         try:
             if nom in FORMATS:
                 return Texte(FORMATS[nom](*(a if isinstance(a, str) else _num(a) for a in args)))
@@ -354,6 +394,9 @@ class Gabarit:
         if not isinstance(classes, list) or not classes or not all(isinstance(c, str) and c.strip() for c in classes):
             raise GabaritError("classes : liste non vide de textes")
         self.classes = [c.strip() for c in classes]
+        inconnues = [c for c in self.classes if c not in CODES_CLASSES]
+        if inconnues:
+            raise GabaritError(f"classes : codes inconnus du référentiel : {', '.join(inconnues)} (attendus : {', '.join(sorted(CODES_CLASSES))})")
         d = brut.get("difficulte", 1)
         if d not in (1, 2, 3) or isinstance(d, bool):
             raise GabaritError("difficulte : 1, 2 ou 3")
