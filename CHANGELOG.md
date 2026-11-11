@@ -237,6 +237,9 @@
   pondérée d'un bulletin, énergie électrique d'un appareil, concentration et dilution d'une solution de sel, chute libre dans un puits), soit 19 au total, tous recalculés de façon indépendante (SymPy ou énumération, 400 graines) ; 16 formules
   fausses supplémentaires injectées sont détectées. Nouvelles fonctions de mise en forme : `texte(i, …)` (noms, villes, objets variables), `milliers` / `milliers_tex` (montants en FCFA), `decimal` (décimal exact). Les `classes` d'un gabarit sont
   désormais vérifiées contre les codes du référentiel (les 11 gabarits précédents utilisaient du texte libre : corrigés). **Chapitres inspirés d'une liste de l'Afrique francophone, programme officiel camerounais non consulté ; livrés « À valider ».**
+- **Dossier de relecture des gabarits pour un enseignant** (05/11/2026) : `docs/RELECTURE_GABARITS.md` (guide sans jargon : quoi faire dans l'onglet Exercices types, colonnes de la fiche, ce que la machine a vérifié et ce qu'elle ne peut pas juger,
+  couverture actuelle par matière/chapitre/classe, 7 questions sur le programme officiel, les chapitres à ajouter, les conventions de notation, les figures) et `scripts_dev/fiche_gabarits.py` (fiche CSV pour Excel français, une ligne par
+  gabarit, décisions vides, tableau de couverture ; refuse des fichiers de gabarits invalides). Le chapitre « Dérivation » est renommé « Dérivabilité et étude de fonctions » (un seul libellé par notion). 8 tests (7 mutations vérifiées).
 
 ### Non réalisé (voir docs/DEPLOIEMENT_REVISION.md)
 - Paiement réel (volontairement repoussé).

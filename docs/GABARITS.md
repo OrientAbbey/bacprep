@@ -3,6 +3,8 @@
 Un **gabarit** est un exercice écrit une fois qui fabrique autant de **variantes** qu'on veut : les valeurs changent à chaque tirage, les réponses sont **calculées** (exactes, en
 fractions), et ça ne coûte aucun jeton d'IA. Les élèves les trouvent sur `/entrainement` ; l'équipe les gère dans l'onglet **Exercices types** du back-office.
 
+> **Pour l'enseignant qui relit et valide** : `docs/RELECTURE_GABARITS.md` (guide sans jargon, questions sur le programme officiel) et la fiche CSV générée par `python scripts_dev/fiche_gabarits.py fiche.csv`.
+
 ## Cycle de vie et garde-fous
 1. Le gabarit est un fichier JSON dans `backend/app/gabarits/<id>.json` (le nom du fichier est l'id). On l'écrit à la main ou avec l'aide d'une IA, et il passe par une relecture de code comme le reste.
 2. **Rien n'est exécuté** : formules, calculs et contraintes sont lus par un évaluateur à **liste blanche** (voir plus bas). Un gabarit écrit par une IA ne peut donc rien exécuter sur le serveur.

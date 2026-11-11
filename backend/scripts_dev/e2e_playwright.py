@@ -1311,7 +1311,7 @@ def t_entrainement(page: Page) -> None:
     page.context.clear_cookies()
     page.goto(f"{BASE}/entrainement")
     page.get_by_role("heading", name="Mathématiques").wait_for()
-    check("liste : seul l'exercice validé apparaît, classé par matière et chapitre", page.get_by_role("link", name=re.compile("^Faire cet exercice")).count() == 1 and page.get_by_role("heading", name="Dérivation").is_visible())
+    check("liste : seul l'exercice validé apparaît, classé par matière et chapitre", page.get_by_role("link", name=re.compile("^Faire cet exercice")).count() == 1 and page.get_by_role("heading", name="Dérivabilité et étude de fonctions").is_visible())
     page.get_by_role("link", name=re.compile("^Faire cet exercice")).click()
     page.wait_for_url(re.compile(r"graine=\d+"))
     page.get_by_role("heading", name=titre).wait_for()
