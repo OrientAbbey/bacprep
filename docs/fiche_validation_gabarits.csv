@@ -1,0 +1,20 @@
+﻿id;titre;matiere;classes;chapitre;difficulte;points;variantes_relues;programme;enonce;niveau;correction;decision;remarques
+integrale-polynome;Primitive et intégrale d'un polynôme de degré 2;Mathématiques;terminale;Calcul intégral;2;3;;;;;;;
+derivee-polynome-degre-3;Dériver un polynôme de degré 3 et trouver une tangente;Mathématiques;1ere, terminale;Dérivabilité et étude de fonctions;1;5;;;;;;;
+benefice-maximal-commerce;Bénéfice maximal d'un commerçant;Mathématiques;1ere, terminale;Dérivabilité et étude de fonctions;2;5;;;;;;;
+droite-deux-points;Droite passant par deux points;Mathématiques;2nde, 1ere;Géométrie analytique;1;5;;;;;;;
+limite-fraction-rationnelle;Limite d'une fraction rationnelle en +∞ et asymptote horizontale;Mathématiques;terminale;Limites de fonctions;2;3;;;;;;;
+nombres-complexes-produit-module;Nombres complexes : produit, conjugué et module;Mathématiques;terminale;Nombres complexes;2;4;;;;;;;
+delegues-classe-probabilites;Probabilités : le choix de deux délégués de classe;Mathématiques;1ere, terminale;Probabilités et dénombrement;2;5;;;;;;;
+probabilite-urne;Probabilités : tirages dans une urne;Mathématiques;1ere, terminale;Probabilités et dénombrement;2;5;;;;;;;
+moyenne-ponderee-bulletin;Moyenne pondérée d'un bulletin de notes;Mathématiques;3e, 2nde, 1ere;Statistiques;1;5;;;;;;;
+suite-arithmetique;Suite arithmétique : terme général, terme de rang n et somme;Mathématiques;1ere, terminale;Suites numériques;1;4;;;;;;;
+tontine-cotisation-croissante;Une tontine à cotisation croissante;Mathématiques;1ere, terminale;Suites numériques;1;5;;;;;;;
+suite-geometrique;Suite géométrique : terme général, terme de rang n et somme;Mathématiques;1ere, terminale;Suites numériques;2;4;;;;;;;
+placement-interets-composes;Un placement à intérêts composés;Mathématiques;1ere, terminale;Suites numériques;2;5;;;;;;;
+equation-second-degre-racines-entieres;Résoudre une équation du second degré;Mathématiques;1ere, terminale;Équations du second degré;1;3;;;;;;;
+chute-libre-puits;Chute libre d'une pierre dans un puits;Physique-Chimie;1ere, terminale;Chute libre;1;4;;;;;;;
+mouvement-rectiligne-uniformement-varie;Mouvement rectiligne uniformément varié : vitesse et distance;Physique-Chimie;1ere, terminale;Cinématique;1;4;;;;;;;
+solution-nacl-concentration-dilution;Concentration et dilution d'une solution de chlorure de sodium;Physique-Chimie;2nde, 1ere;Solutions aqueuses;1;4;;;;;;;
+association-resistances-loi-ohm;Association de deux résistances et loi d'Ohm;Physique-Chimie;1ere, terminale;Électricité;1;5;;;;;;;
+facture-electricite-energie;Énergie électrique et coût mensuel d'un appareil;Physique-Chimie;3e, 2nde;Énergie électrique;1;4;;;;;;;
