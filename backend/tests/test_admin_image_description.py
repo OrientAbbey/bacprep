@@ -29,6 +29,16 @@ def _url(eid: str, iid: str) -> str:
     return f"/api/admin/epreuves/{eid}/images/{iid}/description"
 
 
+def _metadonnees_persistantes(epreuve: dict) -> dict:
+    """Ignore les jetons d'URL régénérés à chaque lecture de l'épreuve."""
+    resultat = dict(epreuve)
+    resultat["assets"] = [
+        {cle: valeur for cle, valeur in asset.items() if cle != "url"}
+        for asset in epreuve.get("assets", [])
+    ]
+    return resultat
+
+
 def _fournisseurs(monkeypatch, gemini=None, groq=None):
     from app.core import assistant
 
@@ -62,7 +72,8 @@ def test_description_proposee_par_gemini_sans_rien_ecrire(admin, epreuve_gratuit
     assert len(vus["gemini"]) == 1 and len(vus["gemini"][0][1]) == 1  # UNE image jointe
     assert "DESCRIPTION DE FIGURE" in vus["gemini"][0][0] and "N'invente rien" in vus["gemini"][0][0]
     assert vus["groq"] == []  # Gemini a répondu : pas de second appel
-    assert admin.get(f"/api/admin/epreuves/{epreuve_gratuite}").json() == avant  # la proposition n'écrit RIEN dans l'épreuve
+    apres = admin.get(f"/api/admin/epreuves/{epreuve_gratuite}").json()
+    assert _metadonnees_persistantes(apres) == _metadonnees_persistantes(avant)  # la proposition n'écrit RIEN dans l'épreuve
 
 
 def test_repli_sur_groq_si_gemini_ne_repond_pas(admin, epreuve_gratuite, image_id, monkeypatch):
