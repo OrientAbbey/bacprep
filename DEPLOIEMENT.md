@@ -294,21 +294,27 @@ Les nouvelles variables sont déjà dans `render.yaml` (valeurs par défaut) ; s
    GitHub (Settings › Secrets › Actions). Variable GitHub facultative `APP_URL` si l'adresse change.
    Les exports s'accumulent dans le stockage objet : les supprimer depuis l'onglet « Sauvegardes » (Tigris
    gratuit : 5 Go).
-5. **Keep-alive Supabase** : le workflow `keepalive.yml` appelle `/api/health` chaque jour (SELECT 1).
-   Render, lui, interroge `/api/health/live` (sans base).
-6. **Anti-sommeil Render (UptimeRobot)** : le plan Render Free met `bacprep-web` en pause après
-   ~15 min sans requête, et ce réglage n'est pas désactivable. Un ping externe régulier est donc
-   nécessaire tant qu'on reste sur ce plan :
+   ⚠️ Un workflow planifié ne s'exécute que s'il est présent sur la **branche par défaut** du dépôt.
+   Si la branche par défaut est `main` et que `backup.yml` n'y existe pas, la sauvegarde ne tourne
+   jamais (aucun avertissement). Vérifier dans Actions que « Sauvegarde hebdomadaire » apparaît.
+5. **Keep-alive Supabase + Render (UptimeRobot)** : configurer le monitor sur `/api/health`
+   (qui exécute `SELECT 1`). Ce ping sert **aux deux** : il réveille Render et il maintient la base
+   Supabase active. Ne pas viser `/api/health/live` pour ce monitor : cette sonde ne touche pas la
+   base et ne peut donc pas empêcher la mise en pause de Supabase après 7 jours d'inactivité.
    - créer un compte gratuit sur <https://uptimerobot.com> (50 monitors, vérifications toutes les 5 min) ;
    - **Add New Monitor** → type `HTTP(S)`, nom `Bacprep — keep-alive` ;
-   - URL : `https://<votre-domaine>/api/health/live` (ou l'URL `onrender.com` du service) ;
-   - intervalle : **5 minutes** ; ne pas utiliser `/api/health` (qui fait un `SELECT 1` et
-     réveillerait la base à chaque ping) ;
-   - garder le workflow `keepalive.yml` quotidien : c'est lui qui empêche Supabase de se mettre
-     en pause après 7 jours d'inactivité.
-   Un redéploiement Render ou un réveil après une longue pause peut provoquer un faux positif
-   `Down` (démarrage à froid ~1 min) : prévoir un délai de grâce avant l'alerte e-mail.
+   - URL : `https://<votre-domaine>/api/health` (ou l'URL `onrender.com` du service) ;
+   - intervalle : **5 minutes** ; prévoir un délai de grâce de 2–3 min (démarrage à froid Render) ;
+   - garder aussi le workflow `keepalive.yml` quotidien comme seconde ceinture.
+   Render continue d'utiliser `/api/health/live` comme `healthCheckPath` : une base momentanément
+   injoignable ne doit pas provoquer un redémarrage en boucle de l'instance.
+   ⚠️ Comme pour la sauvegarde, `keepalive.yml` ne s'exécute que s'il est sur la branche par défaut ;
+   sans cela, seul UptimeRobot empêche la pause.
    Seul le passage au plan **Render Starter** (~7 $/mois) évite le ping externe.
+6. **Branche par défaut** : les crons GitHub (`keepalive.yml`, `backup.yml`) ne tournent que depuis
+   la branche par défaut. Si le travail est fusionné dans `refonte` mais que la branche par défaut
+   reste `main`, **aucun cron ne s'exécute**. Deux options : basculer la branche par défaut sur
+   `refonte` (Settings › Branches), ou recopier les deux workflows sur `main`.
 7. **Déploiement après CI** : `autoDeployTrigger: checksPass` ne s'applique qu'à un service géré par le
    Blueprint ; sinon, dans le tableau de bord : Settings › Build & Deploy › Auto-Deploy = « After CI Checks Pass ».
 8. **Journaux** : `LOG_FORMAT=json` (une ligne JSON par requête, sans IP ni corps ; identifiant dans `X-Request-ID`).
@@ -371,3 +377,39 @@ python -m app.scripts.importer --dir chemin/vers/dossier
 
 Les épreuves importées arrivent en **brouillon** : à relire dans le
 back-office puis publier.
+
+## Pannes typiques
+
+### Le déploiement Render échoue en boucle et le site ne répond plus
+
+Log caractéristique :
+
+```
+sqlalchemy.exc.OperationalError: ... FATAL: (ENOTFOUND) tenant/user postgres.<ref> not found
+ERROR: Application startup failed. Exiting.
+==> Instance ... restarted
+```
+
+Ce n'est **pas** une erreur de mot de passe : le projet Supabase est **en pause** (Free) ou
+l'organisation est sous **restrictions Fair Use** (quota dépassé). Le message du dashboard
+« This organization is currently under service restrictions » confirme le second cas.
+
+- Vérifier sur la page **Usage** de l'organisation quel quota est dépassé (base 500 Mo,
+  egress 5 Go, stockage 1 Go) ;
+- les restrictions ne sont levées **qu'au renouvellement du cycle** ou par un **upgrade Pro**
+  (le support ne les lève pas) ;
+- un projet Free en pause reste restaurable **1 an** : les données ne sont pas perdues ;
+- **dès que la base répond, faire un `pg_dump`** : le plan Free n'a aucune sauvegarde automatique,
+  et `backup.yml` ne sert à rien s'il n'a jamais tourné.
+
+### Render suspend le service pour dépassement de bande passante
+
+Le plan Hobby inclut **5 Go/mois**. Sans moyen de paiement enregistré, Render **suspend** le
+service jusqu'au mois suivant ; avec une carte, le dépassement est facturé **0,15 $/Go**
+(2,4 Go au-delà du quota ≈ 0,36 $). Pour éviter la récidive : mettre Cloudflare en proxy devant
+le service et cacher `/assets/*`.
+
+### Les workflows « Sauvegarde » / « Keep-alive » n'apparaissent pas dans Actions
+
+Ils ne sont pas sur la **branche par défaut** (`main`) : GitHub ne les enregistre pas.
+Voir le point 6 de la mise en service.
