@@ -748,10 +748,16 @@ class BanqueGenerationORM(Base):
     """Une épreuve composée pour un élève : les exercices retenus, dans
     l'ordre de l'épreuve, et les paramètres demandés.
 
-    `exercices_json` : liste d'identifiants d'exercices (l'ordre EST la
-    numérotation de l'épreuve et du corrigé, 4.j). La combinaison canonique
-    (multiensemble trié) sert à la garantie d'unicité par utilisateur (4.i) —
-    elle est recalculée à la lecture plutôt que stockée en double.
+    `exercices_json` : instantané des exercices retenus — identifiant, énoncé
+    et corrigé — dans l'ordre de l'épreuve (cet ordre EST la numérotation du
+    sujet et du corrigé, 4.j). L'instantané rend une épreuve déjà composée
+    lisible même si l'exercice est ensuite modifié ou supprimé de la banque.
+
+    `signature` : empreinte de la combinaison (multiensemble trié des
+    identifiants, JSON) qui porte la garantie d'unicité par utilisateur (4.i).
+    Elle est stockée pour que cette garantie ne force plus à relire
+    `exercices_json` — donc tout le texte de l'historique — à chaque
+    génération (incident egress Supabase de décembre 2026).
 
     Pas de FK vers `users` : l'historique doit survivre à la suppression d'un
     compte (audit technique), d'où un `user_id` en texte."""
@@ -763,6 +769,9 @@ class BanqueGenerationORM(Base):
     user_id = Column(String, nullable=False, index=True)
     params_json = Column(Text, nullable=False, default="{}")
     exercices_json = Column(Text, nullable=False, default="[]")
+    # NULL pour les générations antérieures à la colonne : elles ne participent
+    # plus à l'unicité (règle souple) mais restent lisibles et purgeables.
+    signature = Column(Text, nullable=True)
     created_at = Column(UTCDateTime, default=utc_now, index=True)
 
 

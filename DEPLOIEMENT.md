@@ -409,6 +409,22 @@ service jusqu'au mois suivant ; avec une carte, le dépassement est facturé **0
 (2,4 Go au-delà du quota ≈ 0,36 $). Pour éviter la récidive : mettre Cloudflare en proxy devant
 le service et cacher `/assets/*`.
 
+### Supabase signale un egress démesuré par rapport au trafic réel
+
+Décembre 2026 : **29,72 Go** d'egress base sur un cycle, alors que Render n'a servi que
+5,87 Go et que les fichiers sont sur Tigris (`STORAGE_ENDPOINT_URL=https://t3.storage.dev`).
+Cause : `POST /api/banque/generer` chargeait l'entité ORM complète de **toute** la banque
+d'exercices (`sujet` + `corrige`) à chaque génération, puis jetait ce texte ; `_history()`
+relisait de même l'instantané complet de toutes les épreuves passées de l'élève.
+
+Règles à conserver :
+
+- le **pool de tirage** ne lit que les métadonnées (`_lignes_pool`) ; le contenu des seuls
+  exercices tirés est chargé ensuite par `id IN (...)`, colonnes `sujet`/`corrige` seulement ;
+- l'unicité (4.i) s'appuie sur `banque_generations.signature`, jamais sur `exercices_json` ;
+- toute nouvelle route qui liste des lignes volumineuses (conversations IA, journaux de jobs)
+  doit paginer ou projeter les colonnes : le quota Free de 5 Go tombe vite.
+
 ### Les workflows « Sauvegarde » / « Keep-alive » n'apparaissent pas dans Actions
 
 Ils ne sont pas sur la **branche par défaut** (`main`) : GitHub ne les enregistre pas.

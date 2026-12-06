@@ -53,6 +53,9 @@ COLUMNS: dict[str, list[tuple[str, str]]] = {
     "payments": [
         ("monnaie", "VARCHAR(3) NOT NULL DEFAULT 'XAF'"),
     ],
+    "banque_generations": [
+        ("signature", "TEXT"),
+    ],
 }
 
 # Index déclarés dans l'ORM : `create_all` ne les pose pas sur une table déjà
