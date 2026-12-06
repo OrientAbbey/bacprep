@@ -10,6 +10,7 @@ import os
 import random
 import uuid
 from datetime import timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -182,21 +183,30 @@ def _purger_historique(db: Session, now) -> None:
 
 
 def _history(db: Session, user_id: str) -> set[tuple[str, ...]]:
+    """Combinaisons déjà composées pour cet élève (garantie d'unicité 4.i).
+
+    Ne lit que l'empreinte `signature` : relire `exercices_json` faisait
+    transiter l'énoncé ET le corrigé de toutes les générations passées à
+    chaque nouvelle génération, soit des dizaines de Mo d'egress PostgreSQL
+    par élève actif (incident egress Supabase de décembre 2026). Les
+    générations antérieures à la colonne n'ont pas d'empreinte : elles sortent
+    de l'unicité (règle souple) sans empêcher leur lecture.
+    """
     result: set[tuple[str, ...]] = set()
     for (raw,) in (
-        db.query(BanqueGenerationORM.exercices_json)
-        .filter(BanqueGenerationORM.user_id == user_id)
+        db.query(BanqueGenerationORM.signature)
+        .filter(
+            BanqueGenerationORM.user_id == user_id,
+            BanqueGenerationORM.signature.isnot(None),
+        )
         .all()
     ):
         try:
             values = json.loads(raw)
         except (TypeError, json.JSONDecodeError):
             continue
-        if not isinstance(values, list):
-            continue
-        ids = [value["id"] if isinstance(value, dict) and isinstance(value.get("id"), str) else value
-               for value in values if isinstance(value, str) or (isinstance(value, dict) and isinstance(value.get("id"), str))]
-        result.add(canonique(ids))
+        if isinstance(values, list):
+            result.add(tuple(values))
     return result
 
 
@@ -278,7 +288,7 @@ def _access_granted(db: Session, user_id: str, parametres: GenerationIn) -> bool
     return bool(_series_accessibles(db, user_id, parametres))
 
 
-def _to_exercice(row: BanqueExerciceORM) -> ExerciceBanque:
+def _to_exercice(row: Any) -> ExerciceBanque:
     return ExerciceBanque(
         id=row.id,
         partie_id=row.partie_id,
@@ -289,6 +299,35 @@ def _to_exercice(row: BanqueExerciceORM) -> ExerciceBanque:
         niveau=row.niveau_intrinseque,
         tag_examen=row.tag_examen,
     )
+
+
+# Métadonnées strictement nécessaires au tirage. Charger l'entité ORM complète
+# ramenait `sujet` et `corrige` de TOUTE la banque à chaque génération : ces
+# textes étaient ensuite jetés, mais représentaient des dizaines de Mo
+# d'egress PostgreSQL par génération (incident egress Supabase de décembre 2026).
+_COLONNES_POOL = (
+    BanqueExerciceORM.id,
+    BanqueExerciceORM.partie_id,
+    BanqueExerciceORM.classes_json,
+    BanqueExerciceORM.matieres_json,
+    BanqueExerciceORM.series_json,
+    BanqueExerciceORM.session,
+    BanqueExerciceORM.niveau_intrinseque,
+    BanqueExerciceORM.tag_examen,
+)
+
+
+def _lignes_pool(db: Session) -> list[Any]:
+    """Lignes du pool de tirage, sans le contenu rédactionnel des exercices."""
+    return (
+        db.query(*_COLONNES_POOL)
+        .filter(BanqueExerciceORM.actif.is_(True))
+        .all()
+    )
+
+
+def _pool(db: Session) -> list[ExerciceBanque]:
+    return [_to_exercice(row) for row in _lignes_pool(db)]
 
 
 def _generation_response(row: BanqueGenerationORM, db: Session, *, corrige: bool) -> dict:
@@ -303,7 +342,16 @@ def _generation_response(row: BanqueGenerationORM, db: Session, *, corrige: bool
         raise HTTPException(404, "Épreuve introuvable")
     if saved and isinstance(saved[0], str):
         ids = [value for value in saved if isinstance(value, str)]
-        rows = {r.id: r for r in db.query(BanqueExerciceORM).filter(BanqueExerciceORM.id.in_(ids)).all()}
+        rows = {
+            r.id: r
+            for r in db.query(
+                BanqueExerciceORM.id,
+                BanqueExerciceORM.sujet,
+                BanqueExerciceORM.corrige,
+            )
+            .filter(BanqueExerciceORM.id.in_(ids))
+            .all()
+        }
         saved = [{"id": eid, "sujet": rows[eid].sujet, "corrige": rows[eid].corrige} for eid in ids if eid in rows]
     if any(not isinstance(item, dict) or not isinstance(item.get("sujet"), str) or not isinstance(item.get("corrige"), str) for item in saved):
         raise HTTPException(404, "Épreuve introuvable")
@@ -397,8 +445,7 @@ def generer_epreuve(
     now = utc_now()
     _purger_historique(db, now)
     historique = _history(db, user.id)
-    rows = db.query(BanqueExerciceORM).filter(BanqueExerciceORM.actif.is_(True)).all()
-    pool = [_to_exercice(row) for row in rows]
+    pool = _pool(db)
     if params.serie is None:
         series_accessibles = set(_series_accessibles(db, user.id, payload))
         # No selected specialty is not an unrestricted pass: common exercises
@@ -413,9 +460,23 @@ def generer_epreuve(
     tires, events = generer(pool, params, random.Random(), historique, MAX_TENTATIVES)
     generation_id = uuid.uuid4().hex
     params_json = _parametres_out(params)
-    content_by_id = {row.id: row for row in rows}
+    ids_tires = [ex.id for ex in tires]
+    contenu_by_id = {
+        row.id: row
+        for row in db.query(
+            BanqueExerciceORM.id,
+            BanqueExerciceORM.sujet,
+            BanqueExerciceORM.corrige,
+        )
+        .filter(BanqueExerciceORM.id.in_(ids_tires))
+        .all()
+    }
     snapshot = [
-        {"id": ex.id, "sujet": content_by_id[ex.id].sujet, "corrige": content_by_id[ex.id].corrige}
+        {
+            "id": ex.id,
+            "sujet": contenu_by_id[ex.id].sujet,
+            "corrige": contenu_by_id[ex.id].corrige,
+        }
         for ex in tires
     ]
     generation = BanqueGenerationORM(
@@ -423,6 +484,7 @@ def generer_epreuve(
         user_id=user.id,
         params_json=json.dumps(params_json, ensure_ascii=False),
         exercices_json=json.dumps(snapshot, ensure_ascii=False),
+        signature=json.dumps(list(canonique(ids_tires)), ensure_ascii=False),
         created_at=now,
     )
     db.add(generation)

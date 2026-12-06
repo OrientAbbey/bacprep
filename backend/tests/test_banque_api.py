@@ -331,3 +331,73 @@ def test_specialite_facultative_accepte_absence(eleve, db):
         "matiere": subject, "classe": classe, "sequence": 1, "mode": "sequence", "difficulte": "Moyen",
     })
     assert response.status_code == 200, response.text
+
+
+def test_pool_ne_charge_pas_le_contenu_des_exercices(db):
+    """Régression egress (incident Supabase, décembre 2026) : le tirage ne doit
+    lire que les métadonnées du pool, jamais l'énoncé ni le corrigé de toute la
+    banque à chaque génération."""
+    from app.domains.banque.api import _lignes_pool, _pool
+
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+
+    lignes = _lignes_pool(db)
+    assert lignes, "le pool doit contenir les exercices actifs"
+    colonnes = set(lignes[0]._mapping)
+    assert {"id", "partie_id", "session", "niveau_intrinseque", "tag_examen"} <= colonnes
+    assert "sujet" not in colonnes
+    assert "corrige" not in colonnes
+
+    pool = _pool(db)
+    assert any(subject in exercice.matieres for exercice in pool)
+
+
+def test_generation_ancienne_lisible_avec_seulement_les_identifiants(eleve, db):
+    """Les générations antérieures à l'instantané ne stockent que des
+    identifiants : la lecture ne doit ramener que `sujet`/`corrige` des
+    exercices concernés, pas l'entité complète."""
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+    rows = (
+        db.query(BanqueExerciceORM.id)
+        .filter(BanqueExerciceORM.matieres_json.contains(subject))
+        .order_by(BanqueExerciceORM.id)
+        .limit(2)
+        .all()
+    )
+    ids = [row.id for row in rows]
+    generation = BanqueGenerationORM(
+        user_id=user.id,
+        params_json="{}",
+        exercices_json=json.dumps(ids),
+    )
+    db.add(generation)
+    db.commit()
+
+    response = eleve.get(f"/api/banque/generations/{generation.id}")
+    assert response.status_code == 200, response.text
+    contenus = [item["contenu"] for item in response.json()["exercices"]]
+    assert len(contenus) == len(ids)
+    assert all(contenu.startswith("Sujet") for contenu in contenus)
+
+
+def test_generation_stocke_une_empreinte_au_lieu_de_relire_l_historique(eleve, db):
+    """L'unicité (4.i) s'appuie sur `signature` : relire `exercices_json` de
+    tout l'historique ferait transiter le texte complet des épreuves passées à
+    chaque génération."""
+    from app.domains.banque.api import _history
+    from app.domains.banque.generation import canonique
+
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+
+    response = eleve.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1, "mode": "sequence", "difficulte": "Moyen",
+    })
+    assert response.status_code == 200, response.text
+
+    generation = db.get(BanqueGenerationORM, response.json()["generation_id"])
+    tires = [item["id"] for item in json.loads(generation.exercices_json)]
+    assert tuple(json.loads(generation.signature)) == canonique(tires)
+    assert canonique(tires) in _history(db, user.id)
