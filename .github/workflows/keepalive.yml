@@ -1,8 +1,10 @@
 name: Keep-alive
 # Appelle /api/health (SELECT 1 en base) chaque jour : l'activité évite la mise
 # en pause du projet Supabase gratuit (inactif 1 semaine). Render est maintenu
-# éveillé séparément par UptimeRobot (ping /api/health/live toutes les 5 min) :
-# son plan Free se met en pause après ~15 min sans requête.
+# éveillé séparément par UptimeRobot, qui doit viser /api/health (avec base)
+# toutes les 5 min : /api/health/live ne toucherait pas Supabase.
+# ATTENTION : un workflow planifié ne s'exécute que s'il est présent sur la
+# branche par défaut du dépôt (aujourd'hui main) ; sinon il est ignoré.
 on:
   schedule:
     - cron: "17 6 * * *"

@@ -2,6 +2,8 @@ name: Sauvegarde hebdomadaire
 # Déclenche l'export habituel de l'application (vers le stockage objet configuré,
 # Tigris en production) — Render gratuit n'a pas de cron. Secrets requis :
 #   CRON_TOKEN (= variable CRON_TOKEN de Render) ; variable APP_URL facultative.
+# ATTENTION : un workflow planifié ne s'exécute que s'il est présent sur la
+# branche par défaut du dépôt (aujourd'hui main) ; sinon aucun backup n'a lieu.
 on:
   schedule:
     - cron: "30 3 * * 0"   # dimanche 03:30 UTC
