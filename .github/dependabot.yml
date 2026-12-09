@@ -1,5 +1,31 @@
 version: 2
 updates:
-  - { package-ecosystem: pip, directory: /backend, schedule: { interval: monthly } }
-  - { package-ecosystem: npm, directory: /frontend, schedule: { interval: monthly } }
-  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly } }
+  # Regroupe les mises a jour mineures et correctives : une seule PR par
+  # ecosysteme et par mois. Les majeures restent isolees pour etre relues.
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      backend-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      frontend-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
