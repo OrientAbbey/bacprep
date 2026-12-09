@@ -18,6 +18,6 @@ Pillow<=13.0.0,>=13.0.0
 # (ModuleNotFoundError: No module named 'psycopg'). L'extra [binary] fournit
 # les extensions compilées sans compiler à la volée.
 psycopg[binary]>=3.3.6,<=3.999.999
-python-multipart>=0.0.32,<=0.0.999
+python-multipart>=0.0.34,<=0.0.999
 PyYAML>=6.0.3,<=6.999.999
 boto3>=1.44.19,<=1.999.999
