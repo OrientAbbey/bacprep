@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, refonte]
+    branches: [main]
   pull_request:
 env:
   FILE_URL_SECRET: ci-secret-ci-secret-ci-secret-ci-0
