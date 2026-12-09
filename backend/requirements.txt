@@ -6,7 +6,7 @@
 # que Starlette (TestClient) exige désormais. pytest et ruff vivent dans requirements-dev.txt.
 requests>=2.34.2,<=2.999.999
 fastapi>=0.142.2,<=0.142.999
-uvicorn[standard]>=0.54.0,<=0.54.999
+uvicorn[standard]<=0.55.0,>=0.55.0
 SQLAlchemy>=2.1.3,<=2.999.999
 pydantic>=2.13.5,<=2.999.999
 httpx2>=2.13.1,<=2.999.999
