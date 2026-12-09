@@ -294,9 +294,8 @@ Les nouvelles variables sont déjà dans `render.yaml` (valeurs par défaut) ; s
    GitHub (Settings › Secrets › Actions). Variable GitHub facultative `APP_URL` si l'adresse change.
    Les exports s'accumulent dans le stockage objet : les supprimer depuis l'onglet « Sauvegardes » (Tigris
    gratuit : 5 Go).
-   ⚠️ Un workflow planifié ne s'exécute que s'il est présent sur la **branche par défaut** du dépôt.
-   Si la branche par défaut est `main` et que `backup.yml` n'y existe pas, la sauvegarde ne tourne
-   jamais (aucun avertissement). Vérifier dans Actions que « Sauvegarde hebdomadaire » apparaît.
+   ✅ Depuis le 9/12/2026, `main` est la branche par défaut **et** contient `backup.yml` : le workflow
+   s'exécute donc automatiquement. Vérifier dans Actions que « Sauvegarde hebdomadaire » apparaît.
 5. **Keep-alive Supabase + Render (UptimeRobot)** : configurer le monitor sur `/api/health`
    (qui exécute `SELECT 1`). Ce ping sert **aux deux** : il réveille Render et il maintient la base
    Supabase active. Ne pas viser `/api/health/live` pour ce monitor : cette sonde ne touche pas la
@@ -308,13 +307,13 @@ Les nouvelles variables sont déjà dans `render.yaml` (valeurs par défaut) ; s
    - garder aussi le workflow `keepalive.yml` quotidien comme seconde ceinture.
    Render continue d'utiliser `/api/health/live` comme `healthCheckPath` : une base momentanément
    injoignable ne doit pas provoquer un redémarrage en boucle de l'instance.
-   ⚠️ Comme pour la sauvegarde, `keepalive.yml` ne s'exécute que s'il est sur la branche par défaut ;
-   sans cela, seul UptimeRobot empêche la pause.
+   ✅ `keepalive.yml` est sur `main` (branche par défaut), il s'exécute donc ; UptimeRobot reste la
+   seconde ceinture.
    Seul le passage au plan **Render Starter** (~7 $/mois) évite le ping externe.
-6. **Branche par défaut** : les crons GitHub (`keepalive.yml`, `backup.yml`) ne tournent que depuis
-   la branche par défaut. Si le travail est fusionné dans `refonte` mais que la branche par défaut
-   reste `main`, **aucun cron ne s'exécute**. Deux options : basculer la branche par défaut sur
-   `refonte` (Settings › Branches), ou recopier les deux workflows sur `main`.
+6. **Branche unique `main`** : depuis le 9/12/2026, `refonte` a été fusionnée dans `main`
+   (fast-forward, contenu identique) puis supprimée. `main` est la branche par défaut et la seule
+   branche de travail : créer les futures branches depuis `main` et ouvrir les PR vers `main`.
+   Les crons GitHub (`keepalive.yml`, `backup.yml`) s'exécutent donc depuis la branche par défaut.
 7. **Déploiement après CI** : `autoDeployTrigger: checksPass` ne s'applique qu'à un service géré par le
    Blueprint ; sinon, dans le tableau de bord : Settings › Build & Deploy › Auto-Deploy = « After CI Checks Pass ».
 8. **Journaux** : `LOG_FORMAT=json` (une ligne JSON par requête, sans IP ni corps ; identifiant dans `X-Request-ID`).
