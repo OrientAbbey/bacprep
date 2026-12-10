@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
 from ..db import LOGS_DIR
@@ -15,23 +16,35 @@ BACKUP_COUNT = 5
 
 
 class JsonFormatter(logging.Formatter):
-    """Une ligne JSON par évènement (LOG_FORMAT=json) : exploitable par les outils
-    de logs de Render. Les champs passés via `extra={...}` sont ajoutés tels quels."""
+    """Une ligne JSON par évènement (LOG_FORMAT=json), au format attendu par les
+    log explorers : `timestamp`, `level`, `message`, plus les champs structurés
+    passés via `extra={...}`.
+
+    Les noms sont ceux que Render (et la plupart des agrégateurs) reconnaissent ;
+    sans `level`, Render classe toute ligne en INFO et n'affiche que le JSON brut."""
 
     _STD = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime", "taskName"}
 
+    @staticmethod
+    def _horodatage(record: logging.LogRecord) -> str:
+        """ISO 8601 UTC avec millisecondes (`2026-12-09T15:08:13.123Z`), lisible
+        par les log explorers et comparable entre instances."""
+        moment = datetime.fromtimestamp(record.created, tz=timezone.utc)
+        return f"{moment:%Y-%m-%dT%H:%M:%S}.{moment.microsecond // 1000:03d}Z"
+
     def format(self, record: logging.LogRecord) -> str:
-        """Formate un enregistrement logging en une ligne JSON (horodatage, niveau, logger, message et champs structurés)."""
+        """Formate un enregistrement logging en une ligne JSON (horodatage UTC, niveau, logger, message et champs structurés)."""
         d = {
-            "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
-            "niveau": record.levelname,
+            "timestamp": self._horodatage(record),
+            "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
         }
         d.update({k: v for k, v in record.__dict__.items() if k not in self._STD and not k.startswith("_")})
         if record.exc_info:
             d["exception"] = self.formatException(record.exc_info)
-        return json.dumps(d, ensure_ascii=False, default=str)
+        # Séparateurs compacts : les journaux Render sont facturés au volume.
+        return json.dumps(d, ensure_ascii=False, default=str, separators=(",", ":"))
 
 
 def log_json_actif() -> bool:

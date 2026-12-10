@@ -49,13 +49,19 @@ def test_cron_lance_un_export_trace_et_limite(client, monkeypatch, db):
 
 
 def test_formateur_json_une_ligne_valide_avec_champs_extra():
+    import re
+
     from app.core.logging_config import JsonFormatter
 
     rec = logging.LogRecord("bacprep.requete", logging.INFO, __file__, 1, "requête", None, None)
-    rec.methode, rec.statut, rec.duree_ms = "GET", 200, 12
-    d = json.loads(JsonFormatter().format(rec))
-    assert d["niveau"] == "INFO" and d["message"] == "requête" and d["statut"] == 200 and d["duree_ms"] == 12
-    assert "ts" in d and "\n" not in JsonFormatter().format(rec)
+    rec.method, rec.status_code, rec.duration_ms = "GET", 200, 12
+    ligne = JsonFormatter().format(rec)
+    d = json.loads(ligne)
+    # Clés standards attendues par Render (level → sévérité, timestamp → date).
+    assert d["level"] == "INFO" and d["message"] == "requête"
+    assert d["status_code"] == 200 and d["duration_ms"] == 12
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", d["timestamp"])
+    assert "\n" not in ligne and '": "' not in ligne  # un seul objet, compact
 
 
 def test_formateur_json_exception():
@@ -78,7 +84,7 @@ def test_journal_requete_json_sans_donnees_personnelles(client, monkeypatch, cap
         r = client.get("/api/pricing?secret=secretxyz", headers={"X-Forwarded-For": "1.2.3.4"})
     assert r.headers.get("X-Request-ID")
     recs = [x for x in caplog.records if x.name == "bacprep.requete"]
-    assert recs and recs[-1].chemin == "/api/pricing" and recs[-1].statut == 200
+    assert recs and recs[-1].path == "/api/pricing" and recs[-1].status_code == 200
     texte = json.dumps({k: str(v) for k, v in recs[-1].__dict__.items()})
     assert "secretxyz" not in texte and "1.2.3.4" not in texte  # ni requête, ni IP
     monkeypatch.delenv("LOG_FORMAT")

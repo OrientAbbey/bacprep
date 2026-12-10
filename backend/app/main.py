@@ -452,9 +452,11 @@ _CSP = (
 @app.middleware("http")
 async def journal_requete(request: Request, call_next):
     """Mode LOG_FORMAT=json : une ligne par requête (méthode, chemin, statut,
-    durée, identifiant de requête). Ni IP, ni requête, ni corps : pas de donnée
-    personnelle dans les journaux. L'identifiant revient dans `X-Request-ID`
-    pour relier un signalement d'erreur à sa ligne de log."""
+    durée, identifiant de requête). Les clés (`method`, `path`, `status_code`,
+    `request_id`, `duration_ms`) sont celles filtrées par le log explorer de
+    Render. Ni IP, ni requête, ni corps : pas de donnée personnelle dans les
+    journaux. L'identifiant revient dans `X-Request-ID` pour relier un
+    signalement d'erreur à sa ligne de log."""
     if not log_json_actif():
         return await call_next(request)
     import secrets
@@ -473,7 +475,7 @@ async def journal_requete(request: Request, call_next):
         if not (chemin.startswith("/assets/") or chemin == "/api/admin/heartbeat"):
             logging.getLogger("bacprep.requete").info(
                 "requête",
-                extra={"requete_id": rid, "methode": request.method, "chemin": chemin, "statut": statut, "duree_ms": round((time.perf_counter() - debut) * 1000)},
+                extra={"request_id": rid, "method": request.method, "path": chemin, "status_code": statut, "duration_ms": round((time.perf_counter() - debut) * 1000)},
             )
 
 

@@ -317,6 +317,8 @@ Les nouvelles variables sont déjà dans `render.yaml` (valeurs par défaut) ; s
 7. **Déploiement après CI** : `autoDeployTrigger: checksPass` ne s'applique qu'à un service géré par le
    Blueprint ; sinon, dans le tableau de bord : Settings › Build & Deploy › Auto-Deploy = « After CI Checks Pass ».
 8. **Journaux** : `LOG_FORMAT=json` (une ligne JSON par requête, sans IP ni corps ; identifiant dans `X-Request-ID`).
+   Les clés sont celles que Render exploite : `timestamp` (UTC, millisecondes), `level` (mappé en sévérité),
+   `message`, `method`, `path`, `status_code`, `request_id`, `duration_ms`.
 9. **Pilote PostgreSQL** : l'application utilise `psycopg` v3 (SQLAlchemy 2.1 le choisit pour `postgresql://`). Toute forme
    d'URL (`postgresql://`, `postgres://`, `postgresql+psycopg2://`) est acceptée et convertie ; les requêtes préparées sont
    désactivées pour le pooler « transaction » de Supabase (port 6543).
