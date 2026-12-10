@@ -48,6 +48,7 @@ describe("libelleMouvementAK", () => {
     expect(libelleMouvementAK("connexion_j7plus")).toBe("Récompense de connexion — jour 7+");
     expect(libelleMouvementAK("achat:abc123")).toBe("Achat d'un abonnement");
     expect(libelleMouvementAK("ajustement_admin")).toBe("Ajustement de l'équipe");
+    expect(libelleMouvementAK("generation_epreuve")).toBe("Génération d'une épreuve");
   });
   it("affiche le motif tel quel s'il est inconnu (nouvelle règle serveur)", () => {
     expect(libelleMouvementAK("prime_parrainage")).toBe("prime_parrainage");
@@ -57,6 +58,7 @@ describe("libelleMouvementAK", () => {
     expect(libelleMouvementAK("connexion_j1")).toBe("Sign-in reward — day 1");
     expect(libelleMouvementAK("achat:x")).toBe("Subscription purchase");
     expect(libelleMouvementAK("ajustement_admin")).toBe("Team adjustment");
+    expect(libelleMouvementAK("generation_epreuve")).toBe("Exam generation");
     setLang("fr");
   });
 });

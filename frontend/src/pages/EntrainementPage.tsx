@@ -3,9 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { BanqueDifficulte, BanqueGenerationInput, BanqueGenerationOutput, BanqueMode } from "../api/types";
+import type { BanqueDifficulte, BanqueGenerationInput, BanqueGenerationOutput, BanqueMode, BanqueOptions } from "../api/types";
 import { useAuth } from "../shared/auth/AuthProvider";
 import { Combobox } from "../shared/ui/Combobox";
+import { ConfirmDialog } from "../shared/ui/ConfirmDialog";
 import { MarkdownContent } from "../shared/ui/MarkdownContent";
 import { prechargerMol } from "../shared/ui/MolBlock";
 import { Spinner } from "../shared/ui/Spinner";
@@ -175,19 +176,30 @@ function Liste() {
   );
 }
 
-interface OptionsBanque {
-  matieres: string[];
-  classes: string[];
-  classes_meta: Record<string, { specialite_obligatoire: boolean }>;
-  series: string[];
-  sequences: number[];
+const PRIX_AK_DEFAUT: Record<BanqueDifficulte, number> = { Facile: 5, Moyen: 10, Difficile: 15 };
+
+/** Détail structuré renvoyé par `/api/banque/generer` (403 abonnement, 402 solde).
+ * `ApiError.detail` contient le corps complet `{detail: {...}}` ; on accepte
+ * aussi la forme déjà dépliée pour les erreurs enrichies. */
+interface DetailGeneration {
+  code?: string;
+  prix_ak?: number;
+  solde_ak?: number;
+}
+
+function detailGeneration(err: unknown): DetailGeneration | null {
+  const corps = (err as { detail?: unknown })?.detail;
+  if (!corps || typeof corps !== "object") return null;
+  const brut = "detail" in corps ? (corps as { detail?: unknown }).detail : corps;
+  return brut && typeof brut === "object" ? (brut as DetailGeneration) : null;
 }
 
 function ComposerBanque() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const { showToast } = useToast();
   const [params, setParams] = useSearchParams();
   const generationParam = params.get("gen");
-  const [options, setOptions] = useState<OptionsBanque | null>(null);
+  const [options, setOptions] = useState<BanqueOptions | null>(null);
   const [chargementOptions, setChargementOptions] = useState(true);
   const [classe, setClasse] = useState("terminale");
   const [matiere, setMatiere] = useState("");
@@ -203,11 +215,13 @@ function ComposerBanque() {
   const [chargementCorrige, setChargementCorrige] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [erreurOptions, setErreurOptions] = useState<string | null>(null);
+  /** Prix AK à confirmer avant débit ; `null` = pas de confirmation en cours. */
+  const [confirmationAK, setConfirmationAK] = useState<number | null>(null);
 
   const chargerOptions = useCallback(async (signal?: AbortSignal) => {
     setChargementOptions(true);
     try {
-      const values = await api.get<OptionsBanque>("/api/banque/options", undefined, signal);
+      const values = await api.get<BanqueOptions>("/api/banque/options", undefined, signal);
       setOptions(values);
       setSequence((current) => values.sequences.includes(current) ? current : values.sequences[0] ?? 1);
       setMatiere((current) => values.matieres.includes(current) ? current : values.matieres[0] || "");
@@ -261,14 +275,16 @@ function ComposerBanque() {
     return { matiere, classe, serie: serie || undefined, mode, difficulte, ...(mode === "sequence" ? { sequence } : {}) };
   }, [matiere, classe, serie, mode, difficulte, sequence, specialiteObligatoire]);
 
-  async function genererEpreuve() {
+  async function genererEpreuve(payerEnAk = false) {
     if (!parametres || !user) return;
     setEnCours(true);
     setErreur(null);
     setCorrige(null);
     setCorrigeAffiche(false);
+    const prix = options?.prix_ak?.[difficulte] ?? PRIX_AK_DEFAUT[difficulte];
     try {
-      const created = await api.post<BanqueGenerationOutput>("/api/banque/generer", parametres);
+      const body = payerEnAk ? { ...parametres, paiement_ak: true } : parametres;
+      const created = await api.post<BanqueGenerationOutput>("/api/banque/generer", body);
       const saved = await api.get<BanqueGenerationOutput>(`/api/banque/generations/${encodeURIComponent(created.generation_id)}`);
       setGeneration(saved);
       // L'adresse conserve l'identifiant : un rechargement remontre l'épreuve.
@@ -280,10 +296,32 @@ function ComposerBanque() {
         },
         { replace: true },
       );
+      const debites = created.ak_debites ?? 0;
+      if (debites > 0) {
+        await refreshUser().catch(() => null);
+        showToast(t("{n} AK débités pour cette épreuve.", { n: debites }), "info");
+      }
     } catch (err) {
-      setErreur(err instanceof ApiError && err.status === 403
-        ? t("Cette matière n'est pas couverte par ton abonnement actif.")
-        : t("L'épreuve n'a pas pu être préparée. Vérifie tes choix puis réessaie."));
+      const detail = detailGeneration(err);
+      if (err instanceof ApiError && err.status === 403) {
+        if (detail?.code === "abonnement_requis" && !payerEnAk) {
+          const prixServeur = detail.prix_ak ?? prix;
+          const solde = user.solde_ak ?? 0;
+          if (solde < prixServeur) {
+            setErreur(t("Solde AK insuffisant pour générer cette épreuve : {prix} AK requis, ton solde est de {solde} AK.", { prix: prixServeur, solde }));
+          } else {
+            setConfirmationAK(prixServeur);
+          }
+        } else {
+          setErreur(t("Cette matière n'est pas couverte par ton abonnement actif."));
+        }
+      } else if (err instanceof ApiError && err.status === 402) {
+        const prixServeur = detail?.prix_ak ?? prix;
+        const solde = detail?.solde_ak ?? user.solde_ak ?? 0;
+        setErreur(t("Solde AK insuffisant pour générer cette épreuve : {prix} AK requis, ton solde est de {solde} AK.", { prix: prixServeur, solde }));
+      } else {
+        setErreur(t("L'épreuve n'a pas pu être préparée. Vérifie tes choix puis réessaie."));
+      }
     } finally {
       setEnCours(false);
     }
@@ -363,9 +401,39 @@ function ComposerBanque() {
           {user && !chargementOptions && options && options.matieres.length === 0 && <p className="text-sm text-ink-soft">{t("Aucune matière n'est disponible pour le moment.")}</p>}
           {user && erreurOptions && !chargementOptions && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-correction"><span>{erreurOptions}</span><button type="button" onClick={() => void chargerOptions()} className="min-h-[44px] underline">{t("Réessayer")}</button></div>}
           <button type="button" onClick={() => void genererEpreuve()} disabled={!parametres || !options?.matieres.length || enCours || chargementOptions} className={`${bouton} bg-ink text-paper hover:bg-ink`}>
-            {enCours ? <Spinner /> : <RefreshCw size={16} aria-hidden="true" />}{t(generation ? "Composer une autre épreuve" : "Générer l'épreuve")}
+            {enCours ? <Spinner /> : <RefreshCw size={16} aria-hidden="true" />}{t(generation ? "Régénérer avec ces choix" : "Générer l'épreuve")}
           </button>
+          <div className="space-y-1">
+            <p className="text-xs text-ink-soft">
+              {t("Génération incluse avec les formules « Matière (toutes années) » et « Série complète ».")}
+            </p>
+            {options?.prix_ak && (
+              <p className="text-xs text-ink-soft">
+                {t("Sans abonnement : {facile} AK (facile), {moyen} AK (moyenne), {difficile} AK (difficile).", {
+                  facile: options.prix_ak.Facile,
+                  moyen: options.prix_ak.Moyen,
+                  difficile: options.prix_ak.Difficile,
+                })}
+                {" · "}
+                {t("Ton solde : {n} AK", { n: user.solde_ak ?? 0 })}
+              </p>
+            )}
+          </div>
           {erreur && !erreurOptions && <p role="alert" className="text-sm text-correction">{erreur}</p>}
+          {confirmationAK !== null && (
+            <ConfirmDialog
+              title={t(generation ? "Régénérer cette épreuve avec des AK ?" : "Générer avec des AK ?")}
+              message={t(generation
+                ? "Cette matière n'est pas couverte par ton abonnement. Régénérer cette épreuve coûte {prix} AK ; ton solde est de {solde} AK."
+                : "Cette matière n'est pas couverte par ton abonnement. Générer cette épreuve coûte {prix} AK ; ton solde est de {solde} AK.", {
+                prix: confirmationAK,
+                solde: user.solde_ak ?? 0,
+              })}
+              confirmLabel={t("Payer {prix} AK", { prix: confirmationAK })}
+              onConfirm={() => genererEpreuve(true)}
+              onClose={() => setConfirmationAK(null)}
+            />
+          )}
         </>
       )}
       {generation && (

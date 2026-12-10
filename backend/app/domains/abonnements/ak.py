@@ -174,7 +174,13 @@ def recompenser_connexion(
 
 
 def debiter_ak(
-    db: Session, user: UserORM, montant: int, motif: str, details: Optional[dict] = None
+    db: Session,
+    user: UserORM,
+    montant: int,
+    motif: str,
+    details: Optional[dict] = None,
+    *,
+    commit: bool = True,
 ) -> bool:
     """Débite ``montant`` AK au profit d'un achat. ``False`` si le solde est
     insuffisant (aucune écriture dans ce cas).
@@ -182,6 +188,10 @@ def debiter_ak(
     Le garde-fou ``solde_ak >= :montant`` est **dans** l'``UPDATE`` : deux
     achats concurrents ne peuvent pas faire passer le solde sous zéro, même
     si la vérification Python en amont a lu un solde suffisant pour les deux.
+
+    ``commit=False`` laisse la transaction ouverte : l'appelant l'engage avec
+    ses propres écritures (génération d'épreuve payée en AK). Un échec après
+    le débit annule alors les deux — un AK n'est jamais perdu sans contrepartie.
     """
     if montant <= 0:
         raise ValueError("Le montant d'un débit AK doit être strictement positif")
@@ -205,9 +215,10 @@ def debiter_ak(
             details_json=json.dumps(details or {}, ensure_ascii=False),
         )
     )
-    db.commit()
-    db.refresh(user)
-    log.info("Débit AK: user_id=%s montant=%s motif=%s solde=%s", user.id, montant, motif, user.solde_ak)
+    if commit:
+        db.commit()
+        db.refresh(user)
+        log.info("Débit AK: user_id=%s montant=%s motif=%s solde=%s", user.id, montant, motif, user.solde_ak)
     return True
 
 

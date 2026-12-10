@@ -476,6 +476,11 @@ export function SubscribePage() {
                     </span>
                   )}
                   <span className="mt-1.5 text-xs text-slate">{(getLang() === "en" && p.description_en) || p.description}</span>
+                  {(p.scope === "matiere" || p.scope === "filiere") && (
+                    <span className="mt-1.5 inline-flex w-fit rounded-full bg-valide/10 px-2 py-0.5 font-mono-tag text-[10px] text-valide">
+                      {t("Génération d'épreuves incluse")}
+                    </span>
+                  )}
                 </button>
               );
             })}

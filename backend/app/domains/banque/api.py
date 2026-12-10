@@ -28,6 +28,7 @@ from ...core.banque_generation import (
     canonique,
     generer,
 )
+from ...core.logging_config import get_logger
 from ...core.rate_limit import SlidingWindowLimiter, client_ip
 from ...db import get_db, utc_now
 from ...db_models import (
@@ -38,10 +39,23 @@ from ...db_models import (
     BanqueJournalORM,
     ReferentielOptionORM,
 )
+from ..abonnements import ak
 from ..comptes.api_auth import require_user
 
 router = APIRouter(prefix="/api/banque", tags=["banque"])
+log = get_logger("banque")
 RETENTION = timedelta(days=365)
+
+# Prix d'une génération payée à l'unité (monnaie AK), quand aucune formule
+# d'abonnement ne couvre la matière demandée. Source unique du barème : le
+# frontend le reçoit via `GET /api/banque/options` (clé `prix_ak`) plutôt que
+# de dupliquer ces montants. Les abonnements « Matière (toutes années) » et
+# « Série complète » gardent la génération incluse.
+PRIX_AK_GENERATION: dict[str, int] = {
+    "Facile": 5,
+    "Moyen": 10,
+    "Difficile": 15,
+}
 
 
 @router.get("/images/{image_id}")
@@ -218,6 +232,11 @@ class GenerationIn(BaseModel):
     sequence: int | None = Field(default=None, ge=1)
     mode: str = "sequence"
     difficulte: str = "Moyen"
+    # Consentement explicite au paiement en AK : quand aucun abonnement ne
+    # couvre la matière, une génération peut être achetée à l'unité. Sans ce
+    # drapeau, le serveur refuse (403) et indique le prix, pour que
+    # l'interface puisse demander confirmation avant tout débit.
+    paiement_ak: bool = False
 
     @model_validator(mode="after")
     def sequence_consistency(self):
@@ -270,6 +289,13 @@ def _series_accessibles(db: Session, user_id: str, parametres: GenerationIn) -> 
 
 def _access_granted(db: Session, user_id: str, parametres: GenerationIn) -> bool:
     """Vérifie l'abonnement à la matière dans la spécialité demandée.
+
+    En pratique, la génération est INCLUSE uniquement dans les formules qui
+    couvrent toute la matière (« Matière (toutes années) ») ou toute la série
+    (« Série complète ») : la requête ne contraint pas l'année, donc le joker
+    `annee == "ALL"` est exigé. Les formules « Matière, année précise » et
+    « Année (toutes matières) » sont bornées à une année et ne couvrent pas un
+    tirage multi-années ; « Épreuve précise » ne couvre que son épreuve.
 
     Sans spécialité sélectionnée, toute série couverte ouvre la composition,
     mais la banque est ensuite limitée à ces séries (et aux exercices communs).
@@ -405,6 +431,9 @@ def options_generation(
         },
         "series": codes_disponibles("serie", series_banque - {SPECIAL_AUCUNE}),
         "sequences": referentiel_options.sequences_du_referentiel(db),
+        # Barème AK d'une génération à l'unité : le frontend l'affiche et
+        # l'utilise pour la confirmation, sans dupliquer les montants.
+        "prix_ak": dict(PRIX_AK_GENERATION),
     }
 
 
@@ -415,15 +444,38 @@ def generer_epreuve(
     db: Session = Depends(get_db),
     user=Depends(require_user),
 ) -> dict:
-    """Vérifie abonnement et sélection, tire les exercices de la Banque, enregistre l'épreuve et journalise le tirage."""
+    """Compose et enregistre une épreuve, gratuite pour un abonné couvert ou payée en AK.
+
+    Deux voies, jamais cumulées :
+
+    * un abonnement actif qui couvre la matière/série ouvre la génération sans
+      débit (voir `_access_granted`) ;
+    * sinon, la génération s'achète à l'unité en AK (barème
+      `PRIX_AK_GENERATION`) — uniquement avec le consentement explicite
+      `paiement_ak=true`. Le débit et l'épreuve sont écrits dans la MÊME
+      transaction : un échec annule les deux.
+    """
     _limiteur.check(client_ip(request))
     if payload.mode not in ("sequence", "examen", "examen_blanc", "vide") or payload.difficulte not in ("Facile", "Moyen", "Difficile"):
         raise HTTPException(422, "Sélection invalide")
     classes, sequences = _valider_referentiel(db, payload)
     if payload.sequence is not None and f"SEQUENCE {payload.sequence}" not in sequences:
         raise HTTPException(422, "Sélection invalide")
-    if not _access_granted(db, user.id, payload):
-        raise HTTPException(403, "Cette matière n'est pas incluse dans un abonnement actif.")
+
+    payant = not _access_granted(db, user.id, payload)
+    prix_ak = PRIX_AK_GENERATION[payload.difficulte]
+    if payant and not payload.paiement_ak:
+        # Refus explicite AVANT tout travail : l'interface affiche le prix et
+        # demande confirmation, puis rappelle la route avec `paiement_ak=true`.
+        raise HTTPException(
+            403,
+            detail={
+                "code": "abonnement_requis",
+                "prix_ak": prix_ak,
+                "message": "Cette matière n'est pas incluse dans un abonnement actif.",
+            },
+        )
+
     try:
         params = Parametres(
             matiere=payload.matiere,
@@ -459,6 +511,37 @@ def generer_epreuve(
         ]
     tires, events = generer(pool, params, random.Random(), historique, MAX_TENTATIVES)
     generation_id = uuid.uuid4().hex
+    ak_debites = 0
+    if payant and tires:
+        # Jamais facturé pour un tirage vide : l'élève ne paierait rien pour
+        # un résultat inutilisable. Le débit partage la transaction de
+        # l'enregistrement (commit=False) pour être annulé avec lui.
+        solde_avant = int(user.solde_ak or 0)
+        if not ak.debiter_ak(
+            db,
+            user,
+            prix_ak,
+            "generation_epreuve",
+            details={
+                "generation_id": generation_id,
+                "difficulte": payload.difficulte,
+                "matiere": payload.matiere,
+                "classe": payload.classe,
+            },
+            commit=False,
+        ):
+            db.rollback()
+            raise HTTPException(
+                402,
+                detail={
+                    "code": "solde_ak_insuffisant",
+                    "prix_ak": prix_ak,
+                    "solde_ak": solde_avant,
+                    "message": "Solde AK insuffisant",
+                },
+            )
+        ak_debites = prix_ak
+
     params_json = _parametres_out(params)
     ids_tires = [ex.id for ex in tires]
     contenu_by_id = {
@@ -488,14 +571,27 @@ def generer_epreuve(
         created_at=now,
     )
     db.add(generation)
-    _journal(db, user.id, generation_id, GENERATION, params_json, {"count": len(tires), "expected": params.n})
+    _journal(
+        db,
+        user.id,
+        generation_id,
+        GENERATION,
+        params_json,
+        {"count": len(tires), "expected": params.n, "ak_debites": ak_debites},
+    )
     for event in events:
         _journal(db, user.id, generation_id, event, params_json)
     db.commit()
+    if ak_debites:
+        log.info(
+            "Génération payée en AK: user_id=%s generation_id=%s montant=%s difficulte=%s",
+            user.id, generation_id, ak_debites, payload.difficulte,
+        )
     return {
         "generation_id": generation_id,
         "exercices": [{"numero": i, "sujet": item["sujet"]} for i, item in enumerate(snapshot, 1)],
         "parametres": params_json,
+        "ak_debites": ak_debites,
     }
 
 

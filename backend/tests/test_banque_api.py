@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from app.db import utc_now
 from app.db_models import (
+    AKMouvementORM,
     BanqueExerciceORM,
     BanqueGenerationORM,
     BanqueJournalORM,
@@ -23,15 +24,16 @@ def _ensure_option(db, scope: str, code: str) -> None:
         db.flush()
 
 
-def _setup_banque(db, user):
+def _setup_banque(db, user, *, abonnement: bool = True):
     subject = f"API Banque Math {uuid.uuid4().hex}"
     _ensure_option(db, "matiere", subject)
     _ensure_option(db, "classe", "terminale")
     now = utc_now()
-    db.add(SubscriptionORM(
-        user_id=user.id, evaluation="ALL", classe="terminale", filiere="A",
-        matiere=subject, annee="ALL", start_date=now, end_date=now + timedelta(days=30), statut="active",
-    ))
+    if abonnement:
+        db.add(SubscriptionORM(
+            user_id=user.id, evaluation="ALL", classe="terminale", filiere="A",
+            matiere=subject, annee="ALL", start_date=now, end_date=now + timedelta(days=30), statut="active",
+        ))
     part_ids = []
     for i in range(8):
         part = BanquePartieORM(matiere=subject, nom=f"Partie {i}", ordre=i)
@@ -60,7 +62,8 @@ def test_options_eleve_refletent_la_banque_active_sans_contenu(eleve, db):
     assert "terminale" in options["classes"]
     assert options["series"] == []
     assert options["sequences"] == [1, 2, 3]
-    assert set(options) == {"matieres", "classes", "classes_meta", "series", "sequences"}
+    assert set(options) == {"matieres", "classes", "classes_meta", "series", "sequences", "prix_ak"}
+    assert options["prix_ak"] == {"Facile": 5, "Moyen": 10, "Difficile": 15}
     assert "sujet" not in response.text and "corrige" not in response.text
 
 
@@ -101,7 +104,8 @@ def test_generation_complete_et_corrige_aligne(eleve, db):
     assert response.status_code == 200, response.text
     data = response.json()
     assert len(data["exercices"]) == 4
-    assert set(data) == {"generation_id", "exercices", "parametres"}
+    assert set(data) == {"generation_id", "exercices", "parametres", "ak_debites"}
+    assert data["ak_debites"] == 0
     correction = eleve.get(f"/api/banque/generations/{data['generation_id']}/corrige")
     assert correction.status_code == 200
     assert [x["numero"] for x in correction.json()["exercices"]] == [1, 2, 3, 4]
@@ -137,7 +141,6 @@ def test_generation_incomplete_is_silent_and_journalisee(eleve, db):
 
 
 def test_gating_refuse_matiere_non_abonnee(eleve, db):
-    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
     subject = "No Subscription Subject"
     _ensure_option(db, "matiere", subject)
     db.commit()
@@ -145,6 +148,117 @@ def test_gating_refuse_matiere_non_abonnee(eleve, db):
         "matiere": subject, "classe": "terminale", "sequence": 1, "mode": "sequence", "difficulte": "Facile",
     })
     assert response.status_code == 403
+    detail = response.json()["detail"]
+    assert detail["code"] == "abonnement_requis"
+    assert detail["prix_ak"] == 5
+
+
+def _connecter_nouvel_eleve(visiteur, prefixe: str) -> dict:
+    r = visiteur.post(
+        "/api/auth/mock-login",
+        json={"email": f"{prefixe}-{uuid.uuid4().hex}@test.cm", "nom": "Test AK"},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_generation_payante_en_ak_debite_le_bareme(visiteur, db):
+    from app.core import ak as ak_module
+
+    donnees = _connecter_nouvel_eleve(visiteur, "ak-generation")
+    user = db.query(UserORM).filter_by(id=donnees["id"]).one()
+    subject = _setup_banque(db, user, abonnement=False)
+    ak_module.crediter_ak(db, user, 20, "ajustement_admin")
+    db.expire_all()
+    solde_avant = db.query(UserORM).filter_by(id=user.id).one().solde_ak
+
+    response = visiteur.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1,
+        "mode": "sequence", "difficulte": "Moyen", "paiement_ak": True,
+    })
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["ak_debites"] == 10
+
+    db.expire_all()
+    assert db.query(UserORM).filter_by(id=user.id).one().solde_ak == solde_avant - 10
+    mouvement = db.query(AKMouvementORM).filter_by(
+        user_id=user.id, motif="generation_epreuve"
+    ).one()
+    assert mouvement.montant == -10
+    assert json.loads(mouvement.details_json)["generation_id"] == data["generation_id"]
+    assert db.query(BanqueGenerationORM).filter_by(id=data["generation_id"]).count() == 1
+
+
+def test_generation_payante_ak_refusee_si_solde_insuffisant(visiteur, db):
+    donnees = _connecter_nouvel_eleve(visiteur, "ak-pauvre-generation")
+    user = db.query(UserORM).filter_by(id=donnees["id"]).one()
+    subject = _setup_banque(db, user, abonnement=False)
+    db.expire_all()
+    solde_avant = db.query(UserORM).filter_by(id=user.id).one().solde_ak
+    assert solde_avant < 15
+
+    response = visiteur.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1,
+        "mode": "sequence", "difficulte": "Difficile", "paiement_ak": True,
+    })
+    assert response.status_code == 402
+    detail = response.json()["detail"]
+    assert detail["code"] == "solde_ak_insuffisant"
+    assert detail["prix_ak"] == 15
+    assert detail["solde_ak"] == solde_avant
+
+    db.expire_all()
+    assert db.query(UserORM).filter_by(id=user.id).one().solde_ak == solde_avant
+    assert db.query(BanqueGenerationORM).filter_by(user_id=user.id).count() == 0
+    assert db.query(AKMouvementORM).filter_by(
+        user_id=user.id, motif="generation_epreuve"
+    ).count() == 0
+
+
+def test_generation_payante_sans_exercice_ne_debite_rien(visiteur, db):
+    from app.core import ak as ak_module
+
+    donnees = _connecter_nouvel_eleve(visiteur, "ak-generation-vide")
+    user = db.query(UserORM).filter_by(id=donnees["id"]).one()
+    subject = f"Matière vide {uuid.uuid4().hex}"
+    _ensure_option(db, "matiere", subject)
+    _ensure_option(db, "classe", "terminale")
+    db.commit()
+    ak_module.crediter_ak(db, user, 20, "ajustement_admin")
+    db.expire_all()
+    solde_avant = db.query(UserORM).filter_by(id=user.id).one().solde_ak
+
+    response = visiteur.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1,
+        "mode": "sequence", "difficulte": "Facile", "paiement_ak": True,
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["exercices"] == []
+    assert response.json()["ak_debites"] == 0
+
+    db.expire_all()
+    assert db.query(UserORM).filter_by(id=user.id).one().solde_ak == solde_avant
+    assert db.query(AKMouvementORM).filter_by(
+        user_id=user.id, motif="generation_epreuve"
+    ).count() == 0
+
+
+def test_abonne_ne_paie_pas_en_ak_meme_si_demande(eleve, db):
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+    db.expire_all()
+    solde_avant = db.query(UserORM).filter_by(id=user.id).one().solde_ak
+
+    response = eleve.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1,
+        "mode": "sequence", "difficulte": "Moyen", "paiement_ak": True,
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["ak_debites"] == 0
+
+    db.expire_all()
+    assert db.query(UserORM).filter_by(id=user.id).one().solde_ak == solde_avant
 
 
 def test_specialite_omise_limitee_aux_series_abonnees(eleve, db):

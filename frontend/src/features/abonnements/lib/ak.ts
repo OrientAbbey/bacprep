@@ -67,6 +67,7 @@ export function gainProchaineConnexion(
 /** Libellé lisible d'un motif de mouvement AK (connexion, achat, ajustement admin). */
 export function libelleMouvementAK(motif: string): string {
   if (motif === "ajustement_admin") return t("Ajustement de l'équipe");
+  if (motif === "generation_epreuve") return t("Génération d'une épreuve");
   if (motif.startsWith("achat:")) return t("Achat d'un abonnement");
   const connexion = /^connexion_j(\d+)(plus)?$/.exec(motif);
   if (connexion) {

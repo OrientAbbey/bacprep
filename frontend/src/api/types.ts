@@ -384,6 +384,9 @@ export interface BanqueGenerationInput {
   sequence?: number;
   mode: BanqueMode;
   difficulte: BanqueDifficulte;
+  /** Consentement explicite au débit AK quand aucun abonnement ne couvre la
+   * matière. Absent = false : le serveur refuse et indique le prix. */
+  paiement_ak?: boolean;
 }
 
 /** Options disponibles pour le formulaire de génération (matières, classes, séries, séquences). */
@@ -393,6 +396,8 @@ export interface BanqueOptions {
   classes_meta: Record<string, BanqueClasseMeta>;
   series: string[];
   sequences: number[];
+  /** Barème serveur d'une génération payée à l'unité, par difficulté. */
+  prix_ak: Record<BanqueDifficulte, number>;
 }
 
 /** Un exercice numéroté d'une épreuve générée, avec son sujet (ou son contenu). */
@@ -415,6 +420,8 @@ export interface BanqueGenerationOutput {
     difficulte: BanqueDifficulte;
     nb_exercices: number;
   };
+  /** AK réellement débités pour cette génération (0 si abonné ou tirage vide). */
+  ak_debites?: number;
 }
 
 // ---------- Notifications ----------
