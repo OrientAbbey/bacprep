@@ -121,4 +121,8 @@ services:
         value: json
       # --- Sauvegarde hebdomadaire déclenchée par GitHub Actions (backup.yml) ---
       - key: CRON_TOKEN
-        sync: false # >= 24 caractères ; même valeur dans le secret GitHub CRON_TOKEN
+        # >= 24 caractères, générés par Render au premier déploiement du Blueprint
+        # (la valeur existante est conservée aux déploiements suivants). À
+        # recopier dans le secret GitHub Actions CRON_TOKEN : c'est la même
+        # valeur des deux côtés, sinon /api/cron/backup répond 401 (503 si absent).
+        generateValue: true
