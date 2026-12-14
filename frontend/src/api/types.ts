@@ -407,21 +407,32 @@ export interface BanqueGenerationExercice {
   contenu?: string;
 }
 
+/** Paramètres de tirage d'une épreuve générée (relus depuis `params_json`). */
+export interface BanqueGenerationParametres {
+  matiere: string;
+  classe: string;
+  serie: string | null;
+  sequence: number | null;
+  mode: BanqueMode;
+  difficulte: BanqueDifficulte;
+  nb_exercices: number;
+}
+
 /** Épreuve générée : identifiant de référence, exercices et paramètres de tirage. */
 export interface BanqueGenerationOutput {
   generation_id: string;
   exercices: BanqueGenerationExercice[];
-  parametres: {
-    matiere: string;
-    classe: string;
-    serie: string | null;
-    sequence: number | null;
-    mode: BanqueMode;
-    difficulte: BanqueDifficulte;
-    nb_exercices: number;
-  };
+  parametres: BanqueGenerationParametres;
   /** AK réellement débités pour cette génération (0 si abonné ou tirage vide). */
   ak_debites?: number;
+}
+
+/** Entrée de la liste « Mes épreuves » : métadonnées seules, sans le contenu
+ * (ni sujet ni corrigé), pour ne pas relire tout l'historique. */
+export interface BanqueGenerationResume {
+  generation_id: string;
+  parametres: BanqueGenerationParametres;
+  created_at: string;
 }
 
 // ---------- Notifications ----------

@@ -23,6 +23,10 @@ os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 # Les tests multiplient les logins admin : pas de rate-limit en test.
 os.environ["LOGIN_RATE_LIMIT"] = "0"
 os.environ["ASSISTANT_RATE_LIMIT"] = "0"
+# Le générateur d'épreuves partage aussi un limiteur par IP : sans cela, la
+# suite d'un fichier de tests finit par recevoir des 429 (les tests du
+# limiteur le réactivent eux-mêmes avec monkeypatch).
+os.environ["ENTRAINEMENT_RATE_LIMIT"] = "0"
 # Le worker de jobs est testé directement (job_queue), pas via un thread de
 # fond : un thread concurrent rendrait les tests de statut non déterministes.
 os.environ["JOB_WORKER_ENABLED"] = "0"

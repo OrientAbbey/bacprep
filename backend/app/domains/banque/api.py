@@ -46,6 +46,15 @@ router = APIRouter(prefix="/api/banque", tags=["banque"])
 log = get_logger("banque")
 RETENTION = timedelta(days=365)
 
+# Plafond de la liste « Mes épreuves » : l'onglet affiche les plus récentes.
+# La rétention (365 j) borne déjà l'historique, mais un élève très actif ne
+# doit pas provoquer une réponse de plusieurs milliers de lignes.
+LIMITE_LISTE_GENERATIONS = 200
+
+#: Type d'entrée du journal technique à la suppression d'une épreuve. Le
+#: journal ne sert qu'à l'exploitation : il ne contient jamais le contenu.
+EVENEMENT_SUPPRESSION = "SUPPRESSION_EPREUVE"
+
 # Prix d'une génération payée à l'unité (monnaie AK), quand aucune formule
 # d'abonnement ne couvre la matière demandée. Source unique du barème : le
 # frontend le reçoit via `GET /api/banque/options` (clé `prix_ak`) plutôt que
@@ -124,6 +133,34 @@ def _parametres_out(parametres: Parametres) -> dict:
         "mode": parametres.mode,
         "difficulte": parametres.difficulte,
         "nb_exercices": parametres.n,
+    }
+
+
+def _parametres_resume(raw: str) -> dict:
+    """Relit les paramètres d'une génération en tolérant les lignes anciennes.
+
+    Les générations antérieures à un champ (ou les lignes de test à
+    `params_json = "{}"`) ne doivent pas casser la liste « Mes épreuves » :
+    on complète avec des valeurs neutres au lieu de lever.
+    """
+    try:
+        data = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    difficulte = data.get("difficulte")
+    nb_exercices = data.get("nb_exercices")
+    sequence = data.get("sequence")
+    serie = data.get("serie")
+    return {
+        "matiere": str(data.get("matiere") or ""),
+        "classe": str(data.get("classe") or ""),
+        "serie": str(serie) if serie else None,
+        "sequence": sequence if isinstance(sequence, int) else None,
+        "mode": str(data.get("mode") or "sequence"),
+        "difficulte": str(difficulte) if difficulte else "Moyen",
+        "nb_exercices": nb_exercices if isinstance(nb_exercices, int) else 0,
     }
 
 
@@ -593,6 +630,66 @@ def generer_epreuve(
         "parametres": params_json,
         "ak_debites": ak_debites,
     }
+
+
+@router.get("/generations")
+def lister_generations(
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_user),
+) -> dict:
+    """Liste les épreuves enregistrées par l'élève, sans relire leur contenu.
+
+    Seules les métadonnées sont projetées (`id`, paramètres, date) : relire
+    `exercices_json` pour tout un historique reproduirait l'incident d'egress
+    Supabase de décembre 2026, qui a motivé la colonne `signature`.
+    """
+    _limiteur.check(client_ip(request))
+    rows = (
+        db.query(
+            BanqueGenerationORM.id,
+            BanqueGenerationORM.params_json,
+            BanqueGenerationORM.created_at,
+        )
+        .filter(BanqueGenerationORM.user_id == user.id)
+        .order_by(BanqueGenerationORM.created_at.desc())
+        .limit(LIMITE_LISTE_GENERATIONS)
+        .all()
+    )
+    return {
+        "generations": [
+            {
+                "generation_id": row.id,
+                "parametres": _parametres_resume(row.params_json),
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ]
+    }
+
+
+@router.delete("/generations/{generation_id}", status_code=204)
+def supprimer_generation(
+    generation_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_user),
+) -> Response:
+    """Supprime définitivement une épreuve et son corrigé, sans rembourser d'AK.
+
+    L'épreuve et son corrigé vivent dans le même instantané : effacer la ligne
+    `banque_generations` supprime bien les deux. `ak_mouvements` n'est jamais
+    touché : l'invariant « solde == somme des mouvements » reste vrai, et une
+    épreuve déjà livrée n'est pas remboursable.
+    """
+    _limiteur.check(client_ip(request))
+    row = db.get(BanqueGenerationORM, generation_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(404, "Épreuve introuvable")
+    _journal(db, user.id, generation_id, EVENEMENT_SUPPRESSION, _parametres_resume(row.params_json))
+    db.delete(row)
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get("/generations/{generation_id}")

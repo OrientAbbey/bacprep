@@ -2,6 +2,7 @@
 
 export * from "./lib/atelier";
 export * from "./lib/entrainement";
+export * from "./lib/mesEpreuves";
 export * from "./lib/zoomLecteur";
 export * from "./ui/AtelierExercicesModal";
 export * from "./ui/ControlesLecture";

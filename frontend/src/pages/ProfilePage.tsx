@@ -18,11 +18,11 @@ import {
   StickyNote,
   Trash2,
 } from "lucide-react";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import type { ActiviteItem, Note, SubscriptionOut } from "../api/types";
+import type { ActiviteItem, BanqueGenerationResume, Note, SubscriptionOut } from "../api/types";
 import { useAuth, type User } from "../shared/auth/AuthProvider";
 import { ChangerPhoto } from "../features/compte/ui/ChangerPhoto";
 import { ConfirmDialog } from "../shared/ui/ConfirmDialog";
@@ -30,6 +30,15 @@ import { NoteEditor } from "../shared/ui/NoteEditor";
 import { PhotoProfil } from "../shared/ui/PhotoProfil";
 import { libelleActivite } from "../features/compte/lib/activite";
 import { gainProchaineConnexion, libelleMouvementAK, type MouvementAK } from "../features/abonnements/lib/ak";
+import {
+  DIMENSIONS_EPREUVE,
+  FILTRES_VIDES,
+  filtrerEpreuves,
+  nbFiltresActifs,
+  optionsFiltres,
+  type DimensionEpreuve,
+  type FiltresEpreuves,
+} from "../features/entrainement";
 import { copierTexte } from "../shared/lib/pressePapiers";
 import { Skeleton } from "../shared/ui/Skeleton";
 import { useToast } from "../shared/ui/Toast";
@@ -78,10 +87,11 @@ const ICONE_ACTIVITE: Record<string, typeof Activity> = {
   discussion_ia: Bot,
 };
 
-type OngletProfil = "abonnements" | "notes" | "activite" | "donnees";
+type OngletProfil = "abonnements" | "epreuves" | "notes" | "activite" | "donnees";
 
 const ONGLETS_PROFIL: [OngletProfil, string][] = [
   ["abonnements", t("Abonnements")],
+  ["epreuves", t("Mes épreuves")],
   ["notes", t("Mes notes")],
   ["activite", t("Activité")],
   ["donnees", t("Confidentialité")],
@@ -92,6 +102,10 @@ export function ProfilePage() {
   const [profil, setProfil] = useState<Profil | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [activite, setActivite] = useState<ActiviteItem[]>([]);
+  // « Mes épreuves » : métadonnées seules (jamais le sujet ni le corrigé),
+  // filtrées localement par classe, spécialité, matière et difficulté.
+  const [epreuves, setEpreuves] = useState<BanqueGenerationResume[]>([]);
+  const [filtresEpreuves, setFiltresEpreuves] = useState<FiltresEpreuves>(FILTRES_VIDES);
   const [onglet, setOnglet] = useState<OngletProfil>("abonnements");
   const [noteEdition, setNoteEdition] = useState<Note | null>(null);
   const [erreurChargement, setErreurChargement] = useState(false);
@@ -148,12 +162,18 @@ export function ProfilePage() {
   async function refresh() {
     try {
       applyProfil(await api.get<Profil>("/api/me/profil"));
+      if (onglet === "epreuves") setEpreuves(await chargerEpreuves());
       if (onglet === "notes") setNotes(await api.get<Note[]>("/api/me/notes"));
       if (onglet === "activite") setActivite(await api.get<ActiviteItem[]>("/api/me/activite"));
       setErreurChargement(false);
     } catch {
       setErreurChargement(true);
     }
+  }
+
+  async function chargerEpreuves(): Promise<BanqueGenerationResume[]> {
+    const r = await api.get<{ generations: BanqueGenerationResume[] }>("/api/banque/generations");
+    return Array.isArray(r.generations) ? r.generations : [];
   }
 
   // Charge le profil au montage, et notes/activité à chaque changement
@@ -174,6 +194,14 @@ export function ProfilePage() {
 
   useEffect(() => {
     const ac = new AbortController();
+    if (onglet === "epreuves")
+      api
+        .get<{ generations: BanqueGenerationResume[] }>("/api/banque/generations", undefined, ac.signal)
+        .then((r) => setEpreuves(Array.isArray(r.generations) ? r.generations : []))
+        .then(() => setErreurChargement(false))
+        .catch(() => {
+          if (!ac.signal.aborted) setErreurChargement(true);
+        });
     if (onglet === "notes")
       api
         .get<Note[]>("/api/me/notes", undefined, ac.signal)
@@ -238,6 +266,25 @@ export function ProfilePage() {
           setNotes((prev) => prev.filter((n) => n.id !== id));
         } catch {
           showToast(t("La note n'a pas pu être supprimée — réessaie."), "error");
+        }
+      },
+    });
+  }
+
+  function deleteEpreuve(id: string) {
+    setConfirmation({
+      titre: t("Supprimer cette épreuve ?"),
+      message: t(
+        "L'épreuve et son corrigé seront supprimés définitivement. Les AK dépensés ne sont pas remboursés.",
+      ),
+      tone: "danger",
+      action: async () => {
+        try {
+          await api.del(`/api/banque/generations/${id}`);
+          setEpreuves((prev) => prev.filter((e) => e.generation_id !== id));
+          showToast(t("Épreuve supprimée."), "success");
+        } catch {
+          showToast(t("L'épreuve n'a pas pu être supprimée — réessaie."), "error");
         }
       },
     });
@@ -487,6 +534,15 @@ export function ProfilePage() {
 
       {onglet === "abonnements" && <PanneauAbonnements abonnements={profil.abonnements} onAnnuler={cancel} />}
 
+      {onglet === "epreuves" && (
+        <PanneauEpreuves
+          epreuves={epreuves}
+          filtres={filtresEpreuves}
+          onFiltres={setFiltresEpreuves}
+          onSupprimer={deleteEpreuve}
+        />
+      )}
+
       {onglet === "notes" && (
         <PanneauNotes notes={notes} onEditer={setNoteEdition} onSupprimer={deleteNote} />
       )}
@@ -729,6 +785,158 @@ function PanneauAbonnements({
         );
       })}
     </div>
+  );
+}
+
+/** Panneau « Mes épreuves » : historique des épreuves générées par l'élève
+ * (et de leurs corrigés, stockés dans le même instantané). Classement par
+ * classe, spécialité, matière et difficulté via des filtres dérivés de la
+ * liste. Aucun téléchargement ni partage : l'épreuve s'ouvre dans
+ * l'application, et seule la suppression est proposée. */
+function PanneauEpreuves({
+  epreuves,
+  filtres,
+  onFiltres,
+  onSupprimer,
+}: {
+  epreuves: BanqueGenerationResume[];
+  filtres: FiltresEpreuves;
+  onFiltres: (f: FiltresEpreuves) => void;
+  onSupprimer: (id: string) => void;
+}) {
+  const libelles: Record<DimensionEpreuve, string> = {
+    classe: t("Classe"),
+    serie: t("Spécialité"),
+    matiere: t("Matière"),
+    difficulte: t("Difficulté"),
+  };
+  const tous: Record<DimensionEpreuve, string> = {
+    classe: t("Toutes les classes"),
+    serie: t("Toutes les spécialités"),
+    matiere: t("Toutes les matières"),
+    difficulte: t("Toutes les difficultés"),
+  };
+
+  if (epreuves.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-ink-soft/25 bg-paper-raised p-6 text-center">
+        <p className="text-sm text-ink-soft">{t("Aucune épreuve pour l'instant.")}</p>
+        <Link
+          to="/entrainement"
+          className="mt-3 inline-flex min-h-[44px] items-center rounded-full bg-ink px-5 text-sm font-medium text-paper hover:opacity-90"
+        >
+          {t("Générer une épreuve")}
+        </Link>
+      </div>
+    );
+  }
+
+  const options = optionsFiltres(epreuves);
+  const visibles = filtrerEpreuves(epreuves, filtres);
+  const actifs = nbFiltresActifs(filtres);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-2">
+        {DIMENSIONS_EPREUVE.map((dimension) => (
+          <label key={dimension} className="block">
+            <span className="mb-1 block font-mono-tag text-[10px] text-ink-soft">{libelles[dimension]}</span>
+            <select
+              value={filtres[dimension]}
+              onChange={(e) => onFiltres({ ...filtres, [dimension]: e.target.value })}
+              aria-label={libelles[dimension]}
+              className="min-h-[44px] rounded-[2px] border border-ink-soft/25 bg-paper-raised px-3 text-sm"
+            >
+              <option value="">{tous[dimension]}</option>
+              {options[dimension].map((valeur) => (
+                <option key={valeur} value={valeur}>
+                  {dimension === "classe" ? classeLabel(valeur) : valeur}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {actifs > 0 && (
+          <button
+            type="button"
+            onClick={() => onFiltres(FILTRES_VIDES)}
+            className="min-h-[44px] rounded-full border border-ink-soft/25 px-4 text-sm text-ink-soft hover:border-highlight/50"
+          >
+            {t("Tout effacer")}
+          </button>
+        )}
+      </div>
+
+      <p className="font-mono-tag text-[10px] uppercase text-slate" role="status">
+        {actifs > 0
+          ? t("{n} épreuves sur {total}", { n: visibles.length, total: epreuves.length })
+          : t("{n} épreuves", { n: epreuves.length })}
+      </p>
+
+      {visibles.length === 0 ? (
+        <p className="text-sm text-slate">{t("Aucune épreuve ne correspond à ces filtres.")}</p>
+      ) : (
+        <div className="space-y-3">
+          {visibles.map((epreuve) => {
+            const p = epreuve.parametres;
+            const serie = !p.serie || p.serie === "SPECIAL:Aucune" ? null : p.serie;
+            return (
+              <div
+                key={epreuve.generation_id}
+                className="rounded-lg border border-ink-soft/15 bg-paper-raised p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-serif-brand text-base">
+                      {p.matiere || t("Épreuve personnalisée")}
+                    </p>
+                    <p className="mt-0.5 font-mono-tag text-[10px] text-slate">
+                      {formatRelativeTime(epreuve.created_at)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Link
+                      to={`/entrainement?gen=${encodeURIComponent(epreuve.generation_id)}`}
+                      className="flex min-h-[44px] items-center rounded-full border border-ink-soft/25 px-4 text-xs text-ink-soft hover:border-highlight/50"
+                    >
+                      {t("Ouvrir")}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => onSupprimer(epreuve.generation_id)}
+                      aria-label={t("Supprimer l'épreuve")}
+                      title={t("Supprimer")}
+                      className="relative p-1.5 text-ink-soft after:absolute after:-inset-[9px] after:rounded-full after:content-[''] hover:text-correction"
+                    >
+                      <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {p.classe && <EtiquetteEpreuve>{classeLabel(p.classe)}</EtiquetteEpreuve>}
+                  <EtiquetteEpreuve>{serie ?? t("Sans spécialité")}</EtiquetteEpreuve>
+                  <EtiquetteEpreuve>{p.difficulte}</EtiquetteEpreuve>
+                  <EtiquetteEpreuve>
+                    {p.nb_exercices > 1
+                      ? t("{n} exercices", { n: p.nb_exercices })
+                      : t("{n} exercice", { n: p.nb_exercices })}
+                  </EtiquetteEpreuve>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Petite étiquette de métadonnée d'une épreuve (classe, spécialité…). */
+function EtiquetteEpreuve({ children }: { children: ReactNode }) {
+  return (
+    <span className="rounded-full border border-ink-soft/20 bg-paper px-2.5 py-1 text-xs text-ink-soft">
+      {children}
+    </span>
   );
 }
 

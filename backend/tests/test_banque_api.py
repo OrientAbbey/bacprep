@@ -515,3 +515,136 @@ def test_generation_stocke_une_empreinte_au_lieu_de_relire_l_historique(eleve, d
     tires = [item["id"] for item in json.loads(generation.exercices_json)]
     assert tuple(json.loads(generation.signature)) == canonique(tires)
     assert canonique(tires) in _history(db, user.id)
+
+
+def test_mes_epreuves_liste_les_metadonnees_du_proprietaire(eleve, db):
+    """« Mes épreuves » renvoie les épreuves de l'élève, les plus récentes
+    d'abord, avec leurs paramètres de tirage — sans le contenu."""
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+    created = eleve.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1, "mode": "sequence", "difficulte": "Moyen",
+    })
+    assert created.status_code == 200, created.text
+    generation_id = created.json()["generation_id"]
+
+    # Une épreuve appartenant à quelqu'un d'autre ne doit jamais apparaître.
+    autre = BanqueGenerationORM(user_id="autre-eleve", params_json="{}", exercices_json="[]")
+    db.add(autre)
+    db.commit()
+
+    response = eleve.get("/api/banque/generations")
+
+    assert response.status_code == 200, response.text
+    corps = response.json()
+    ids = [g["generation_id"] for g in corps["generations"]]
+    assert generation_id in ids
+    assert autre.id not in ids
+    epreuve = next(g for g in corps["generations"] if g["generation_id"] == generation_id)
+    assert epreuve["created_at"]
+    assert epreuve["parametres"]["matiere"] == subject
+    assert epreuve["parametres"]["classe"] == "terminale"
+    assert epreuve["parametres"]["serie"] is None
+    assert epreuve["parametres"]["difficulte"] == "Moyen"
+    assert epreuve["parametres"]["nb_exercices"] >= 1
+    # Le sujet et le corrigé vivent dans `exercices_json` : la liste ne les sert pas.
+    assert "exercices" not in epreuve
+    assert "corrige" not in json.dumps(corps)
+
+
+def test_mes_epreuves_trie_de_la_plus_recente_a_la_plus_ancienne(eleve, db):
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    now = utc_now()
+    for anciennete, marqueur in ((timedelta(minutes=2), "ancienne"), (timedelta(minutes=1), "recente")):
+        db.add(BanqueGenerationORM(
+            user_id=user.id,
+            params_json=json.dumps({
+                "matiere": marqueur, "classe": "terminale", "difficulte": "Facile",
+                "mode": "sequence", "nb_exercices": 3,
+            }),
+            exercices_json="[]",
+            created_at=now - anciennete,
+        ))
+    db.commit()
+
+    response = eleve.get("/api/banque/generations")
+
+    assert response.status_code == 200, response.text
+    # La base de test est partagée : on vérifie l'ordre RELATIF des deux lignes
+    # créées ici, pas la position absolue dans la liste.
+    marqueurs = [g["parametres"]["matiere"] for g in response.json()["generations"]]
+    assert marqueurs.index("recente") < marqueurs.index("ancienne")
+
+
+def test_mes_epreuves_ne_relit_pas_le_contenu_des_epreuves(eleve, db):
+    """Régression egress : la liste ne doit jamais sélectionner `exercices_json`
+    (même incident Supabase que le pool, décembre 2026)."""
+    from sqlalchemy import event
+
+    from app.db import engine
+
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+    created = eleve.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1, "mode": "sequence", "difficulte": "Moyen",
+    })
+    assert created.status_code == 200, created.text
+
+    requetes: list[str] = []
+
+    def capturer(conn, cursor, statement, parameters, context, executemany):
+        requetes.append(statement)
+
+    event.listen(engine, "before_cursor_execute", capturer)
+    try:
+        response = eleve.get("/api/banque/generations")
+    finally:
+        event.remove(engine, "before_cursor_execute", capturer)
+
+    assert response.status_code == 200, response.text
+    lectures = [
+        q for q in requetes
+        if "banque_generations" in q and q.lstrip().upper().startswith("SELECT")
+    ]
+    assert lectures, "la liste doit interroger banque_generations"
+    assert all("exercices_json" not in q for q in lectures)
+
+
+def test_suppression_epreuve_efface_sujet_et_corrige(eleve, db):
+    """Supprimer une épreuve efface l'épreuve ET son corrigé (même instantané),
+    sans toucher aux mouvements AK ni au solde."""
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+    created = eleve.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1, "mode": "sequence", "difficulte": "Moyen",
+    })
+    assert created.status_code == 200, created.text
+    generation_id = created.json()["generation_id"]
+    solde_avant = user.solde_ak
+    mouvements_avant = db.query(AKMouvementORM).filter_by(user_id=user.id).count()
+
+    response = eleve.delete(f"/api/banque/generations/{generation_id}")
+
+    assert response.status_code == 204, response.text
+    assert eleve.get(f"/api/banque/generations/{generation_id}").status_code == 404
+    assert eleve.get(f"/api/banque/generations/{generation_id}/corrige").status_code == 404
+    db.expire_all()
+    assert db.get(BanqueGenerationORM, generation_id) is None
+    assert db.query(UserORM).filter_by(email="eleve@test.cm").one().solde_ak == solde_avant
+    assert db.query(AKMouvementORM).filter_by(user_id=user.id).count() == mouvements_avant
+
+
+def test_suppression_epreuve_reservee_au_proprietaire(eleve, visiteur, db):
+    user = db.query(UserORM).filter_by(email="eleve@test.cm").one()
+    subject = _setup_banque(db, user)
+    created = eleve.post("/api/banque/generer", json={
+        "matiere": subject, "classe": "terminale", "sequence": 1, "mode": "sequence", "difficulte": "Moyen",
+    })
+    assert created.status_code == 200, created.text
+    generation_id = created.json()["generation_id"]
+
+    assert visiteur.delete(f"/api/banque/generations/{generation_id}").status_code in (401, 403)
+    autre = visiteur.post("/api/auth/mock-login", json={"email": "autre-suppression@test.cm", "nom": "Autre"})
+    assert autre.status_code == 200
+    assert visiteur.delete(f"/api/banque/generations/{generation_id}").status_code == 404
+    assert eleve.get(f"/api/banque/generations/{generation_id}").status_code == 200

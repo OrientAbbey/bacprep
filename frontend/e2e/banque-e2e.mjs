@@ -244,6 +244,49 @@ console.log("\nGénérateur — reprise après rechargement");
   });
 }
 
+console.log("\nProfil — Mes épreuves");
+{
+  const compterEpreuves = async () => {
+    const texte = await page.locator("[role=status]").filter({ hasText: /épreuves?/ }).first().innerText();
+    return Number(/(\d+)/.exec(texte)?.[1] ?? NaN);
+  };
+
+  await test("onglet : les épreuves générées sont listées, sans corrigé", async () => {
+    await aller(page, "/profil");
+    await page.getByRole("tab", { name: "Mes épreuves" }).click();
+    await page.locator("select[aria-label='Matière']").waitFor({ timeout: 15000 });
+    const option = page.locator("select[aria-label='Matière'] option").filter({ hasText: subject });
+    ok((await option.count()) >= 1, "matière absente des filtres");
+    ok((await page.getByRole("heading", { name: "Corrigé", exact: true }).count()) === 0, "corrigé affiché dans la liste");
+    ok((await compterEpreuves()) >= 2, "épreuves générées absentes");
+    await page.screenshot({ path: `${SHOTS}/profil-mes-epreuves.png` });
+  });
+
+  await test("filtres : matière sélectionnée, décompte mis à jour", async () => {
+    const total = await compterEpreuves();
+    await page.locator("select[aria-label='Matière']").selectOption(subject);
+    await page.locator("[role=status]").filter({ hasText: "sur" }).first().waitFor({ timeout: 10000 });
+    const texte = await page.locator("[role=status]").filter({ hasText: "sur" }).first().innerText();
+    const visibles = Number(/(\d+)/.exec(texte)?.[1] ?? NaN);
+    ok(visibles === total, `filtre matière : ${visibles} visibles sur ${total}`);
+    await page.getByRole("button", { name: "Tout effacer" }).click();
+    ok(!(await page.locator("[role=status]").filter({ hasText: "sur" }).count()), "le décompte filtré reste affiché");
+  });
+
+  await test("suppression : confirmation puis disparition de l'épreuve", async () => {
+    const avant = await compterEpreuves();
+    await page.getByRole("button", { name: "Supprimer l'épreuve" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor({ timeout: 10000 });
+    ok((await dialog.innerText()).includes("Supprimer cette épreuve"), await dialog.innerText());
+    ok((await dialog.innerText()).includes("ne sont pas remboursés"), "pas d'avertissement sur les AK");
+    await dialog.getByRole("button", { name: "Confirmer" }).click();
+    await dialog.waitFor({ state: "detached", timeout: 15000 });
+    await page.getByText("Épreuve supprimée.").waitFor({ timeout: 10000 });
+    ok((await compterEpreuves()) === avant - 1, "le décompte n'a pas diminué");
+  });
+}
+
 await eleve.close();
 await admin.close();
 await browser.close();
