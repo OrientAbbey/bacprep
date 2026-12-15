@@ -12,10 +12,28 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
+      # Échoue tôt avec un message clair plutôt qu'un 401 de curl : le secret
+      # doit exister au niveau du dépôt (Settings › Secrets and variables ›
+      # Actions), pas seulement dans un environnement.
+      - name: Vérifier le jeton
+        env:
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+        run: |
+          if [ -z "$CRON_TOKEN" ]; then
+            echo "::error::Secret GitHub Actions CRON_TOKEN absent : ajoute-le dans Settings › Secrets and variables › Actions (même valeur que la variable CRON_TOKEN de Render)."
+            exit 1
+          fi
+          # Longueur seulement, jamais la valeur : révèle un saut de ligne collé.
+          echo "Jeton présent (${#CRON_TOKEN} caractères)."
       - name: Réveiller le serveur
         run: curl --fail --silent --retry 5 --retry-delay 30 --max-time 120 "${{ vars.APP_URL || 'https://bacprep-web-562v.onrender.com' }}/api/health"
       - name: Lancer l'export
+        env:
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
         run: |
+          # Retire les espaces/sauts de ligne de bord : un secret collé depuis
+          # un éditeur en contient souvent, et le serveur compare le jeton exact.
+          TOKEN="$(printf '%s' "$CRON_TOKEN" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
           curl --fail --silent --show-error --max-time 120 -X POST \
-            -H "X-Cron-Token: ${{ secrets.CRON_TOKEN }}" \
+            -H "X-Cron-Token: $TOKEN" \
             "${{ vars.APP_URL || 'https://bacprep-web-562v.onrender.com' }}/api/cron/backup"

@@ -25,7 +25,11 @@ def _verifier(jeton: str) -> None:
     attendu = os.getenv("CRON_TOKEN", "").strip()
     if len(attendu) < 24:  # absent ou trop court : la route reste fermée
         raise HTTPException(503, "Tâches planifiées non configurées")
-    if not secrets.compare_digest(jeton.encode(), attendu.encode()):
+    # Un en-tête HTTP ne devrait pas porter d'espaces de bord, mais un jeton
+    # copié depuis un gestionnaire de secrets ou un YAML en garde souvent
+    # (saut de ligne final). On les tolère au lieu de répondre 401 sur un
+    # jeton pourtant identique.
+    if not secrets.compare_digest(jeton.strip().encode(), attendu.encode()):
         raise HTTPException(401, "Jeton invalide")
 
 

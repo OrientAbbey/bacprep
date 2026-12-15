@@ -33,6 +33,14 @@ def test_cron_refuse_un_mauvais_jeton(client, monkeypatch):
     assert client.post("/api/cron/backup", headers={"X-Cron-Token": TOKEN + "x"}).status_code == 401
 
 
+def test_cron_tolere_les_espaces_de_bord_du_jeton(client, monkeypatch, db):
+    """Un secret copié peut finir par un saut de ligne ou une espace : le
+    jeton reste le même, il ne doit pas être refusé en 401."""
+    monkeypatch.setenv("CRON_TOKEN", TOKEN)
+    r = client.post("/api/cron/backup", headers={"X-Cron-Token": f"  {TOKEN}\n"})
+    assert r.status_code == 200, r.text
+
+
 def test_cron_lance_un_export_trace_et_limite(client, monkeypatch, db):
     from app.db_models import AdminEventORM, SauvegardeJobORM
 
