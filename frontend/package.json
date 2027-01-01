@@ -14,7 +14,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": ">=5.3.0 <=5.999.999",
     "@fontsource/ibm-plex-sans": ">=5.3.0 <=5.999.999",
-    "@fontsource/source-serif-4": ">=5.3.0 <=5.999.999",
+    "@fontsource/source-serif-4": ">=5.3.0 <=6.0.3",
     "katex": ">=0.19.0 <=0.19.999",
     "lucide-react": ">=1.52.0 <=1.999.999",
     "react": ">=19.3.0 <=19.999.999",
